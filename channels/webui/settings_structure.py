@@ -189,7 +189,6 @@ def build_settings_structure(original_data, module_info, core_sections, skills_e
         "user_channels": 13,
     }
 
-    # custom panel tab: install skills packs from git repos and manage the ones on disk.
     # only shown when the skills module is loaded, otherwise there is nothing to load them.
     if skills_enabled:
         categories["your_skills"] = {
@@ -199,9 +198,8 @@ def build_settings_structure(original_data, module_info, core_sections, skills_e
             "isThemeCategory": True,
         }
 
-    # Your Channels / Your Modules are proper sidebar entries even on a fresh
-    # install: synthesize empty toggle-list sections when the config holds none
-    # yet, so the clone bar is reachable before the first repo is ever installed.
+    # Your Channels/Modules stay proper sidebar entries even on a fresh install:
+    # synthesize empty toggle-lists so the clone bar is reachable before any repo is installed.
     data = dict(original_data)
     for key in ("user_channels", "user_modules"):
         if not isinstance(data.get(key), dict):

@@ -1,8 +1,7 @@
 /*
  * -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-10-01) status:reviewed
- * quick model switcher for the chat header: reuses the settings store's
- * cached model list and the model.name setting field, so the dropdown in
- * the header and the one in the settings modal always stay in sync.
+ * quick model switcher in the chat header; reuses the settings store's cache
+ * and model.name field, so both dropdowns always stay in sync.
  */
 function modelQuickSwitch() {
     return {
@@ -12,8 +11,7 @@ function modelQuickSwitch() {
             return Alpine.store('settings').categories?.model?.settings?.name?.value || '';
         },
 
-        // cached list from the API, with the current model prepended if
-        // the API doesn't list it (custom/manual model names)
+        // prepends the current model when the API doesn't list it (custom names)
         get options() {
             const cached = Alpine.store('settings').cachedModels || [];
             if (this.currentModel && !cached.includes(this.currentModel)) {
@@ -36,8 +34,7 @@ function modelQuickSwitch() {
             try {
                 await simpleApiPost('/api/model/set', { name });
 
-                // keep the settings store's field in sync, so the modal
-                // reflects the switch without a reload
+                // keep the settings store in sync so the modal needs no reload
                 const field = Alpine.store('settings').categories?.model?.settings?.name;
                 if (field) field.value = name;
             } catch (err) {

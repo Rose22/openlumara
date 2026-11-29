@@ -11,7 +11,7 @@ function categoryManager() {
         },
 
         async refresh() {
-            // get the amount of categories
+
             try {
                 this.counts = await simpleApiFetch('/api/chats/categories/count') ?? {};
             } catch (err) {

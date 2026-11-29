@@ -1,7 +1,6 @@
 const SOUND_IDS = ['send_message', 'response_start', 'processing', 'typewriter', 'typing', 'token', 'completion', 'reasoning_end'];
 
 AUDIO_STORE = {
-    // Master controls
     volume: 1.0,
     tokenVolume: 0.6,
     tokenFreq: 9000,

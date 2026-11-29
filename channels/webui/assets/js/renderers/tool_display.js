@@ -25,17 +25,14 @@ function toolCallResultSummary(tool) {
 
 // -- generic template helpers ----------------------------------------------
 function toolArgs(tool, cacheKey) {
-    // args_parsed lives under the tool call's _metadata key
     const a = tool?._metadata?.args_parsed;
     if (a !== null && typeof a === 'object') return a;
     return {};
 }
 
-// parsed tool response object, or null while it's absent/incomplete.
-// for use inside the view templates.
+// parsed tool response, or null while absent/incomplete (used by view templates)
 function toolResponse(tool) {
     try {
-        // response lives under the tool call's _metadata key
         const p = JSON.parse(tool._metadata?.response);
         if (p !== null && typeof p === 'object') return p;
     } catch { /* response not (fully) here yet */ }

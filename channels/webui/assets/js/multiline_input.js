@@ -4,9 +4,7 @@ function initMultilineInput() {
     const textarea = wrapper?.querySelector('#user-input');
     if (!wrapper || !textarea) return;
 
-    // offsetHeight threshold from the original logic: 48px single-line height
-    // plus borders minus 2; clone height excludes borders, so the line-count
-    // verdict is identical to the old live-height check.
+    // 48px single-line height + borders - 2; clone height excludes borders
     const MIN_MULTILINE_HEIGHT = 54;
     const CLONE_PROPS = [
         'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize',
@@ -17,10 +15,9 @@ function initMultilineInput() {
 
     let clone = null;
 
-    // width the textarea has with all action buttons visible (the single-line
-    // layout), so the wrap point never moves with the class. Read by briefly
-    // removing the class: both class flips happen inside one synchronous
-    // block, so no frame ever renders the intermediate state.
+    // measure at the buttons-visible width so the wrap point never moves with
+    // the class; both class flips are in one sync block, so no frame ever
+    // renders the intermediate state.
     const referenceWidth = () => {
         const wasMultiline = wrapper.classList.contains('is-multiline');
         if (wasMultiline) wrapper.classList.remove('is-multiline');
@@ -44,8 +41,7 @@ function initMultilineInput() {
         }
         const styles = getComputedStyle(textarea);
         for (const prop of CLONE_PROPS) clone.style[prop] = styles[prop];
-        // mirror the scrollbar the textarea may show at max-height, so both
-        // the reference width and the clone width exclude it consistently.
+        // mirror the max-height scrollbar so both widths exclude it consistently
         const hasScrollbar = textarea.scrollHeight > textarea.clientHeight;
         clone.style.overflowY = hasScrollbar ? 'scroll' : 'hidden';
         clone.style.width = referenceWidth() + 'px';
@@ -56,10 +52,8 @@ function initMultilineInput() {
     const update = () => wrapper.classList.toggle('is-multiline', measure() > MIN_MULTILINE_HEIGHT);
 
     textarea.addEventListener('input', update);
-    // fires after autosize finishes a reflow whose height changed
     textarea.addEventListener('autosize:resized', update);
-    // container width changes (window resize, sidebar toggles) move the wrap
-    // point; safe now that measurement no longer depends on the class state.
+    // resizes/sidebar toggles move the wrap point
     const observer = new ResizeObserver(update);
     observer.observe(textarea);
 

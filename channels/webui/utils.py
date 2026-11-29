@@ -24,7 +24,6 @@ def get_recursive_assets(assets_path, ext, skip: list = []):
     files = []
     
     for root, dirs, filenames in os.walk(assets_path):
-        # Skip files and directories marked for skipping
         filenames[:] = [f for f in filenames if os.path.basename(f) not in skip]
         dirs[:] = [d for d in dirs if d not in skip]
         
@@ -37,7 +36,6 @@ def get_recursive_assets(assets_path, ext, skip: list = []):
     return sorted(files)
 
 def inject_indexes_into_messages(lst: list):
-    """speaks for itself lol"""
     return [{**dickt, 'index': index} for index, dickt in enumerate(lst)]
 
 def inject_indexes_into_chat(chat):
@@ -45,9 +43,7 @@ def inject_indexes_into_chat(chat):
     # copy it so we dont mutate it when injecting indexes
     chat_copy = dict(chat)
 
-    # insert indexes into the messages array
-    # so that the UI can track them for things like
-    # editing messages, regenerating, deleting, etc
+    # the UI tracks messages by index for edit/regenerate/delete
     chat_copy["messages"] = inject_indexes_into_messages(chat["messages"])
 
     return chat_copy

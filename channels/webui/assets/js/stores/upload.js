@@ -1,16 +1,12 @@
 const UPLOAD_STORE = {
     files: [],
 
-    // drag & drop state: dragging drives the chat-window overlay,
-    // _dragDepth counters child enter/leave so moving over inner elements
-    // never flickers the overlay away
+    // _dragDepth counters child enter/leave so inner elements don't flicker the overlay
     dragging: false,
     _dragDepth: 0,
 
     init() {
-        // an accidental file drop that misses the chat window must never
-        // navigate the browser away from a live chat: swallow file drags
-        // app-wide (the chat-window's own handlers run first via bubbling)
+        // swallow file drags app-wide: a drop missing the chat window must never navigate away
         window.addEventListener('dragover', (e) => {
             if (this.isFileDrag(e)) e.preventDefault();
         });
@@ -77,20 +73,14 @@ const UPLOAD_STORE = {
         });
     },
 
-    /**
-     * Handle pasted images from clipboard
-     * @param {ClipboardEvent} event - The paste event
-     */
     async pasteImage(event) {
         const items = event.clipboardData?.items;
         if (!items) return;
 
         for (const item of items) {
-            // Only handle image types
             if (item.type.startsWith('image/')) {
                 const blob = item.getAsFile();
                 if (blob) {
-                    // Create a File object with a generated name
                     const timestamp = Date.now();
                     const ext = blob.type.split('/')[1] || 'png';
                     const file = new File([blob], `pasted-image-${timestamp}.${ext}`, {

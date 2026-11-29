@@ -12,7 +12,6 @@
         padding: 14px 16px;
         border-radius: var(--radius-sm);
         border: 1px solid transparent;
-        /* box-shadow: var(--shadow-soft); */
         word-wrap: break-word;
         overflow: hidden;
         position: relative;

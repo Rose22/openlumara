@@ -1,16 +1,10 @@
 // -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (2026-11-13) status:pending
-// Alpine component behind content management in the settings modal.
-// One component, four placements:
-//   repoManager('module')  - Your Modules tab (clone bar + installed module cards)
-//   repoManager('channel') - Your Channels tab
-//   repoManager('skill')   - Your Skills tab (skills pack + skill cards)
-//   repoManager('theme')   - Appearance's theme repo section
-// Install flow: POST /api/libraries/stage clones a repo into the staging area
-// and classifies it -> the review modal reads it (GET /api/libraries/source?token=)
-// -> POST /api/libraries/install { token } commits it. Themes skip the modal:
-// they are color data and CSS, so a plain confirm is enough there.
-// Nothing installed is ever clobbered: skills/themes with existing names are
-// skipped, modules/channels with an existing name are refused.
+// Alpine component behind content management in the settings modal, placed
+// for modules/channels/skills/themes. Install flow: POST /api/libraries/stage
+// clones + classifies -> review modal reads it (GET /api/libraries/source) ->
+// POST /api/libraries/install commits; themes skip the modal (plain confirm).
+// Nothing installed is ever clobbered: same-name skills/themes are skipped,
+// same-name modules/channels refused.
 function repoManager(kind) {
     return {
         kind: kind,
@@ -26,10 +20,8 @@ function repoManager(kind) {
         clonePercent: 0,
         cancelling: false,
         _cloneTimer: null,
-        // name of the entry currently being updated/uninstalled (null when idle).
-        // scalar on purpose: the bundled alpine build sets the disabled attribute
-        // for non-boolean (undefined) bind values, so disabled bindings here must
-        // all resolve to strict booleans.
+        // scalar on purpose: this alpine build sets the disabled attribute for
+        // non-boolean bind values, so disabled bindings must resolve to booleans
         busyName: null,
         message: null,
         messageKind: 'info',
@@ -41,8 +33,7 @@ function repoManager(kind) {
         updateStatus: {},
         checkingUpdates: false,
 
-        // skills are data, not executed code, so their review dialog uses a
-        // friendly single-step confirm; modules/channels get the two-step one
+        // skills are data: friendly single-step confirm; modules/channels two-step
         get auditIsData() { return this.kind === 'skill'; },
 
         async init() {
@@ -75,8 +66,7 @@ function repoManager(kind) {
         },
 
         startCloneProgress() {
-            // unique key so the backend can stream this clone's percentage to
-            // the poller while the stage request that started it is in flight
+            // unique key so the backend can stream this clone's percent to the poller
             this.cloneKey = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
             this.clonePercent = 2;
             this._cloneTimer = setInterval(async () => {
@@ -100,9 +90,7 @@ function repoManager(kind) {
             if (!this.cloneKey || this.cancelling) return;
             this.cancelling = true;
             try {
-                // the stage request itself fails with "clone cancelled" and
-                // reports through the normal error flash; nothing to do here
-                // beyond asking the backend to stop the subprocess
+                // the stage request fails with "clone cancelled" and flashes itself
                 await simpleApiPost('/api/libraries/cancel', { key: this.cloneKey });
             } catch (err) { /* the clone is already gone */ }
         },
@@ -127,8 +115,7 @@ function repoManager(kind) {
             return parsed.author ? parsed.author + '/' + parsed.repo : parsed.repo;
         },
 
-        // per-card git helpers: the Your Modules / Your Channels lists render from
-        // the settings store (module names) and look git info up by name
+        // per-card git helpers: the lists render from the settings store, git info by name
         entryFor(name) {
             return this.entries.find(e => e.name === name) || null;
         },
@@ -292,8 +279,7 @@ function repoManager(kind) {
                 if (typeof hljs !== 'undefined') {
                     const ext = (this.audit.file || '').split('.').pop().toLowerCase();
                     const lang = LANG_BY_EXT[ext] || (this.audit.kind === 'skill' ? 'markdown' : 'python');
-                    // hljs output is escaped markup, safe for x-html (same
-                    // sanctioned escape hatch as the coder tool displays)
+                    // hljs output is escaped markup: safe for x-html
                     return hljs.getLanguage(lang)
                         ? hljs.highlight(code, { language: lang }).value
                         : hljs.highlightAuto(code).value;
@@ -336,8 +322,7 @@ function repoManager(kind) {
                 const skipped = data.skipped || [];
 
                 if (data.restart_required) {
-                    // module/channel code loads at boot: restart straight away,
-                    // same overlay flow as saving a module toggle in settings
+                    // module/channel code loads at boot: restart straight away
                     await Alpine.store('system').restart('Restarting the server to load ' + (installed.join(', ') || 'your module') + '..');
                     return;
                 } else {

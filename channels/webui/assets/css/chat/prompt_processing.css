@@ -49,16 +49,16 @@
 
 .prompt-progress-bar {
     min-width: 0;
-    background-color: var(--bg-message-ai); /* Dark track background */
+    background-color: var(--bg-message-ai);
     border-radius: var(--radius-sm);
-    overflow: hidden; /* Ensures fill respects rounded corners */
+    overflow: hidden;
 }
 
 .prompt-progress-bar-fill {
     height: 100%;
-    background-color: var(--accent); /* Bright cyan/blue fill */
+    background-color: var(--accent);
     border-radius: var(--radius-sm);
-    transition: width 0.2s ease-in-out; /* Smooth animation */
+    transition: width 0.2s ease-in-out;
     position: relative;
     overflow: hidden;
 }

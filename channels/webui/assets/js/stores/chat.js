@@ -46,10 +46,6 @@ function parseStoredTags() {
 }
 
 CHAT_STORE = {
-    /*
-     * alpine.js store for chat state
-     */
-
     dayGroups: [],
     chatLimit: 10,
 
@@ -547,7 +543,6 @@ CHAT_STORE = {
     },
 
     async load() {
-        // called by Alpine.init
         await this.reloadCategories();
         this.loadInputHistory();
 
@@ -655,9 +650,7 @@ CHAT_STORE = {
 
         this.availableTags = tags ?? [];
 
-        // prune selections whose tag no longer exists in this category
-        // (chat deleted, tag removed, or category switched) - silently,
-        // no reload: the list refresh that follows picks it up anyway.
+        // drop tag selections that no longer exist; the following refresh picks it up
         const pruned = this.selectedTags.filter(t => this.availableTags.includes(t));
         if (pruned.length !== this.selectedTags.length) {
             this.selectedTags = pruned;
@@ -725,12 +718,10 @@ CHAT_STORE = {
     },
 
     isGroupCollapsed(group) {
-        // search results are always shown fully - hiding matches behind
-        // a collapsed header would be maddening
+        // never collapse search results: hiding matches behind a header is maddening
         if (this.searching) { return false; }
         if (group.key in this.collapsedDays) { return Boolean(this.collapsedDays[group.key]); }
-        // month groups on the Older tab start collapsed; day groups on
-        // Today/Week stay expanded (their headers are hidden anyway)
+        // Older-tab month groups start collapsed; Today/Week day groups stay expanded
         return this.groupTab(group.key) === 'older';
     },
 
@@ -778,8 +769,7 @@ CHAT_STORE = {
         }
     },
 
-    // the x-for source in sidebar.html: day groups while browsing,
-    // search results bucketed into groups while searching
+    // x-for source in sidebar.html: day groups, or bucketed search results while searching
     displayGroups() {
         if (!this.searching) { return this.dayGroups; }
 
@@ -852,9 +842,7 @@ CHAT_STORE = {
         );
     },
 
-    // loads one page of chats for a single day group. resolves to true
-    // if progress was made, false if nothing more can load (already
-    // loading / exhausted / failed / stale).
+    // one page for a day group; true = progress, false = nothing more can load
     async loadDayChats(group) {
         if (!group || group.loading || !group.hasMore) { return false; }
 
@@ -874,8 +862,7 @@ CHAT_STORE = {
             group.loading = false;
         }
 
-        // stale (list reloaded mid-flight) or failed: mark exhausted so
-        // loop callers can't spin; a reload rebuilds the group anyway.
+        // stale or failed: treat as exhausted so loop callers can't spin
         if (gen !== this.dayFetchGen || !this.dayGroups.includes(group)) { return false; }
 
         if (!result) { group.hasMore = false; return false; }
@@ -906,8 +893,7 @@ CHAT_STORE = {
         clearTimeout(this.searchDebounce);
 
         if (!q.trim()) {
-            // back to pagination mode: visibleChats was frozen (not
-            // mutated) during the search, so just switch back.
+            // visibleChats was frozen during the search: just switch back
             this.searchResults = [];
             this.searchLoading = false;
             return;
@@ -935,8 +921,7 @@ CHAT_STORE = {
         if (refreshTags) { await this.loadTags(); }
         await this.reloadDayGroups();
 
-        // refresh search results alongside, so renames/deletes (which
-        // reload the list) don't leave the search mode list stale.
+        // keep search results fresh too, so renames/deletes don't stale the search list
         if (this.searching) { await this._runChatSearch(this.searchQuery.trim()); }
     },
 
@@ -1114,12 +1099,11 @@ CHAT_STORE = {
         if (category === this.selectedCategory) { return; }
 
         this.selectedCategory = category;
-        // reloadChats() re-runs the sidebar search when active, so the
         await this.reloadChats(true);
     },
 
     async clearInput() {
-        // store the last user input for use in things like placeholder message bubbles
+        // keep last input for placeholder message bubbles etc
         this.last_user_input = this.user_input;
         this.user_input = '';
     },
@@ -1130,12 +1114,10 @@ CHAT_STORE = {
 
         const wasSteering = stream.state !== 'idle';
 
-        // record the sent text in the input history before clearing the box
         this.pushInputHistory(text);
 
         await this.clearInput();
 
-        // handle any files the user may have attached
         const uploadStore = Alpine.store("upload");
 
         let files = null;
@@ -1161,20 +1143,14 @@ CHAT_STORE = {
 
         AudioManager.play("send_message");
 
-        /*
-         * send the message to the backend - websockets will take it from here
-         * the backend will now emit user_message_added to confirm the user message was received by the backend,
-         * which the frontend (services/websockets.js) receives and then triggers reloadChat() on this chat store
-         * so that the new user message shows up
-         */
+        // backend confirms via user_message_added (websockets.js), which reloads the chat
         const success = await simpleSocketSend({
             type: "user_message",
             content: text,
             files: files
         });
 
-        // if the message never made it onto the socket, restore the draft
-        // (and keep any attached files) so the user can retry
+        // socket send failed: restore the draft (files kept) so the user can retry
         if (success === false) {
             this.user_input = text;
             if (!wasSteering) {
@@ -1262,15 +1238,13 @@ CHAT_STORE = {
      * ----------------------- */
     async export() {
         try {
-            // the backend returns {content, filename}: title->filename
-            // sanitization moved server-side
+            // backend returns {content, filename}; filename sanitization is server-side
             const result = await simpleApiFetch('/api/chat/export');
 
             if (!result || !result.content) {
                 throw new Error('Export returned empty data');
             }
 
-            // Create blob and trigger download
             const blob = new Blob([result.content], { type: 'text/plain' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1282,7 +1256,6 @@ CHAT_STORE = {
             URL.revokeObjectURL(url);
         } catch (err) {
             console.error('Export failed:', err);
-            // Optional: show a toast/notification to the user
         }
     },
 
@@ -1322,14 +1295,12 @@ CHAT_STORE = {
     },
 
     get promptprogress() {
-        // llama.cpp router model-load progress takes over the indicator
-        // while a model is being swapped in, before prompt eval begins.
+        // router model-load progress takes over the indicator before prompt eval
         const load = Alpine.store("stream").modelLoad;
         if (load) {
             const percent = load.percent ?? 0;
 
             // trim the org prefix from the router's repo:tag id
-            // ("ggml-org/gemma-3-4b-it-GGUF:Q4_K_M" -> "gemma-3-4b-it-GGUF:Q4_K_M")
             const modelName = (load.model || "").split("/").pop();
 
             let label = modelName ? `Loading ${modelName}` : "Loading model";

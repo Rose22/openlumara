@@ -9,7 +9,6 @@ function getFileTypeFromName(filename, mimeType) {
         if (mimeType.startsWith('video/')) return 'video';
     }
     
-    // Fallback to extension-based detection
     const ext = filename?.split('.').pop()?.toLowerCase() || '';
     const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico'];
     const audioExts = ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'wma', 'opus'];

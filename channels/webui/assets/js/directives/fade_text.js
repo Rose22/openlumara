@@ -1,12 +1,8 @@
 // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
 /* drop-in replacements for x-text / x-html that fade newly streamed
-   content in instead of popping it into existence. used for reasoning
-   text, tool call arguments and tool responses.
-
-   like x-md, live paints are coalesced to one per animation frame, and
-   the fade survives the wholesale content replacement via the shared
-   timeline in fade_tail.js (negative animation-delays continue each
-   batch's fade across repaints).
+   content in (reasoning text, tool call args, tool responses).
+   live paints coalesce to one per frame; the fade survives content
+   replacement via the shared timeline in fade_tail.js.
 
    usage:
      x-fade-text="message.reasoning_content"
@@ -59,10 +55,8 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
             if (asHtml) el.innerHTML = value;
             else el.textContent = value;
 
-            // fade disabled: skip the subtree walk + counting entirely,
-            // the timeline would just clear itself anyway. record keeps
-            // lastLen roughly synced so re-enabling mid-stream doesn't
-            // produce one giant bogus batch off a stale length.
+            // fade disabled: skip the subtree walk; record keeps lastLen
+            // synced so re-enabling mid-stream makes no bogus batch
             if (tokenFadeDuration() <= 0) {
                 timeline.record(asHtml ? el.textContent.length : value.length, performance.now());
                 return;
@@ -72,8 +66,7 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
 
             const now = performance.now();
 
-            // shrinking text (regenerate, partial-json escape resolution)
-            // is not a stream continuation: repaint clean, no fade
+            // shrinking text is not a stream continuation: repaint clean, no fade
             const shrank = total < timeline.lastLen;
             if (shrank) timeline.reset();
 

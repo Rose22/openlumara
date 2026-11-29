@@ -59,7 +59,7 @@ function globalSearch() {
                 this.results.length - 1
             ));
 
-            // Scroll the active result into view
+
             this.$nextTick(() => {
                 const activeEl = this.$el.querySelector('.global-search-result.active');
                 if (activeEl) {

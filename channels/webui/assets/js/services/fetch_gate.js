@@ -1,17 +1,12 @@
 // -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (11-06-2026) harness:openlumara
 /*
- * Custom-header gate (CSRF / model-rendered-request defense).
- *
- * The server refuses same-origin /api requests that lack the header
- * X-OpenLumara: 1 (see auth_middleware in server.py). Only javascript can
- * attach custom headers via fetch/XHR, and cross-origin fetches with custom
- * headers die at the CORS preflight this server never answers. So requests
- * fired through <img>, <form>, navigation, or a foreign site's script are
- * stopped at the gate, while our own frontends keep working.
- *
- * window.fetch is wrapped here so that module-provided frontends (most of
- * which call fetch directly) get the header automatically. This script must
- * stay loaded in <head> before every other script.
+ * Custom-header gate (CSRF / model-rendered-request defense): the server
+ * refuses same-origin /api requests lacking X-OpenLumara: 1 (auth_middleware
+ * in server.py). Only javascript can attach custom headers, and cross-origin
+ * fetches die at the CORS preflight, so <img>/<form>/navigation/foreign-site
+ * requests stop at the gate while our own frontends keep working.
+ * window.fetch is wrapped so module frontends get the header automatically.
+ * Must load in <head> before every other script.
  */
 (() => {
     const original_fetch = window.fetch.bind(window);

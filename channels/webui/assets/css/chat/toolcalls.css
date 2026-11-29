@@ -322,7 +322,6 @@
     animation: textShimmer 3s linear infinite;
 }
 
-/* The container for the bar */
 .tool-progress-bar {
     height: 6px;
     border-radius: var(--radius-sm);
@@ -334,7 +333,6 @@
     width: 100%;
 }
 
-/* The filling animation */
 .tool-progress-bar-fill {
     height: 100%;
     width: 0%;
@@ -344,7 +342,7 @@
     box-shadow: 0 0 10px var(--accent-glow);
 }
 
-/* Ensure the percentage text inside is visible (overriding the transparent parent fill) */
+/* visible over the transparent parent fill */
 .tool-processing-percent {
     font-weight: 700;
     -webkit-text-fill-color: var(--accent);

@@ -167,9 +167,8 @@ SYSTEM_STORE = {
         try {
             await simpleApiPost("/api/system/restart");
         } catch (e) {
-            // expected: the server dies while handling the request.
-            // the websocket reconnect in services/websockets.js reloads
-            // the page once the server is back, so keep the overlay up.
+            // expected: the server dies mid-request; the ws reconnect reloads the
+            // page once it's back, so keep the overlay up.
             if (window.socket && window.socket.readyState === WebSocket.OPEN) {
                 // server survived the call: this was a real failure
                 this.restarting = false;
@@ -178,17 +177,14 @@ SYSTEM_STORE = {
             return;
         }
 
-        // request completed: the server is about to go down and the page
-        // reloads itself on reconnect, so leave restarting=true here
+        // leave restarting=true: the page reloads itself on ws reconnect
     },
 
     async loadData() {
-        // admin lockdown: logs are only shown in the (disabled) settings
-        // modal and the endpoint is blocked, so skip them. /api/system/data
-        // stays open since the context pill needs max_context from it.
+        // admin lockdown: the logs endpoint is blocked and its modal disabled.
+        // /api/system/data stays open - the context pill needs max_context.
         if (!window.ADMIN_SETTINGS_DISABLED) {
-            // logs are best-effort: a refusal (403/401 for remote or
-            // unauthenticated callers) must never break the load chain
+            // best-effort: a 403/401 must never break the load chain
             try {
                 this.logs = await simpleApiFetch("/api/system/logs");
             } catch (e) {

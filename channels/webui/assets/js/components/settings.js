@@ -1,12 +1,10 @@
 function settingsModal() {
     return {
-        // --- Navigation State ---
         activeCategory: null,
         activeModule: null,
         activeChannel: null,
         error: null,
         
-        // --- Expansion State ---
         expanded: {
             modules: false,
             user_modules: false,
@@ -14,19 +12,14 @@ function settingsModal() {
             user_channels: false
         },
 
-        // collapsed module/channel categories in the settings sidebar,
-        // keyed "category::groupName", persisted so a tidied sidebar stays tidied
+        // groups the user folded, keyed "category::groupName", persisted
         collapsedGroups: {},
 
-        // the group we auto-opened for the currently open module/channel.
-        // transient (never persisted): only one group is ever auto-open, so
-        // switching groups folds the previous one back automatically
+        // group auto-opened for the open module; transient, so only one group is ever auto-open
         autoExpandedKey: null,
 
         groupCollapsedState(cat, label, itemCount) {
-            // effective visibility: the auto-opened group is open; else the
-            // user's persisted choice; else fold categories that hold a single
-            // module so the sidebar isn't a wall of lonely one-item headers
+            // auto-opened group stays open; else persisted choice; else fold single-item groups
             const key = cat + '::' + label;
             if (key === this.autoExpandedKey) return false;
             if (key in this.collapsedGroups) return !!this.collapsedGroups[key];
@@ -41,9 +34,8 @@ function settingsModal() {
             const key = cat + '::' + label;
             const effective = this.groupCollapsedState(cat, label, itemCount);
 
-            // a manual click takes ownership of the group back from the
-            // auto-expander, otherwise the open module inside it would keep
-            // forcing it open and the click would appear to do nothing
+            // manual click reclaims the group from the auto-expander,
+            // otherwise the open module inside keeps forcing it open
             if (this.autoExpandedKey === key) this.autoExpandedKey = null;
 
             this.collapsedGroups[key] = !effective;
@@ -51,12 +43,9 @@ function settingsModal() {
         },
 
         // -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (2026-10-12) status:reviewed
-        // keeps the sidebar's group expansion in sync with the open module:
-        // - open module is enabled -> auto-open the group containing it; since
-        //   only one group is ever auto-open, switching to an enabled module in
-        //   another group folds the old one back and expands the new one
-        // - Back / leaving to a non-module category -> fold it back
-        // - open module is NOT enabled -> leave the sidebar exactly as it is
+        // syncs sidebar expansion with the open module: auto-open the group
+        // holding an enabled module (folding the previous auto-open one), fold
+        // back when leaving; leave untouched if the open module isn't enabled
         syncActiveGroup() {
             const cat = this.activeCategory;
             const item = this.activeModule || this.activeChannel;
@@ -71,29 +60,25 @@ function settingsModal() {
                 return;
             }
 
-            // resolve the group through the same getter the sidebar renders
-            // with, so keys always match (incl. the hidden-label "Other" case)
+            // resolve via the same getter the sidebar renders with, so keys always match
             const group = Alpine.store('settings').groupedSubItems(cat, true).find(g => g.items.includes(item));
             if (group) {
                 this.autoExpandedKey = cat + '::' + group.label;
             }
         },
         
-        // --- Viewport ---
         mobile: window.isMobileViewport(),
 
-        // Theme state (synced with Alpine store)
         themeFamily: localStorage.getItem('themeFamily') || 'pro-oled',
         themeMode: localStorage.getItem('themeMode') || 'dark',
 
-        // Font settings
         fontFamily: localStorage.getItem('fontFamily') || 'default',
         fontSize: localStorage.getItem('fontSize') || '16',
         chatWidth: localStorage.getItem('chatContentWidth') || '100',
         messageWidth: localStorage.getItem('messageMaxWidth') || '60',
         expandReasoning: localStorage.getItem('expandReasoning') || false,
 
-        // streamed-token fade settings (localStorage; applied live, no save needed).
+        // localStorage prefs applied live, no save needed
         tokenFadeEnabled: localStorage.getItem('tokenFadeEnabled') !== 'false',
         // start the live processing chain collapsed (localStorage; default off)
         collapseChainDefault: localStorage.getItem('collapseChainDefault') === 'true',
@@ -109,7 +94,6 @@ function settingsModal() {
                    this.activeChannel ? 'channels' : this.activeCategory;
         },
 
-        // --- Init & Load ---
         async init() {
             this.themeFamily = Alpine.store('theme').family;
             this.themeMode = Alpine.store('theme').mode;
@@ -127,7 +111,6 @@ function settingsModal() {
                 this.collapsedGroups = {};
             }
 
-            // keep the sidebar's group expansion in sync with whichever module/channel is open
             this.$watch('activeModule', () => this.syncActiveGroup());
             this.$watch('activeChannel', () => this.syncActiveGroup());
             this.$watch('activeCategory', () => this.syncActiveGroup());
@@ -148,8 +131,7 @@ function settingsModal() {
             }
         },
 
-        // unsaved-changes prompt: shown when closing with dirty settings
-        // so nobody loses edits by reflex-clicking the close button.
+        // shown when closing with dirty settings, so edits aren't lost by reflex
         showClosePrompt: false,
 
         async close() {
@@ -196,7 +178,6 @@ function settingsModal() {
         updateSetting(settingObj, value) {
             settingObj.value = value;
             
-            // Track changed modules
             const cat = this.activeCategory;
             const module = this.activeModule || this.activeChannel;
             if (cat && module && (cat.startsWith('modules') || cat.startsWith('user_modules'))) {
@@ -204,12 +185,8 @@ function settingsModal() {
             }
         },
 
-        /**
-         * Checks if a setting's dependency is satisfied.
-         * @param {string|object} depends - Either a key path string (e.g., "some_field" or "parent.child") for truthy checks,
-         *                                  or an object mapping keys to expected values (e.g., {"some_field": true, "other": "value"})
-         * @returns {boolean} True if all dependencies are satisfied, or if depends is null/empty
-         */
+        // dependency check: string key path = truthy test;
+        // object = key path -> expected value (array = any of)
         checkDependency(depends) {
             if (!depends) return true;
             
@@ -220,18 +197,15 @@ function settingsModal() {
             
             let settings = null;
             
-            // For modules/channels, settings are nested under the module/channel name
             if (this.activeModule || this.activeChannel) {
                 const moduleName = this.activeModule || this.activeChannel;
                 settings = category.settings?.[moduleName]?.value;
             } else {
-                // For core config sections, settings are directly under category.settings
                 settings = category.settings;
             }
             
             if (!settings) return true;
             
-            // Handle object format: {"field_name": expected_value, "nested.field": 42}
             if (typeof depends === 'object' && !Array.isArray(depends)) {
                 for (const [keyPath, expectedValue] of Object.entries(depends)) {
                     const keys = keyPath.split('.');
@@ -253,8 +227,6 @@ function settingsModal() {
                 return true;
             }
             
-            // Handle string format (backward compatible): "field_name" or "parent.child"
-            // Checks if the value is truthy
             const keys = depends.split('.');
             let currentValue = settings;
             
@@ -266,10 +238,7 @@ function settingsModal() {
             return !!currentValue;
         },
 
-        /**
-         * Builds a hierarchical structure from flat settings for nested rendering.
-         * @returns {Array} Array of {setting, children: []} objects
-         */
+        // builds {setting, children: []} from flat settings for nested rendering
         getHierarchicalSettings() {
             const settingsStore = Alpine.store('settings');
             const category = settingsStore.categories[this.activeCategory];
@@ -277,19 +246,16 @@ function settingsModal() {
             if (!category) return [];
             
             let settings = null;
-            
-            // For modules/channels, settings are nested under the module/channel name
+
             if (this.activeModule || this.activeChannel) {
                 const moduleName = this.activeModule || this.activeChannel;
                 settings = category.settings?.[moduleName]?.value;
             } else {
-                // For core config sections, settings are directly under category.settings
                 settings = category.settings;
             }
-            
+
             if (!settings) return [];
-            
-            // Build hierarchical structure
+
             const hierarchical = [];
             const childrenMap = new Map();
             
@@ -302,23 +268,19 @@ function settingsModal() {
                 
                 if (depends) {
                     if (typeof depends === 'string') {
-                        // Simple dependency - use the dependency key as parent
-                        parentKey = depends.split('.')[0]; // Handle nested deps like "parent.child"
+                        parentKey = depends.split('.')[0];
                     } else if (typeof depends === 'object' && !Array.isArray(depends)) {
-                        // Object dependency - use first key as parent
                         const firstKey = Object.keys(depends)[0];
                         parentKey = firstKey.split('.')[0];
                     }
                 }
-                
+
                 if (parentKey && settings[parentKey]) {
-                    // This setting is dependent on another
                     if (!childrenMap.has(parentKey)) {
                         childrenMap.set(parentKey, []);
                     }
                     childrenMap.get(parentKey).push({ key, setting });
                 } else {
-                    // This setting is a parent or has no dependencies
                     hierarchical.push({ key, setting, children: [] });
                 }
             }
@@ -334,28 +296,21 @@ function settingsModal() {
             return hierarchical;
         },
 
-        /*
-         * ### THEME SETTINGS ###
-         */
-        // Alpine-reactive theme toggle
         async toggleThemeMode(isLight) {
             await Alpine.store('theme').apply(this.themeFamily, isLight ? 'light' : 'dark');
         },
-        
-        // Alpine-reactive font change
+
         handleFontChange(font) {
             this.fontFamily = font;
             Alpine.store('theme').setFont(font);
         },
         
-        // Alpine-reactive font size change
         handleFontSize(size) {
             this.fontSize = size;
             localStorage.setItem('fontSize', size);
             document.documentElement.style.setProperty('--font-size-base', `${size}px`);
         },
         
-        // Alpine-reactive chat width change
         handleChatWidth(width) {
             this.chatWidth = width;
             localStorage.setItem('chatContentWidth', width);
@@ -386,7 +341,6 @@ function settingsModal() {
             else Alpine.store('chat').clearPromptPin();
         },
 
-        // 'Step display mode' dropdown (default | thinking | steps)
         handleStepDisplayModeChange(mode) {
             this.stepDisplayMode = mode;
             localStorage.setItem('stepDisplayMode', mode);
@@ -405,36 +359,30 @@ function settingsModal() {
             document.documentElement.style.setProperty('--token-fade-duration', `${ms}ms`);
         },
         
-        // Alpine-reactive message width change
         handleMessageWidth(width) {
             this.messageWidth = width;
             localStorage.setItem('messageMaxWidth', width);
             document.documentElement.style.setProperty('--message-max-width', `${width}%`);
         },
         
-        // Alpine-reactive theme family selection
         async selectThemeFamily(family) {
             this.themeFamily = family;
             await Alpine.store('theme').loadThemeFamily(family);
             Alpine.store('theme').apply(family, this.themeMode);
         },
         
-        // Get grouped theme families for dropdown
         getThemeFamilies() {
             return Alpine.store('theme').getFamilies();
         },
 
-        // Get group names
         getThemeGroups() {
             return Alpine.store('theme').getGroupNames();
         },
 
-        // Get group display name
         getThemeGroupName(groupKey) {
             return Alpine.store('theme').getGroupName(groupKey);
         },
 
-        // Helper to get theme preview gradient
         getThemePreviewStyle(family) {
             const themeData = Alpine.store('theme').themeCache[family];
             if (!themeData) return '';
@@ -444,16 +392,12 @@ function settingsModal() {
             return `background: linear-gradient(135deg, ${bg} 50%, ${accent} 50%);`;
         },
 
-        // Helper to format theme name (remove group prefix, replace hyphens with spaces)
         formatThemeName(family) {
             const parts = family.split('-');
-            // Skip the first part (group prefix) and join the rest with spaces
             const displayName = parts.length > 1 ? parts.slice(1).join(' ') : parts[0];
-            // Capitalize first letter
             return displayName.charAt(0).toUpperCase() + displayName.slice(1);
         },
 
-        // Check if theme has a specific mode variant
         themeHasMode(mode) {
             const themeData = Alpine.store('theme').themeCache[this.themeFamily];
             if (!themeData) return true; // Assume available if not loaded yet

@@ -31,7 +31,6 @@ def register(app, channel):
                 not ws_session.get("authenticated", False)
                 or ws_session.get("creds_fp") != channel.credentials_fingerprint
             ):
-                # check if rate limited
                 client_ip = utils.trusted_client_ip(websocket)
                 now = time.time()
 
@@ -58,8 +57,6 @@ def register(app, channel):
                 try:
                     data = json.loads(data_text)
                     msg_type = data.get("type")
-
-                    # channel.log("webui ws debug", f"{msg_type}: {data}")
 
                     match msg_type:
                         case "ping":

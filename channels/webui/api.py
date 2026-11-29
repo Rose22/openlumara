@@ -45,11 +45,7 @@ CONTRACT:
 
 def route(path: str, method: str = "GET", admin_only: bool = False):
     """Marks a module method as a webui extension route at
-    /api/ext/<module>/<path>. See module docstring for the contract.
-
-    Pass admin_only=True for routes that do powerful things (run commands,
-    write files, reconfigure): while enable_admin_settings is off those
-    respond 403."""
+    /api/ext/<module>/<path>. See module docstring for the contract."""
     def decorator(func):
         func._ui_route = {
             "path": str(path).strip("/").lower(),

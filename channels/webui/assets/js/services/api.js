@@ -1,8 +1,5 @@
-/* 
- * --- useful functions for sending/receiving to/from the backend API and websockets
- */
 async function simpleApiFetch(url, signal = null) {
-    // fetches something from the API and returns the data extracted from the JSON response
+    // unwraps the {success, data} envelope; throws data on failure
     raw_data = await(
         await fetch(url, signal ? { signal } : {})
     ).json()
@@ -14,7 +11,7 @@ async function simpleApiFetch(url, signal = null) {
     return raw_data.data;
 }
 async function simpleApiPost(url, content=null) {
-    // posts something to the API and returns the data extracted from the JSON response
+    // unwraps the {success, data} envelope; throws data on failure
     raw_data = await(
         await fetch(url, {
             method: "POST",

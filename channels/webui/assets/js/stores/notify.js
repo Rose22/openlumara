@@ -1,26 +1,20 @@
-/*
- * notif.js — Browser push notifications
- * Uses the Web Notifications API to alert the user of new messages
- * when the browser tab is not in focus.
- */
+// browser push notifications for new messages while the tab is unfocused
 
 const NOTIFY_STORE = {
     permission: "default",       // default | granted | denied
     enabled: false,              // user toggle
 
     async init() {
-        // Read permission state
         if ("Notification" in window) {
             this.permission = Notification.permission;
         }
 
-        // Check for stored preference
         try {
             const saved = localStorage.getItem("webui_notif_enabled");
             if (saved === "true") this.enabled = true;
         } catch {}
 
-        // Listen for permission changes (user may grant later)
+        // the user may grant permission later
         if ("Notification" in window) {
             Notification.onpermissionchange = () => {
                 this.permission = Notification.permission;

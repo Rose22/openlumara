@@ -1,8 +1,6 @@
 /* -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-17) status:reviewed
- * alpine directive that toggles a .boxed class on an element whenever its
- * content overflows its max-height. used by tool call arg values so the
- * soft background container only appears for values that actually scroll,
- * while short values stay plain text.
+ * x-box: .boxed only when content overflows max-height, so short values
+ * stay plain text and only scrollable ones get the soft background.
  */
 function boxIfScrolls(el) {
   const check = () => {

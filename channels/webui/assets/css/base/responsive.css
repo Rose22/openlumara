@@ -58,7 +58,6 @@
         flex-shrink: 0 !important;
     }
 
-    /* Message bubbles wider on mobile */
     .message {
         max-width: 95% !important;
     }
@@ -74,7 +73,6 @@
 
         background-color: var(--bg-primary);
 
-        /* full-width overlay on mobile */
         flex: 0 0 100% !important;
         min-width: 0 !important;
         max-width: 100% !important;
@@ -176,7 +174,6 @@
         padding: 7px !important;
     }
 
-    /* Ensure stop button SVGs render correctly on mobile */
     #stop svg {
         width: 20px !important;
         height: 20px !important;

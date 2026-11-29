@@ -1,38 +1,23 @@
 // -- AI GENERATED CODE (Qwen3.8 Flash Next) :: 2026-11-07 status:unreviewed
 /*
- * marked extension: raw <svg> / HTML container blocks may span blank lines.
- * (fix for github issue #122)
- *
- * In CommonMark an HTML block always ends at its first blank line, so raw
- * SVG or HTML written inline by a model (which loves blank lines for
- * readability) gets torn apart: the element is closed early and everything
- * after the blank line turns into an indented code block.
- *
- * This extension tokenizes a block-level container tag (<svg>, <div>,
- * <table>, ...) from its opening tag through its *matching* closing tag,
- * blank lines included, so the whole block survives as one HTML token and
- * renders as one element.
- *
- * notes:
- * - only container tags trigger this; inline tags (<b>, <span>, ...) keep
- *   normal markdown behavior, so inline html inside prose is untouched.
- * - the closing tag is found by counting nesting of the container tag
- *   itself, so nested <div>s work. comments/CDATA are skipped whole, so a
- *   stray '<div' inside one can't throw the count off.
- * - an unclosed container (typo, or still streaming) consumes the rest of
- *   the source: a growing SVG renders as one block instead of split halves.
- * - pre/code/script/style/textarea are deliberately left to marked: its own
- *   html block rule already allows blank lines inside those.
- * - this only changes TOKENIZING. DOMPurify still sanitizes the final html
- *   (see renderers/markdown.js and modules/docs/webui/assets/js/docs.js),
- *   so nothing here bypasses the XSS protection.
+ * marked extension: raw <svg>/HTML container blocks may span blank lines
+ * (fix for github issue #122). CommonMark ends an HTML block at its first
+ * blank line, tearing model-written inline SVG into element + code block;
+ * this tokenizes a block-level container from its opening tag through the
+ * *matching* closing tag, blank lines included.
+ * - inline tags (<b>, <span>, ...) keep normal markdown behavior
+ * - closing tag found by counting nesting; comments/CDATA skipped whole
+ * - an unclosed container consumes the rest of the source (streaming blocks
+ *   render whole instead of split)
+ * - pre/code/script/style/textarea stay with marked: its rule allows blank lines
+ * - this only changes TOKENIZING; DOMPurify still sanitizes the final html
+ *   (see renderers/markdown.js) - nothing here bypasses XSS protection.
  */
 (function () {
     if (typeof marked === 'undefined' || !marked.use) return;
 
-    // block-level containers that models write with blank lines inside.
-    // tags with optional closing tags (p, li, td, tr, ...) are excluded on
-    // purpose: an unclosed one of those would swallow the whole message.
+    // tags with optional closing tags (p, li, td, tr...) are excluded on
+    // purpose: unclosed, they'd swallow the whole message.
     const CONTAINER_TAGS = new Set([
         'svg', 'html', 'body', 'div', 'table', 'thead', 'tbody', 'tfoot',
         'section', 'article', 'aside', 'header', 'footer', 'nav', 'main',
@@ -48,8 +33,7 @@
         return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
-    // walks forward from the opening tag and returns the index just past
-    // the matching closing tag, or -1 when the container never closes.
+    // index just past the matching closing tag, or -1 if never closed
     function findClosingTag(src, tag, from) {
         const scanner = new RegExp(
             '<!--[\\s\\S]*?(?:-->|$)' +
@@ -81,9 +65,7 @@
             name: 'rawHtmlContainer',
             level: 'block',
 
-            // tells the lexer a paragraph can end at a line starting a
-            // container tag, so '<svg>' after a text line still gets its
-            // own block instead of being absorbed into the paragraph.
+            // lets a paragraph end at a line starting a container tag
             start(src) {
                 ANY_OPEN_TAG.lastIndex = 0;
                 let match;
@@ -106,13 +88,10 @@
 
                 let raw;
                 if (end === -1) {
-                    // never closed: take everything, so a still-streaming
-                    // block renders whole instead of splitting at the first
-                    // blank line (DOMPurify closes the element for us).
+                    // never closed: take everything (DOMPurify closes the element)
                     raw = src;
                 } else {
-                    // also take the rest of the line after the close tag,
-                    // so '</svg> trailing text' doesn't confuse the lexer
+                    // take the close tag's whole line: '</svg> trailing text' must not confuse the lexer
                     const nl = src.indexOf('\n', end);
                     raw = (nl === -1) ? src : src.slice(0, nl + 1);
                 }

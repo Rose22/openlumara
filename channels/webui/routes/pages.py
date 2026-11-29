@@ -71,7 +71,6 @@ def register(app, channel):
                     content={"error": "Too many attempts. Try again later."}
                 )
 
-        # and now check if the credentials match
         form = await request.form()
         username = form.get("username")
         password = form.get("password")
@@ -87,7 +86,6 @@ def register(app, channel):
                 content="<script>window.location.replace('/');</script>"
             )
         
-        # on failure, record the login attempt
         if client_ip not in channel.login_attempts:
             channel.login_attempts[client_ip] = []
         channel.login_attempts[client_ip].append(now)

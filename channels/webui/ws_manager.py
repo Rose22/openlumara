@@ -19,10 +19,8 @@ class WebSocketManager:
         self.active_stream_task = None
         self.webui_ready = False
         self.stream_state = "idle"
-        # one buffer per live on_stream invocation (the root answer turn plus
-        # any nested compaction/subagent streams), keyed by stream id. sharing
-        # one buffer let a nested stream clobber the main chain's steps/final
-        # because both number their steps from 1.
+        # one buffer per live on_stream call (root turn + nested compaction/subagent streams),
+        # keyed by stream id; one shared buffer let nested streams clobber the main chain (steps restart at 1)
         self.streams = {}        # id -> {"steps": {}, "final": [], "parent": id|None, "attach_step": n}
         self.stream_order = []   # stream ids in creation order, for replay
         self._next_stream_id = 0
@@ -135,15 +133,13 @@ class WebSocketManager:
                 "type": "ready"
             })
 
-        # push the current stream state to the client
         await websocket.send_json({
             "type": "stream_state",
             "state": self.stream_state
         })
 
-        # when reconnecting mid-stream, replay every lane so far, in creation
-        # order, tagged with its stream id / parent / attach_step so nested
-        # chains rebuild inline under the step that spawned them
+        # reconnecting mid-stream: replay every lane in creation order, tagged with
+        # stream id/parent/attach_step so nested chains rebuild inline under their spawn step
         if self.stream_state != "idle" and self.stream_order:
             for stream_id in sorted(self.stream_order):
                 buf = self.streams.get(stream_id)

@@ -1,6 +1,3 @@
-/*
- * --- formatting stuff
- */
 const _escapeReplacements = {
     '&': '&amp;',
     '<': '&lt;',

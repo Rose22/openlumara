@@ -1,23 +1,18 @@
 // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
 /* shared machinery for the streamed-token fade-in.
 
-   every streaming paint replaces the element's content wholesale, which
-   destroys any animating span mid-flight. to keep fades smooth across
-   repaints, we keep a timeline of (paint time, rendered text length)
-   samples: everything that appeared within the last TOKEN_FADE_MS gets
-   re-wrapped in a .token-fade span with a negative animation-delay equal
-   to the time already elapsed, so each batch resumes its fade instead of
-   restarting or snapping opaque.
+   streaming paints replace content wholesale, destroying animating spans.
+   instead we sample (paint time, text length) into a timeline: chars that
+   appeared within the fade window get re-wrapped in .token-fade with a
+   negative animation-delay for the time already elapsed, so fades resume
+   across repaints instead of restarting or snapping opaque.
 
-   used by the x-md directive (assistant content) and the x-fade-text /
-   x-fade-html directives (reasoning, tool call args, tool responses). */
+   used by x-md and x-fade-text / x-fade-html (reasoning, tool args/results). */
 
 const TOKEN_FADE_DEFAULT_MS = 350;
 
 // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
-// user-configurable fade duration (settings modal -> appearance).
-// read fresh on every paint so changes apply without a reload.
-// 0 (or disabled) means no fade at all.
+// read fresh every paint so setting changes apply without reload; 0 = no fade
 function tokenFadeDuration() {
     if (localStorage.getItem('tokenFadeEnabled') === 'false') return 0;
     const ms = parseInt(localStorage.getItem('tokenFadeMs'), 10);
@@ -33,7 +28,6 @@ class TailFadeTimeline {
     // record a paint of `len` text chars at `now`. returns the fade
     // batches still within the window, newest first: [{count, delay}]
     record(len, now) {
-        // fade disabled (or duration set to 0): keep the timeline empty
         const fadeMs = tokenFadeDuration();
         if (fadeMs <= 0) {
             this.samples = [];
@@ -41,16 +35,13 @@ class TailFadeTimeline {
             return [];
         }
 
-        // content shrank (regenerate/edit/markdown reparse): drop the
-        // timeline so stale lengths can't produce bogus batches
+        // shrink (regenerate/edit/reparse): drop timeline so stale lengths can't make bogus batches
         if (len < this.lastLen) this.samples = [];
         this.lastLen = len;
 
         this.samples.push({ t: now, len });
 
-        // find the newest sample whose fade has completed (older than the
-        // window): everything up to its len is settled, everything after
-        // it still fades
+        // newest settled sample: everything up to its len is opaque, after it still fades
         const cutoff = now - fadeMs;
         let anchorIdx = -1;
         for (let i = this.samples.length - 1; i >= 0; i--) {
@@ -108,10 +99,8 @@ function batchCharCount(batches) {
     return need;
 }
 
-// wrap the last `count` chars in a .token-fade span with the given elapsed
-// delay. walks from the tail and skips already-wrapped nodes, so calling
-// it repeatedly (newest batch first) peels successive older batches off
-// the tail without double-wrapping.
+// wrap the last `count` chars in .token-fade with the elapsed delay; skips
+// already-wrapped nodes, so repeated calls peel batches without double-wrapping
 function wrapTailChars(nodes, count, delayMs) {
     let remaining = count;
     for (let i = nodes.length - 1; i >= 0 && remaining > 0; i--) {

@@ -57,8 +57,6 @@ class UiExtensionsMixin:
                         dirs[module_name] = candidate
         return dirs
 
-    # modules can ship static assets (css/js/...)
-    # in <module>/webui/assets/, served under /ext-assets/.
     def _ui_asset_dirs(self):
         """collect webui asset folders from all enabled modules, as {module_name: path}"""
         dirs = {}
@@ -218,19 +216,12 @@ class UiExtensionsMixin:
         @jinja2.pass_context
         def extension_slot(ctx, slot_name, relative_path=None):
             """renders the macro `slot_name` from every module template mirroring the
-            calling template's path (or the explicit one). lets a single module file
-            fill multiple named regions of a core component:
-            {% macro left() %}...{% endmacro %} -> {{ extension_slot("left") }}.
-            the caller's context is passed to a macro as the `ctx` kwarg only if the
-            macro declares it, so slots needing scoped data (turn/message in chat
-            templates) declare `{% macro below_message(ctx) %}` and read
-            `ctx['message']`. zero-arg macros are called plain, untouched.
-            modules that don't define the slot are silently skipped.
-
-            the owning module's settings are injected as `module_config`, so a
-            slot template can gate its own markup with plain jinja:
-            `{% if module_config.get("show_welcome_card", true) %}`.
-            """
+            calling template's path (or the explicit one): one module file can fill
+            multiple named regions of a core component. a macro gets the caller's
+            context as `ctx` only if it declares that argument; zero-arg macros are
+            called plain. modules without the slot are silently skipped. the owning
+            module's settings arrive as `module_config`, usable in plain jinja:
+            `{% if module_config.get("show_welcome_card", true) %}`."""
             relative_path = relative_path or ctx.name
             if not relative_path:
                 return markupsafe.Markup("")

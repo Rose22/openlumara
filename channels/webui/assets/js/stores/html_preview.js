@@ -1,46 +1,32 @@
 /*
- * state for the docked HTML preview panel (right side of the webui).
- *
- * renderers/markdown.js detects fenced HTML code blocks and injects a
- * Preview button; the delegated listener in directives/markdown.js pushes
- * the raw code here via show().
- *
- * the panel renders the code in an iframe via srcdoc: the code's JavaScript
- * runs (deliberately bypassing DOMPurify for this feature), but the sandbox
- * omits allow-same-origin, so the previewed code executes against an opaque
- * origin and can never touch the app itself, its storage or its tokens.
+ * state for the docked HTML preview panel: markdown.js injects a Preview
+ * button on fenced HTML blocks, which pushes the raw code here via show().
+ * SECURITY: the code's JS runs (deliberately bypassing DOMPurify), but the
+ * sandbox omits allow-same-origin - opaque origin, no access to app/storage/tokens.
  */
 /*
- * guard script, prepended to the previewed document: blocks navigation via
- * links, form submits and window.open, so the preview can never leave itself
- * for an external site. in-page (#fragment) links and javascript: hrefs keep
- * working, and click handlers on anchors still fire - only the navigation
- * default is cancelled. (new-tab vectors are additionally blocked server-side
- * by leaving allow-popups out of the iframe sandbox.)
+ * guard prepended to the preview: cancels the navigation default for links,
+ * form submits and window.open; #fragment/javascript: hrefs and anchor click
+ * handlers keep working. new-tab vectors stay blocked via missing allow-popups.
  */
 /*
- * theme bridge: the iframe is opaque-origin, so it can't read the app's CSS
- * custom properties. we serialize them instead: every --var currently set on
- * <html> (the theme store writes them all inline, plus anything a theme's
- * sidecar css exposes via computed style) into a :root rule, alongside the
- * google-font <link>s when a custom font is active, plus a minimal base
- * styling so bare snippets pick up the app look. inserted BEFORE the code's
- * own styles, so content that styles itself still wins.
+ * theme bridge: the opaque-origin iframe can't read the app's CSS custom
+ * props, so serialize every --var on <html> into a :root rule (+ google-font
+ * links + minimal base styling), inserted BEFORE the code's own styles so
+ * self-styling content still wins.
  */
 function _themeStyleBlock() {
     const root = document.documentElement;
 
     const names = new Set();
     for (const name of root.style) names.add(name);
-    // computed style enumeration may or may not include custom props
-    // depending on the engine; whatever it adds is a bonus (sidecar themes)
+    // custom props in computed style are engine-dependent: whatever appears is a bonus
     const cs = getComputedStyle(root);
     for (const name of cs) {
         if (name.startsWith('--')) names.add(name);
     }
 
-    // read values via computed style: inline misses anything a theme's
-    // sidecar stylesheet defines
+    // computed style: inline style alone misses sidecar-defined vars
     let vars = '';
     for (const name of names) {
         const value = cs.getPropertyValue(name);
@@ -82,8 +68,7 @@ HTML_PREVIEW_STORE = {
     open: false,
     html: '',
 
-    // inject the app's theme vars into the preview, or render purely with
-    // the html's own styling. remembered across sessions.
+    // inject the app's theme vars, or render purely with the html's own styling
     useTheme: localStorage.getItem('htmlPreviewUseTheme') !== 'false',
 
     toggleTheme() {
@@ -92,10 +77,8 @@ HTML_PREVIEW_STORE = {
         if (this.open) this.refresh();
     },
 
-    // what the iframe actually loads: guard + theme bridge + the raw code.
-    // the theme bridge is skipped when the toggle is off.
-    // a leading <!DOCTYPE> must stay the very first thing in the document,
-    // or the preview drops into quirks mode - so both go after it.
+    // guard + theme bridge go AFTER a leading <!DOCTYPE>: it must stay first
+    // or the preview drops into quirks mode
     get srcdoc() {
         if (!this.html) return '';
 
@@ -109,7 +92,6 @@ HTML_PREVIEW_STORE = {
         return inject + this.html;
     },
 
-    // remembered across opens during the session
     width: Math.max(340, Math.min(720, Math.round(window.innerWidth * 0.42))),
 
     show(code) {
@@ -123,8 +105,7 @@ HTML_PREVIEW_STORE = {
         this.html = '';
     },
 
-    // re-run the preview: blank the srcdoc for a tick, then restore it,
-    // which forces the iframe to reload even on identical content
+    // blanking srcdoc for a tick forces the iframe to reload on identical content
     refresh() {
         const content = this.html;
         this.html = '';
@@ -137,7 +118,6 @@ HTML_PREVIEW_STORE = {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
     },
 
-    // drag the handle on the panel's left edge to resize
     startResize(e) {
         if (this._resizeDrag) {
             e.preventDefault();
@@ -195,8 +175,7 @@ HTML_PREVIEW_STORE = {
     },
 }
 
-// the srcdoc's theme vars are baked in when it's (re)built, so a theme
-// switch while the panel is open has to force a reload to restyle it
+// srcdoc bakes theme vars in at build time: a theme switch while open needs a reload
 window.addEventListener('theme-changed', () => {
     const store = Alpine.store('htmlPreview');
     if (store && store.open && store.useTheme) store.refresh();

@@ -13,13 +13,11 @@ def pwa_dir(channel):
     return os.path.join(channel.path, "pwa")
 
 def generate_cache_version():
-    # generate an sw.js cache version based on this file's last modified time
-    # because bumping sw.js's version manually each time i update the webui
-    # is a total pain and i don't want to deal with it
+    # auto-derives the sw.js cache version from file mtimes, because bumping it
+    # by hand every time i update the webui is a total pain and i don't want to deal with it
 
     webui_folder = core.get_path("channels/webui")
 
-    # Get the latest modification time among all files in the folder
     latest_mtime = os.path.getmtime(__file__)  # fallback to this file
 
     for root, dirs, files in os.walk(webui_folder):
@@ -30,7 +28,6 @@ def generate_cache_version():
                 if file_mtime > latest_mtime:
                     latest_mtime = file_mtime
             except (OSError, FileNotFoundError):
-                # Skip files that can't be accessed
                 pass
 
     return f"v{int(latest_mtime)}"

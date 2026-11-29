@@ -1,28 +1,16 @@
 // -- AI GENERATED CODE (qwen3.8-flash-next) :: (2026-10-25) harness:openlumara status:reviewed
-// shared machinery for the custom tool views, owned by the webui itself:
-// the streaming render memo + the generic highlight/line helpers that more
-// than one module's views lean on, plus the shared error text helper.
-//
-// the per-VIEW files (helpers + registerToolDisplay calls) now live with
-// their owners: core-meta-tool views in this folder, coder views in
-// modules/coder/webui/assets/js/custom_tool_views/, shell in modules/shell/
-// ..., scheduler in modules/scheduler/..., web search in modules/
-// web_search/... Module JS is auto-globbed onto the page (ext_js_files),
-// loads after these core files, and registers on alpine:init - so helper
-// globals are always resolved before any view renders.
+// shared machinery for custom tool views: streaming render memo, highlight/
+// line helpers, shared error text. per-VIEW files live with their owning
+// module and are auto-globbed on (ext_js_files) after these core files, so
+// helper globals always resolve before any view renders.
 
 // -- streaming render memo ----------------------------------------------------
 
-// the backend re-broadcasts the FULL accumulated segment while a tool call
-// streams, and alpine re-evaluates every view getter on each of those
-// messages (x-fade-html AND x-show read the same html getter). an O(n)
-// render (full parse + hljs + diff) over the growing args is therefore
-// O(n^2) for large files, with a fresh giant string + DOM subtree per pass -
-// the crawl and the RAM blowup. memo caches the last output per view
-// instance (keyed by the tool call's cacheKey) and throttles recomputes to
-// one per STREAM_MEMO_MIN_MS; a bump timer touches a tiny reactive counter
-// that every memo getter reads, so the final tail still lands once the
-// throttle window passes.
+// the backend re-broadcasts the FULL accumulated segment per streamed chunk
+// and alpine re-reads the html getter each time: naive rendering is O(n^2)
+// with a fresh giant string per pass. memo caches the last output per view
+// instance and throttles recomputes to one per STREAM_MEMO_MIN_MS; the bump
+// timer's reactive counter re-fires getters so the final tail still lands.
 const STREAM_MEMO_MIN_MS = 100;
 const STREAM_MEMO_MAX = 16;
 const STREAM_MEMO_MAX_BYTES = 12 * 1024 * 1024;
@@ -60,9 +48,7 @@ function _renderTick() {
     return _RENDER_TICK;
 }
 
-// inputs is an array of the (primitive) render inputs; identity comparison
-// is enough - streamed strings grow per chunk, so lengths differ and the
-// compare short-circuits.
+// identity compare of the primitive inputs is enough: streamed strings change length per chunk
 function streamMemo(key, inputs, compute) {
     let m = _STREAM_MEMOS.get(key);
     if (m && m.inputs.length === inputs.length &&
@@ -111,17 +97,15 @@ function streamMemo(key, inputs, compute) {
 
 // -- shared: highlighting -------------------------------------------------------
 
-// highlighted html for code. hljs escapes the code itself, so the
-// output is safe markup regardless of content. huge dumps skip highlight
-// (auto-detect on megabytes would stutter); plain escaped instead.
+// hljs escapes the code: output is safe markup regardless of content.
+// huge dumps skip highlight and get plain escaped instead.
 function highlightedCode(code, lang) {
     const esc = escapeHtml(code ?? '');
     if (!code || code.length > 200000 || typeof hljs === 'undefined') return esc;
     try {
         if (lang && hljs.getLanguage(lang))
             return hljs.highlight(code, { language: lang }).value;
-        // auto-detect runs EVERY grammar in hljs - catastrophic on big
-        // files with unknown extensions. only guess for small snippets.
+        // auto-detect runs EVERY grammar in hljs: only guess for small snippets
         if (code.length > 20000) return esc;
         return hljs.highlightAuto(code).value;
     } catch {
@@ -131,11 +115,9 @@ function highlightedCode(code, lang) {
 
 // -- shared: line-numbered highlighted code blocks ----------------------------
 
-// split highlighted html into per-line divs with a number gutter.
-// operates on hljs OUTPUT (same sanctioned escape hatch as the x-html
-// these views use): tracks which token spans are open so multi-line
-// tokens (python docstrings, block comments) stay colored on every line
-// they span - each line closes and re-opens the spans around it.
+// split highlighted html into per-line divs with a number gutter. operates
+// on hljs OUTPUT: tracks open token spans so multi-line tokens (docstrings,
+// block comments) stay colored - each line closes and re-opens the spans.
 function splitHighlightedLines(html, startLine) {
     const tokenRe = /<[^>]+>|[^<]+/g;
     const open = [];
@@ -163,11 +145,8 @@ function splitHighlightedLines(html, startLine) {
     ).join('');
 }
 
-// full code block for the read/create views: highlighted + line numbers.
-// startLine offsets the gutter for chunked reads (line_start arg).
-// memoized + throttled per view instance (see streamMemo): without it the
-// full highlight + line split re-runs for every getter read on every
-// streamed chunk, which turns quadratic on large streamed files.
+// highlighted + line numbers; startLine offsets the gutter for chunked
+// reads. memoized via streamMemo (naive = quadratic on large streamed files).
 function codeLinesHtml(code, lang, startLine, cacheKey) {
     if (!code) return '';
     return streamMemo('code:' + cacheKey, [code, lang, startLine ?? 1],
@@ -175,19 +154,15 @@ function codeLinesHtml(code, lang, startLine, cacheKey) {
 }
 
 // -- shared: error text below any custom view ----------------------------------
-// every registered view shows a failed call's error text below its markup,
-// in the error color (see .display-error in custom_tool_views.css). parses
-// the response itself so view scopes only need `tool`; content is usually
-// a string, stringified if a module returned an object.
+// parses the response itself so view scopes only need `tool`
+// (styling: .display-error in custom_tool_views.css)
 function toolDisplayError(tool) {
     const resp = toolResponse(tool);
     if (!resp || resp.status !== 'error') return '';
     const c = resp.content;
     if (typeof c === 'string') return c;
-    // structured error payloads (eg. sandboxed shell: timeouts, output
-    // truncation) fail the call while keeping stdout/stderr in content -
-    // show just the human-readable errors lines instead of dumping the
-    // whole raw JSON object
+    // structured payloads (shell timeouts/truncation) keep stdout/stderr in
+    // content: show just the errors lines, not the raw JSON
     if (c && Array.isArray(c.errors) && c.errors.length) return c.errors.join('\n');
     return JSON.stringify(c);
 }

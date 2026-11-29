@@ -1,18 +1,16 @@
 THEME_STORE = {
     family: localStorage.getItem('themeFamily') || 'pro-oled',
     mode: localStorage.getItem('themeMode') || 'dark',
-    themeCache: {},  // Cache for loaded theme data
-    themeList: [],   // List of available theme families
+    themeCache: {},
+    themeList: [],
     themeCssStatus: {},
 
     init() {
-        // Load theme list (just names and modes) - async, doesn't block
         fetch('/api/themes')
             .then(r => r.json())
             .then(data => { this.themeList = data; })
             .catch(e => console.error('Failed to load themes:', e));
 
-        // Load base theme and current theme family - async, will apply when ready
         this.loadThemeFamily('base').then(() => {
             this.loadThemeFamily(this.family).then(() => {
                 this.apply(this.family, this.mode);
@@ -21,7 +19,6 @@ THEME_STORE = {
 
     },
 
-    // Load a specific theme family if not already cached
     async loadThemeFamily(family) {
         if (this.themeCache[family]) {
             return this.themeCache[family];
@@ -47,7 +44,7 @@ THEME_STORE = {
             return;
         }
 
-        // Handle mode fallback
+        // fall back to the other mode if this one doesn't exist
         let effectiveMode = mode;
         if (!themeData[mode]) {
             const alternateMode = mode === 'dark' ? 'light' : 'dark';
@@ -61,7 +58,7 @@ THEME_STORE = {
         const finalTheme = themeData[effectiveMode];
         const root = document.documentElement;
 
-        // Apply base theme vars first, from themes/base.json
+        // base vars first (themes/base.json), the theme overrides them below
         const baseTheme = this.themeCache['base'];
         if (baseTheme) {
             const baseGroups = ('common' in baseTheme)
@@ -74,31 +71,25 @@ THEME_STORE = {
             }
         }
 
-        // apply font family
         const fontFam = localStorage.getItem('fontFamily');
         if (fontFam) {
             this.setFont(fontFam);
         }
 
-        // apply font size
         const fontSize = localStorage.getItem('fontSize') || 16;
         root.style.setProperty('--font-size-base', `${fontSize}px`);
 
-        // apply chat width
         const chatWidth = localStorage.getItem('chatContentWidth') || 100;
         root.style.setProperty('--chat-content-width', `${chatWidth}%`);
         
-        // apply message bubble width
         const messageWidth = localStorage.getItem('messageMaxWidth') || 70;
         root.style.setProperty('--message-max-width', `${messageWidth}%`);
 
-        // streamed-token fade duration
         const fadeEnabled = localStorage.getItem('tokenFadeEnabled') !== 'false';
         const fadeMs = parseInt(localStorage.getItem('tokenFadeMs'), 10);
         root.style.setProperty('--token-fade-duration',
             `${fadeEnabled && !Number.isNaN(fadeMs) ? fadeMs : TOKEN_FADE_DEFAULT_MS}ms`);
 
-        // Apply theme vars on top of base
         if (finalTheme) {
             for (const [varName, value] of Object.entries(finalTheme)) {
                 root.style.setProperty(varName, value);
@@ -110,7 +101,6 @@ THEME_STORE = {
             if (label) root.style.setProperty('--button-text', label);
         }
 
-        // Switch code syntax highlighting theme based on mode
         const codeThemeLink = document.getElementById('code-theme');
         if (codeThemeLink) {
             codeThemeLink.href = effectiveMode === 'dark'
@@ -118,24 +108,21 @@ THEME_STORE = {
                 : '/assets/css/code-themes/github-light.css';
         }
 
-        // apply this theme's sidecar css (themes/<family>.css), if it exists
+        // theme sidecar css (themes/<family>.css), if any
         this.applyThemeCss(family);
 
-        // Update state
         this.family = family;
         this.mode = effectiveMode;
 
-        // Persist
         localStorage.setItem('themeFamily', family);
         localStorage.setItem('themeMode', effectiveMode);
 
-        // Dispatch event for other components to react
         window.dispatchEvent(new CustomEvent('theme-changed', {
             detail: { family, mode: effectiveMode }
         }));
     },
 
-    // button labels work across dark/light
+    // black or white button label based on --button-bg luminance
     buttonLabel() {
         const raw = getComputedStyle(document.documentElement).getPropertyValue('--button-bg').trim();
         const stops = [];
@@ -158,7 +145,6 @@ THEME_STORE = {
         return avg < 0.40 ? '#fafafa' : '#18181b';
     },
 
-    // Apply a theme's sidecar CSS
     applyThemeCss(family) {
         const existing = document.getElementById('theme-css');
 
@@ -189,12 +175,10 @@ THEME_STORE = {
         document.head.appendChild(link);
     },
 
-    // Toggle mode (dark/light)
     toggleMode() {
         this.apply(this.family, this.mode === 'dark' ? 'light' : 'dark');
     },
 
-    // Set font
     setFont(font) {
         const root = document.documentElement;
         localStorage.setItem('fontFamily', font);
@@ -207,7 +191,6 @@ THEME_STORE = {
         }
     },
     
-    // Set font size
     setFontSize(size) {
         localStorage.setItem('fontSize', size);
 
@@ -215,7 +198,6 @@ THEME_STORE = {
         root.style.setProperty('--font-size-base', `${size}px`);
     },
 
-    // Load Google Font
     loadGoogleFont(fontName) {
         const id = `font-${fontName.replace(/\s+/g, '-').toLowerCase()}`;
         if (document.getElementById(id)) return;
@@ -227,7 +209,7 @@ THEME_STORE = {
         document.head.appendChild(link);
     },
 
-    // Get theme families for UI (grouped by prefix)
+    // theme families grouped by the word before the first hyphen
     getFamilies() {
         const groups = {};
         const others = [];
@@ -238,7 +220,6 @@ THEME_STORE = {
                 light: theme.light
             };
             
-            // Group by the word before the first hyphen
             const parts = theme.name.split('-');
             if (parts.length > 1) {
                 const groupKey = parts[0].toLowerCase();
@@ -251,19 +232,16 @@ THEME_STORE = {
             }
         }
         
-        // Sort others alphabetically
         others.sort((a, b) => a.name.localeCompare(b.name));
         
         return { groups, others };
     },
     
-    // Get sorted group names
     getGroupNames() {
         const families = this.getFamilies();
         return Object.keys(families.groups).sort();
     },
     
-    // Get group name (capitalized)
     getGroupName(groupKey) {
         return groupKey.charAt(0).toUpperCase() + groupKey.slice(1);
     }

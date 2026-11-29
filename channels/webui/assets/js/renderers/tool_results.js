@@ -3,8 +3,7 @@ function isStructured(v) {
 }
 
 function valueCell(value, depth) {
-    // structured values render their own nested rows (no scroll box);
-    // scalars get the capped scroll cell with the x-box treatment
+    // structured values get nested rows; scalars the capped scroll cell
     if (isStructured(value)) {
         return `<div class="value">${toolResultsRenderer(value, depth + 1)}</div>`;
     }

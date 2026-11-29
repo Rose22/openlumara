@@ -1,6 +1,5 @@
-// keeps #main flexible against the on-screen keyboard: --app-height always
-// holds the height actually usable above the keyboard (iOS Safari reports the
-// keyboard purely through the visual viewport, so dvh alone never shrinks).
+// keeps #main above the on-screen keyboard: iOS reports it only via the visual
+// viewport, so dvh alone never shrinks; --app-height holds the usable height.
 const updateAppHeight = () => {
     const vv = window.visualViewport;
 

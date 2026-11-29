@@ -3,13 +3,11 @@ let STREAM_STORE = {
     turn: [],
     processing: {},
 
-    // nested agentchains (context compaction, foreground subagents) keyed by
-    // stream id; each renders inline under the parent step that spawned it
+    // nested agentchains (compaction, subagents) keyed by stream id;
+    // render inline under the parent step that spawned them
     nestedChains: {},
 
-    // children of a given parent lane attached to a given parent step
-    // (attach_step 0 == spawned before the parent's first step, e.g. a
-    // compaction that fired while processing the user message)
+    // attach_step 0 == spawned before the parent's first step
     nestedChildren(parentStreamId, attachStep) {
         if (parentStreamId == null) return [];
         return Object.values(this.nestedChains).filter(
@@ -20,7 +18,6 @@ let STREAM_STORE = {
     // llama.cpp router model-load progress ({status, stage, percent}), null when idle
     modelLoad: null,
 
-    // stores the final message after the stream has finished
     finalMessage: [],
 
     // steering message queue

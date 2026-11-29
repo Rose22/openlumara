@@ -85,7 +85,6 @@ const AudioManager = {
         typewriter: false
     },
 
-    // Initialize IndexedDB and AudioContext
     init: function() {
         return new Promise((resolve, reject) => {
             if (localStorage.getItem('sfxVolume') !== null) {
@@ -93,7 +92,6 @@ const AudioManager = {
             }
             this.tokenVolume = parseFloat(localStorage.getItem('sfxTokenVolume') || '0.6');
 
-            // 1. Open IndexedDB
             const request = indexedDB.open('TypewriterSoundsDB', 1);
 
             request.onerror = (event) => {
@@ -185,8 +183,7 @@ const AudioManager = {
         if (!this.audioContext) {
             this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
 
-            // Create a single master gain node once to avoid creating
-            // new nodes for every sound play event
+            // single master gain node, reused across all plays
             this.masterGainNode = this.audioContext.createGain();
             this.masterGainNode.gain.value = this.volume;
             this.masterGainNode.connect(this.audioContext.destination);
@@ -194,11 +191,9 @@ const AudioManager = {
         return this.audioContext;
     },
 
-    // Set volume (0.0 to 1.0)
     setVolume: function(vol) {
         this.volume = vol;
 
-        // Update the master gain node immediately if it exists
         if (this.masterGainNode) {
             this.masterGainNode.gain.value = vol;
         }
@@ -227,7 +222,6 @@ const AudioManager = {
                     });
                     await putPromise;
 
-                    // decodeAudioData returns a Promise, must be awaited
                     this.buffers[id] = await this.getAudioContext().decodeAudioData(arrayBuffer);
 
                     try { localStorage.setItem(`${id}SoundName`, file.name); } catch (e) {}
@@ -242,7 +236,6 @@ const AudioManager = {
     },
 
 
-    // Delete a file from IndexedDB
     deleteFile: function(id) {
         this.buffers[id] = null;
         if (this.db) {
@@ -347,8 +340,7 @@ const AudioManager = {
             const vol = this.volume;
             const master = this.masterGainNode;
 
-            // lpf creation moved below the token branch (token never used it)
-            // and now reuses a single cached filter via getSynthLPF().
+
             let lpf = null;
 
             // ── Helper: Schedule a single sine tone with smoother attack ──
@@ -402,8 +394,7 @@ const AudioManager = {
             };
 
             if (id === 'token') {
-                // per-token localStorage reads replaced with in-memory values
-                // (kept in sync by setTokenFreq/setTokenVolume below)
+                // in-memory freq/vol (setTokenFreq/setTokenVolume keep them in sync)
                 if (this.tokenFreq === null) {
                     this.tokenFreq = Number(localStorage.getItem('sfxTokenFreq')) || 400;
                 }
@@ -475,10 +466,8 @@ const AudioManager = {
             }
 
             if (id === 'send_message') {
-                // First note (warm base, smooth attack)
                 playTone(440, t, 0.008, 0.20, 0.7);
 
-                // Second note (slightly higher, softer, clear spacing)
                 playTone(330, t + 0.08, 0.008, 0.20, 0.6);
 
                 return; // ⚠️ CRITICAL
@@ -487,10 +476,8 @@ const AudioManager = {
             if (id === 'response_start') {
                 // inverse of send_message
 
-                // Second note (slightly higher, softer, clear spacing)
                 playTone(330, t, 0.008, 0.20, 0.7);
 
-                // First note (warm base, smooth attack)
                 playTone(440, t + 0.08, 0.008, 0.20, 0.6);
                 return; // ⚠️ CRITICAL
             }
@@ -523,10 +510,7 @@ const AudioManager = {
 
         }
 
-        // Use setTimeout(..., 0) to push execution to the next event loop tick.
-        // This ensures the audio logic does not block the typewriter animation frame.
-        // Note: ctx.resume() is handled synchronously at the top of this function
-        // and via global click listeners to comply with mobile browser autoplay policies.
+        // setTimeout 0: audio work must not block the typewriter frame
         setTimeout(() => {
             try {
                 const ctx = this.getAudioContext();
@@ -565,7 +549,6 @@ const AudioManager = {
 
         if (this.processingSound) return;
 
-        // Synchronously resume context for mobile compatibility
         this.resumeContext();
 
         if (this.buffers['processing']) {
@@ -703,13 +686,11 @@ const AudioManager = {
     },
 };
 
-// Initialize on load
 document.addEventListener('DOMContentLoaded', () => {
     AudioManager.init().catch(e => console.warn('AudioManager failed to init', e));
 });
 
-// Global listeners to resume AudioContext on any user interaction (fixes mobile autoplay policies)
-// Attaching to window ensures they work even if user interacts before DOMContentLoaded
+// resume on any user interaction (mobile autoplay); window-level so it works pre-DOMContentLoaded
 (function attachGlobalListeners() {
     const resumeAudio = () => {
         if (window.AudioManager) {

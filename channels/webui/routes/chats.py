@@ -148,7 +148,6 @@ def register(app, channel):
         
         tags = request.query_params.getlist("tags")
 
-        # sort chats sorted by date descending, grouped by date
         counts = {}
         newest = {}
         for chat in listing.chats_for_category(channel, category, tags):
@@ -278,7 +277,6 @@ def register(app, channel):
 
         results = await channel.context.chat.search(query, search_in_content=search_in_content)
 
-        # filter by category if provided
         if category and category != 'general':
             results = [r for r in results if r.get('category') == category]
         elif category == 'general':
@@ -289,7 +287,6 @@ def register(app, channel):
         if tags:
             results = [r for r in results if all(t in (r.get("tags") or []) for t in tags)]
 
-        # sort by date last modified
         if (data.get("sort") or "updated") != "relevance":
             results.sort(key=lambda r: r.get("updated") or "", reverse=True)
 
@@ -339,7 +336,6 @@ def register(app, channel):
         except Exception:
             pass
 
-        # validate the category it's going to be created in
         if category != "general":
             error, category = chat_ops.validate_category_format(category)
             if error:

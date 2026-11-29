@@ -1,21 +1,11 @@
-/* alpine.js directive that renders markdown into an element, but only does
- * the actual work when it matters:
- *
+/* x-md: renders markdown, doing the work only when it matters:
  *   x-md="{ message: message, live: message.is_tail === true }"
- *
- * for the live message (the last one in a streaming turn), paints are
- * coalesced to one per animation frame (vsync-synced, ~120fps ceiling).
- * highlighting runs live; it's cheap because renderMarkdown caches
- * highlighted code blocks and only the still-growing one re-highlights.
- *
- * for every other message in the turn the content is final, so
- * renderMarkdownFor() serves a cached string and we never touch the dom.
- *
- * unlike x-html, this deliberately does NOT run Alpine's initTree() over the
- * injected subtree. there are no alpine directives left inside rendered
- * markdown (the code copy button is handled by the delegated listener at the
- * bottom of this file), so walking the whole subtree on every single token
- * was pure overhead.
+ * live paints coalesce to one per animation frame; highlighting stays live
+ * (cheap: renderMarkdown caches blocks, only the growing one re-highlights).
+ * finalized messages serve from cache and never touch the dom.
+ * unlike x-html this does NOT run initTree() on the injected subtree: no
+ * alpine directives survive rendered markdown (copy buttons go through the
+ * delegated listener below), so the per-token walk was pure overhead.
  */
 function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) {
     let paintedMessage = null;
@@ -30,10 +20,7 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
     let rafId = null;
 
     // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
-    // per-token fade via the shared timeline machinery (fade_tail.js):
-    // everything streamed within the last window gets re-wrapped in
-    // .token-fade spans with negative animation-delays, so fades continue
-    // seamlessly across the wholesale innerHTML replacement of each paint.
+    // per-token fade via the shared timeline machinery (fade_tail.js)
     const timeline = new TailFadeTimeline();
     let lastLen = 0;
 
@@ -52,8 +39,7 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
             // fade still pays for the full subtree walk every frame
             if (batches && batches.length) {
                 const nodes = collectTailTextNodes(el, batchCharCount(batches) + 64);
-                // newest batch first; wrapTailChars skips already-wrapped
-                // nodes, so successive calls peel further back from the tail
+                // newest batch first (wrapTailChars skips already-wrapped nodes)
                 for (const b of batches) wrapTailChars(nodes, b.count, b.delay);
             }
         });
@@ -77,13 +63,10 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
             const raw = Boolean(data.raw);
 
             if (live) {
-                // keep only the newest html; one paint per frame, at vsync.
-                // worst-case latency is a single frame (~8ms on 120hz),
-                // which is far below perception.
+                // keep only the newest html; one paint per frame at vsync
 
                 // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
-                // record the content length so each paint frame becomes a
-                // timeline sample for the fade continuation logic.
+                // each paint frame becomes a timeline sample for fade continuation
                 pendingHtml = renderMarkdownFor(data.message, true, raw);
                 pendingLen = (data.message.content || '').length;
                 pendingMessage = data.message;
@@ -127,16 +110,11 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
     });
 }
 
-/*
- * one delegated listener for every copy button that renderMarkdown injects.
- * replaces the per-code-block listeners that x-copy-code used to attach.
- */
+// delegated listener for the injected copy buttons (replaces x-copy-code)
 document.addEventListener('click', async (e) => {
     const btn = e.target.closest('.copy-btn');
     if (!btn) return;
 
-    // buttons live in a .code-actions wrapper inside the pre, so walk up to
-    // the pre itself before looking for the code element
     const pre = btn.closest('pre');
     const code = pre?.querySelector('code')?.textContent || pre?.textContent;
 
@@ -150,11 +128,8 @@ document.addEventListener('click', async (e) => {
     setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
 });
 
-/*
- * one delegated listener for the Preview button that renderMarkdown injects
- * on HTML code blocks: pushes the raw code into the docked preview panel
- * (see stores/html_preview.js + templates/chat/html_preview.html).
- */
+// delegated listener for the Preview button on HTML code blocks
+// (pushes raw code into the docked panel - stores/html_preview.js)
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('.preview-btn');
     if (!btn) return;

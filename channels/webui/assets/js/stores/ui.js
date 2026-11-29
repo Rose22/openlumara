@@ -46,10 +46,8 @@ UI_STORE = {
         this._suppressScroll = false;
     },
 
-    // one hop of the pure JS lerp pump: move scrollTop directly, DAMP of
-    // the remaining gap closer. dt-normalized so frame starvation cannot
-    // decay the scroll speed (the flaw that crawled the old lerp on long
-    // agentic chains). returns false once the bottom is reached.
+    // one hop of the lerp pump: close DAMP of the remaining gap, dt-normalized
+    // so frame starvation can't decay the speed. false once at the bottom.
     _lerpHop(dt) {
         const el = this._pumpEl;
         if (!el) return false;
@@ -77,8 +75,7 @@ UI_STORE = {
     },
 
     _pumpStep(now) {
-        // dt from the rAF timestamps: hop size adapts to whatever refresh
-        // rate - or hiccup - the display throws at it (see _lerpDamp)
+        // dt from rAF timestamps: hop size adapts to refresh rate and hiccups
         const dt = now - this._pumpLast;
         if (dt >= window.AUTOSCROLL_PUMP_MS) {
             this._pumpLast = now;
@@ -112,8 +109,7 @@ UI_STORE = {
         this._pumpEl = el;
 
         if (this._pumpRaf === null) {
-            // seed with the current time so the very first hop sees a real
-            // frame-sized dt instead of "time since page load"
+            // seed with current time: the first hop must see a frame-sized dt
             this._pumpLast = performance.now();
             this._pumpRaf = requestAnimationFrame((t) => this._pumpStep(t));
         }
@@ -253,13 +249,11 @@ UI_STORE = {
     },
 
     async init() {
-        // check if this is a phone
         this.windowWidth = window.innerWidth;
         this.isMobile = window.isMobileViewport();
 
         this.applySidebarViewport();
 
-        // restore the collapsed-sidebar preference (default: expanded)
         this.sidebarCollapsed = localStorage.getItem("sidebarCollapsed") === 'true';
 
         this.expandReasoning = localStorage.getItem("expandReasoning") !== 'false';
@@ -335,12 +329,7 @@ UI_STORE = {
         this.settingsCategory = (name === 'settings') ? category : null;
         this.currentModal = name;
 
-        /*
-         * post-open actions
-         */
-
         if (name === 'logs') {
-            // scroll down to the bottom
             await Alpine.nextTick();
 
             const el = document.getElementById('log-container');
@@ -351,10 +340,7 @@ UI_STORE = {
         this.currentModal = null;
     },
 
-    /*
-     * Called from @scroll on the messages container.
-     * Toggles shouldScroll based on whether the user is near the bottom.
-     */
+    // @scroll handler: toggles shouldScroll when near the bottom
     onScroll(containerId = 'messages') {
         const el = document.getElementById(containerId);
         if (!el) return;
@@ -369,8 +355,7 @@ UI_STORE = {
     async _jumpToBottom(el) {
         this._stopPump();
 
-        // land on the bottom immediately, then keep chasing it for as long
-        // as the content above keeps growing (markdown/code finishing render)
+        // land on the bottom, keep chasing it while content above finishes rendering
         el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
 
         let lastHeight = -1;
@@ -396,8 +381,7 @@ UI_STORE = {
             return;
         }
 
-        // pump for the streaming follow; tokens arriving mid-glide just
-        // extend it since every hop re-reads the bottom
+        // pump follows the stream; mid-glide tokens extend it (hops re-read the bottom)
         Alpine.nextTick(() => {
             this._pumpScrollToBottom(el);
         });
