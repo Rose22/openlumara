@@ -321,6 +321,10 @@ class Coder(core.module.Module):
         # strip the paths of separators at the end so that os.path.basename doesnt return a blank string (why, python?)
         paths = [path.rstrip(os.path.sep) for path in paths]
 
+        # youve gotta be kidding me :/ apparently some models on some janky setups add spaces out of nowhere
+        # to the end of a sandbox name. yay..
+        paths = [path.strip() for path in paths]
+
         # now return the basename of each sandbox
         return [os.path.basename(path) for path in paths]
 
@@ -331,7 +335,7 @@ class Coder(core.module.Module):
             return None
 
         for path in paths:
-            if os.path.basename(path.rstrip(os.path.sep)) == requested_path.rstrip(os.path.sep):
+            if os.path.basename(path.rstrip(os.path.sep)).strip() == requested_path.rstrip(os.path.sep):
                 full_path = os.path.abspath(os.path.expanduser(path))
                 return full_path.rstrip(os.path.sep)
 
@@ -343,14 +347,23 @@ class Coder(core.module.Module):
         then checks whether the requested path is within the sandbox,
         and if so, returns it
         """
+        # All of his co-workers were gone! What could it mean?
+        # Stanley decided to go to the meeting room. Perhaps he had simply missed a memo.
+        sandbox = str(sandbox).strip()
+        requested_path = str(requested_path).strip()
+
         # remove the sandbox path itself from the string in case the AI decided to add it
         if requested_path == sandbox:
             requested_path = ""
         elif requested_path.startswith(sandbox + os.path.sep):
             requested_path = requested_path[len(sandbox) + 1:]
 
+        # When Stanley came to a set of two open doors, he entered the door on his left
         sandbox_path = await self._get_full_sandbox_path(sandbox)
         return core.sandbox_path(sandbox_path, requested_path)
+
+        # This was not the correct way to the meeting room, and Stanley knew it perfectly well.
+        # Perhaps he wanted to stop by the employee lounge first, just to admire it
 
     # -----------------------------
     # helper functions: treesitter
