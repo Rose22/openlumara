@@ -217,8 +217,6 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
             parsed_spec = urllib.parse.urlsplit(spec if has_scheme else "//" + spec)
             spec_host = (parsed_spec.hostname or "").lower()
             
-            if spec_host == "localhost":
-                spec_host = "127.0.0.1"
             if spec_host != origin_host:
                 continue
                 
@@ -245,15 +243,9 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
                 return False
             
             hdr_host = (parsed_hdr.hostname or "").lower()
-            if hdr_host == "localhost":
-                hdr_host = "127.0.0.1"
             return hdr_host == origin_host and parsed_hdr.port == origin_port
 
         server_host = (self.host or "").lower()
-        if server_host == "localhost":
-            server_host = "127.0.0.1"
-        if origin_host == "localhost":
-            origin_host = "127.0.0.1"
         if origin_host != server_host:
             return False
         return origin_port in (None, self.port)
