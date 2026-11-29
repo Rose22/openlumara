@@ -5,7 +5,8 @@
    before alpine, same pattern as the core stores). #}
 <!-- x-intersect fires whenever x-show flips the panel visible (the tab
      switch), which is our lazy-load + refresh trigger -->
-<div class="characters-panel" x-data="CHARACTERS_PANEL" x-intersect.enter="refresh()">
+<div class="characters-panel" x-data="CHARACTERS_PANEL" x-intersect.enter="refresh()"
+    @characters-changed.window="onCharactersChanged()">
 
     <div class="char-header">
         <span class="char-title">Characters</span>

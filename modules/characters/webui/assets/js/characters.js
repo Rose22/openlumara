@@ -105,6 +105,32 @@ const CHARACTERS_PANEL = {
         ]);
     },
 
+    async onCharactersChanged() {
+        try {
+            const [names, counts] = await Promise.all([
+                simpleApiFetch('/api/ext/characters/names'),
+                simpleApiFetch('/api/ext/characters/chats_count'),
+            ]);
+            this.names = names;
+            this.counts = counts;
+            if (this.selected && !this.names.some(n => n.key === this.selected)) {
+                this.selected = "";
+            }
+            if (this.category && this.category !== "__none__"
+                && !this.categories().includes(this.category)) {
+                this.category = "";
+            }
+            if (!this.loaded) {
+                this.restoreSelection();
+                this.loaded = true;
+            }
+            this.saveSelection();
+            await this.loadChats();
+        } catch (e) {
+            console.error("characters panel:", e);
+        }
+    },
+
     selectedLabel() {
         // -- AI GENERATED CODE (Qwen3.8-Flash-Next-Q4) :: (2026-10-04)
         // an empty selection means nothing has been picked yet (not
@@ -408,6 +434,7 @@ function characterManager() {
                     await simpleApiPost('/api/ext/characters/edit', payload);
                 }
                 await this.load();
+                window.dispatchEvent(new CustomEvent('characters-changed'));
                 this.backToList();
             } catch (e) {
                 this.error = typeof e === 'string' ? e : 'failed to save character';
@@ -422,6 +449,7 @@ function characterManager() {
                 await simpleApiPost('/api/ext/characters/remove', { name: key });
                 this.confirming = null;
                 await this.load();
+                window.dispatchEvent(new CustomEvent('characters-changed'));
             } catch (e) {
                 this.error = typeof e === 'string' ? e : 'failed to delete character';
             } finally {
@@ -456,6 +484,9 @@ function characterManager() {
             if (failures.length) { this.error = failures.join(' • '); }
             this.busy = false;
             await this.load();
+            if (failures.length < files.length) {
+                window.dispatchEvent(new CustomEvent('characters-changed'));
+            }
         },
 
         _readAsBase64(file) {
