@@ -649,6 +649,24 @@ class Cli(core.channel.Channel):
     async def on_system_prompt(self):
         return "This channel does not support markdown."
 
+    async def on_ask(self, question: str, options: list):
+        self.console.print(f"The AI asked a question: {question}")
+        self.console.print(f"Which of these options would you like?")
+
+        loop = asyncio.get_running_loop()
+
+        def ask():
+            with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
+                return prompt_toolkit.choice(
+                    message=question,
+                    options=[(option, option) for option in options],
+                )
+
+        with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
+            answer = await loop.run_in_executor(None, ask)
+
+        return answer
+
     async def _get_input(self):
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(None, input, "user> ")
