@@ -1,6 +1,7 @@
 import core
 import os
 import sys
+import asyncio
 import errno
 import time
 import traceback
@@ -41,6 +42,18 @@ def log_error(msg: str, e: Exception):
     else:
         tb = traceback.format_exception(e)
         core.manager.global_instance.log("error", f"{msg}: {detail_error(e)}\n{tb}")
+
+
+async def async_run_method(obj, func_name, *args, **kwargs):
+    """runs a method on a class regardless of whether it's async or sync"""
+
+    if hasattr(obj, func_name):
+        func_callable = getattr(obj, func_name)
+
+        if asyncio.iscoroutinefunction(func_callable):
+            return await func_callable(*args, **kwargs)
+        else:
+            return func_callable(*args, **kwargs)
 
 def get_path(path: str = "", sandbox=True):
     """get path relative to the project root directory. returns root path if no path is specified."""

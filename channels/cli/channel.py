@@ -387,7 +387,7 @@ class StepTreeView:
         body = rich.text.Text(text.rstrip(), style="dim italic", overflow="crop")
         return rich.padding.Padding(body, (0, 0, 0, 5))
 
-    def _step_lines(self, step, live):
+    def _step_lines(self, step, live, collapsed=False):
         accent = self.channel._get_accent_color()
         show_reasoning = self.channel.config.get("show_reasoning")
         is_tail = bool(step.get("is_tail"))
@@ -421,6 +421,9 @@ class StepTreeView:
             header.truncate(max(self.channel.console.width - 1, 8), overflow="ellipsis")
 
         lines = [header]
+
+        if collapsed:
+            return lines
 
         reasoning = step.get("reasoning_content") or ""
         content = step.get("content") or ""
@@ -464,7 +467,7 @@ class StepTreeView:
         height = self.channel.console.height or 24
         return max(int(height * self.LIVE_FINAL_VIEWPORT_FRACTION), self.LIVE_FINAL_MIN_LINES)
 
-    def render(self, live=True):
+    def render(self, live=True, collapsed=False):
         cache_key = None
         if live:
             cache_key = (self.dirty, int(time.monotonic() * 8), self.channel.console.height)
@@ -474,7 +477,7 @@ class StepTreeView:
         lines = []
 
         for num in self.order:
-            lines.extend(self._step_lines(self.steps[num], live))
+            lines.extend(self._step_lines(self.steps[num], live, collapsed))
 
         # progress bar under the step list
         if self.show_progress and self.progress is not None:
@@ -649,21 +652,43 @@ class Cli(core.channel.Channel):
     async def on_system_prompt(self):
         return "This channel does not support markdown."
 
-    async def on_ask(self, question: str, options: list):
-        self.console.print(f"The AI asked a question: {question}")
-        self.console.print(f"Which of these options would you like?")
+    def _ask(self, question: str, options: list):
+        options_list = [(option, option) for option in options]
+        options_list.append(("custom_answer", "Or type an answer.."))
 
+        answer = prompt_toolkit.choice(
+            message=question,
+            options=options_list,
+        )
+
+        if answer is None:
+            return None
+
+        if answer.strip() == "custom_answer":
+            session = prompt_toolkit.PromptSession()
+            answer = None
+            while not answer:
+                try:
+                    answer = session.prompt("What is your answer?> ")
+                except KeyboardInterrupt:
+                    return None
+
+        return answer
+
+    async def on_ask(self, question: str, options: list):
         loop = asyncio.get_running_loop()
 
-        def ask():
-            with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
-                return prompt_toolkit.choice(
-                    message=question,
-                    options=[(option, option) for option in options],
-                )
+        live = getattr(self, "_ask_live", None)
+        paused = live is not None and live.is_started
+        if paused:
+            live.stop()
 
-        with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
-            answer = await loop.run_in_executor(None, ask)
+        try:
+            with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
+                answer = await loop.run_in_executor(None, self._ask, question, options)
+        finally:
+            if paused:
+                live.start()
 
         return answer
 
@@ -718,6 +743,7 @@ class Cli(core.channel.Channel):
         view = StepTreeView(self)
 
         live = None
+        self._ask_live = None
         def repaint():
             nonlocal live
             if live is None:
@@ -729,6 +755,7 @@ class Cli(core.channel.Channel):
                     vertical_overflow="ellipsis",
                 )
                 live.start()
+                self._ask_live = live
             else:
                 live.update(view.render(live=True))
 
@@ -783,12 +810,13 @@ class Cli(core.channel.Channel):
         finally:
             if live is not None:
                 live.stop()
+            self._ask_live = None
             self._token_usage = await self.context.get_total_tokens()
 
         # permanent reprint: the settled step tree first,
         # then the answer itself
         if view.order:
-            self.console.print(view.render(live=False))
+            self.console.print(view.render(live=False, collapsed=True))
             self.console.print()
 
         if error_text is not None:
