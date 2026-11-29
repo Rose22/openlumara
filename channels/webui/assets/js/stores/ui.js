@@ -32,6 +32,7 @@ UI_STORE = {
     _pumpRaf: null,
     _pumpEl: null,
     _pumpLast: 0,
+    _pumpPrevTop: 0,
 
     _updateShouldScroll(el) {
         const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -103,10 +104,17 @@ UI_STORE = {
             };
             el.addEventListener('wheel', stop, { passive: true });
             el.addEventListener('touchstart', stop, { passive: true });
+            el.addEventListener('scroll', () => {
+                const top = el.scrollTop;
+                const userScrolledUp = top < this._pumpPrevTop - 1;
+                this._pumpPrevTop = top;
+                if (this._pumpRaf !== null && userScrolledUp) stop();
+            }, { passive: true });
         }
 
         this._suppressScroll = true;
         this._pumpEl = el;
+        this._pumpPrevTop = el.scrollTop;
 
         if (this._pumpRaf === null) {
             // seed with current time: the first hop must see a frame-sized dt

@@ -74,9 +74,20 @@ function autoScroll(el) {
     el.removeEventListener('touchstart', giveUp);
   };
 
+  let lastTop = el.scrollTop;
+
   const onScroll = () => {
-    // ignore our own pump's intermediate positions; checked when it stops
-    if (pumpRaf !== null) return;
+    const top = el.scrollTop;
+    const userScrolledUp = top < lastTop - 1;
+    lastTop = top;
+
+    if (pumpRaf !== null) {
+      if (userScrolledUp) {
+        giveUp();
+        checkBottom();
+      }
+      return;
+    }
     checkBottom();
   };
 
