@@ -187,8 +187,7 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
 
     def _origin_allowed(self, origin: str, host_header: str = "") -> bool:
         """
-        True when an Origin header refers back to this same webui instance.
-        localhost and 127.0.0.1 are treated as the same host. Used to reject
+        True when an Origin header refers back to this same webui instance. Is used to reject
         cross-origin WebSocket handshakes
         """
         try:

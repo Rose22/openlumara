@@ -2,7 +2,7 @@
 <html lang="en" x-data="{ username: '', password: '', loading: false }">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>Login - OpenLumara</title>
     <link rel="stylesheet" href="{{ url_for('assets', path='css/base/base.css') }}">
     <link rel="stylesheet" href="{{ url_for('assets', path='css/base/variables.css') }}">
@@ -17,7 +17,7 @@
     <div class="login-wrapper">
         <div class="login-card">
             <h1>OpenLumara</h1>
-            <form method="POST" action="/login" @submit="loading = true">
+            <form method="POST" action="login" @submit="loading = true">
                 {{ extension_slot("top") }}
 
                 {% if error %}

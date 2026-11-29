@@ -28,9 +28,11 @@
     }
 
     /* main-wrapper was using 100vh, which clips on mobile. now that #main
-       is the page column, the viewport height lives there */
+       is the page column, the viewport height lives there. the min() against
+       --app-height (js/keyboard_viewport.js) lets the whole layout shrink
+       and grow with the on-screen keyboard instead of clipping behind it */
     #main {
-        height: 100dvh;
+        height: min(100dvh, var(--app-height, 100dvh));
     }
 
     #main-wrapper {

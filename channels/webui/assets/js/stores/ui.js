@@ -221,6 +221,31 @@ UI_STORE = {
         this._floatingInputObserver.observe(input);
     },
 
+    _bottomAnchorObserver: null,
+
+    observeBottomAnchor() {
+        const el = document.getElementById('messages');
+        if (!el) return;
+
+        let lastClientHeight = el.clientHeight;
+
+        if (!this._bottomAnchorObserver) {
+            this._bottomAnchorObserver = new ResizeObserver(() => {
+                const height = el.clientHeight;
+                if (height === lastClientHeight) return;
+
+                const shrunk = height < lastClientHeight;
+                lastClientHeight = height;
+
+                if (!shrunk || !this.shouldScroll) return;
+
+                this.forceScrollToBottom('messages');
+            });
+        }
+
+        this._bottomAnchorObserver.observe(el);
+    },
+
     applySidebarViewport() {
         if (this.isMobile) { this.showSidebar = false; return; }
 
@@ -240,6 +265,7 @@ UI_STORE = {
         this.expandReasoning = localStorage.getItem("expandReasoning") !== 'false';
 
         this.observeFloatingInput();
+        this.observeBottomAnchor();
     },
 
     sidebarTab: localStorage.getItem('sidebarTab') || '',
