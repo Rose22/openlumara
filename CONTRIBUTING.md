@@ -1,5 +1,7 @@
 When submitting a PR, please do it towards the dev branch!
 
+When submitting issues, **check whether the issue is real BY READING THE CODE**. Do not assume the AI found a real bug or issue. Sometimes it's not, and having to sort through false positive github issues wastes my time.
+
 Manual coding is always preferred. However, if you choose to use AI coding:
 
 # AI Usage Policy
