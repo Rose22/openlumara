@@ -2,7 +2,7 @@ import core
 import asyncio
 
 class ui(core.module.Module):
-    """lets your AI call tools that lets it ask you questions and do various other UI-related things. channel-agnostic, each channel can implement its own UI for these tools"""
+    """Lets your AI call tools that lets it ask you questions and do various other UI-related things. channel-agnostic, each channel can implement its own UI for these tools"""
 
     # this module marks the moment where i suddenly realized how i could
     # extend channels with new on_whatever() event hooks
@@ -18,16 +18,19 @@ class ui(core.module.Module):
     }
 
     @core.module.tool(bypass_timeout=True)
-    async def ask(self, question: str, options: list):
+    async def ask(self, question: str, options: list = []):
         """
-        Pops up interactive question prompt to the user. Use to gather user preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices to user about direction to take.
+        Pops up interactive question prompt to the user. Use to gather user preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices to user about direction to take. In addition to choices, will always let the user type a freeform answer.
 
         Args:
-            question: question as string
-            options: list of strings
+            question: Question as string
+            options: List of strings. Can leave blank to offer only freeform input.
         """
         if not hasattr(self.channel, "on_ask"):
             return "This channel does not have an on_ask() method implemented. Ask the user your question manually."
+
+        # filter out any empty options
+        options = [opt for opt in options if opt.strip()]
 
         return await core.async_run_method(self.channel, "on_ask", question=question, options=options)
 
@@ -36,5 +39,7 @@ class ui(core.module.Module):
         """Checks if user is present. Use to determine whether user should be prompted, or if not present, continue autonomously."""
         if not hasattr(self.channel, "on_idle_check"):
             return "This channel does not support user presence monitoring. Continue autonomously."
+
+        return await core.async_run_method(self.channel, "on_idle_check")
 
 

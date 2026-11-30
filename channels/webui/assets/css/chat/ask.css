@@ -1,8 +1,64 @@
+/* inline confirmation docked above the input bar, dressed like the confirm dialogs */
+.ask-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 10px;
+    padding: 16px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-strong);
+    font-family: var(--font-primary);
+    animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ask-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.ask-confirm-btn {
+    padding: 8px 18px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+    font-weight: 500;
+    font-family: var(--font-primary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ask-confirm-btn.cancel {
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+.ask-confirm-btn.cancel:hover {
+    background: var(--button-hover);
+    border-color: var(--accent);
+}
+
+.ask-confirm-btn.confirm {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg-primary);
+    font-weight: 600;
+}
+
+.ask-confirm-btn.confirm:hover {
+    box-shadow: 0 0 16px var(--accent-glow);
+}
+
 /* inline question from the ui.ask tool, docked above the input bar */
 .ask-prompt {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    width: var(--chat-content-width, 100%);
+    min-width: 0;
+    box-sizing: border-box;
     margin-bottom: 10px;
     padding: 14px 16px;
     background: var(--bg-secondary);
@@ -16,29 +72,144 @@
     font-size: 0.95rem;
     line-height: 1.5;
     color: var(--text-primary);
+    max-height: min(30vh, 260px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.ask-question > :first-child {
+    margin-top: 0;
+}
+
+.ask-question > :last-child {
+    margin-bottom: 0;
+}
+
+.ask-question p {
+    margin: 0 0 6px;
+}
+
+.ask-question ul,
+.ask-question ol {
+    margin: 4px 0 6px;
+    padding-left: 22px;
+}
+
+.ask-question li {
+    margin: 1px 0;
+}
+
+.ask-question blockquote {
+    margin: 4px 0 6px;
+    padding: 2px 12px;
+    border-left: 2px solid var(--accent);
+    color: var(--text-secondary);
+}
+
+.ask-question pre {
+    margin: 6px 0;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-code);
+    overflow-x: auto;
+}
+
+.ask-question pre code {
+    background: none;
+    padding: 0;
+}
+
+.ask-question code {
+    font-size: 0.85rem;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+}
+
+.ask-question table {
+    border-collapse: collapse;
+    margin: 6px 0;
+}
+
+.ask-question th,
+.ask-question td {
+    border: 1px solid var(--border-color);
+    padding: 3px 8px;
+}
+
+.ask-question a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.ask-question a:hover {
+    text-decoration: underline;
+}
+
+.ask-question hr {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: 8px 0;
+}
+
+.ask-question h1,
+.ask-question h2,
+.ask-question h3,
+.ask-question h4,
+.ask-question h5,
+.ask-question h6 {
+    margin: 6px 0 4px;
+    font-size: 1rem;
+}
+
+.ask-option code {
+    font-size: 0.85rem;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
 }
 
 .ask-options {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: -6px;
+    counter-reset: ask-option;
+    max-height: min(40vh, 320px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.ask-option + .ask-option {
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 55%, transparent);
 }
 
 .ask-option {
-    padding: 8px 14px;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: var(--button-bg);
-    color: var(--button-text);
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    text-align: left;
+    counter-increment: ask-option;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+    padding: 6px 14px;
+    color: var(--text-muted);
+    text-decoration: none;
     font-size: 0.9rem;
     font-family: var(--font-primary);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease;
+}
+
+.ask-option::before {
+    content: counter(ask-option) ". ";
+    font-variant-numeric: tabular-nums;
 }
 
 .ask-option:hover {
-    background: var(--button-hover);
-    border-color: var(--accent);
+    color: var(--accent);
 }
 
 .ask-custom {

@@ -404,28 +404,38 @@ Edit the config file for this, or use /config
             "content": message
         })
 
+    async def _resolve_prompt(self, event: dict):
+        future = asyncio.get_running_loop().create_future()
+        self.websocket_manager.pending_asks[event["id"]] = {"event": event, "future": future}
+
+        try:
+            await self.websocket_manager.broadcast(event)
+            return await future
+        finally:
+            self.websocket_manager.pending_asks.pop(event["id"], None)
+
     async def on_ask(self, question: str, options: list):
         if not self.websocket_manager.active_connections:
             return "No webui clients are connected to answer this question. Continue without asking."
 
-        ask_id = secrets.token_hex(4)
-        future = asyncio.get_running_loop().create_future()
-        self.websocket_manager.pending_asks[ask_id] = {
+        return await self._resolve_prompt({
+            "type": "ask",
+            "id": secrets.token_hex(4),
             "question": question,
-            "options": options,
-            "future": future
-        }
+            "options": options
+        })
 
-        try:
-            await self.websocket_manager.broadcast({
-                "type": "ask",
-                "id": ask_id,
-                "question": question,
-                "options": options
-            })
-            return await future
-        finally:
-            self.websocket_manager.pending_asks.pop(ask_id, None)
+    async def on_confirm(self, prompt: str):
+        # no client to confirm with means rejected: never auto-approve shell commands
+        if not self.websocket_manager.active_connections:
+            return False
+
+        answer = await self._resolve_prompt({
+            "type": "confirm",
+            "id": secrets.token_hex(4),
+            "prompt": prompt
+        })
+        return answer == "yes"
 
     async def on_stream(self, stream):
         # each on_stream call gets its own lane id; the root (depth-1) stream is the real

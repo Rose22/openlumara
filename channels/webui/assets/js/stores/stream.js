@@ -26,6 +26,9 @@ let STREAM_STORE = {
     // pending ui.ask question ({id, question, options}), set by the ask ws event
     pendingAsk: null,
 
+    // pending confirmation prompt ({id, prompt}), set by the confirm ws event
+    pendingConfirm: null,
+
     async clear(preserveQueued = false) {
         if (typeof AudioManager !== 'undefined') AudioManager.stopProcessingSound();
         this.state = 'idle';
@@ -35,6 +38,7 @@ let STREAM_STORE = {
         this.processing = {};
         this.modelLoad = null;
         this.pendingAsk = null;
+        this.pendingConfirm = null;
         if (!preserveQueued) this.queued = [];
     }
 }

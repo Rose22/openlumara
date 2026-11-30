@@ -696,6 +696,30 @@ class Cli(core.channel.Channel):
 
         return answer
 
+    async def on_confirm(self, message: str):
+        """this hook is called by some modules, such as the host_shell module"""
+        loop = asyncio.get_running_loop()
+        live = getattr(self, "_ask_live", None)
+        paused = live is not None and live.is_started
+        if paused:
+            live.stop()
+
+        def _confirm(msg: str):
+            answer = prompt_toolkit.prompt(f"{msg} (y/N)> ")
+            if answer.strip().lower() in ('y', 'yes'):
+                return True
+            else:
+                return False
+
+        try:
+            with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
+                answer = await loop.run_in_executor(None, _confirm, message)
+        finally:
+            if paused:
+                live.start()
+
+        return answer
+
     async def _get_input(self):
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(None, input, "user> ")

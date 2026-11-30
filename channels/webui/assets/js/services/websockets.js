@@ -133,6 +133,14 @@ async function answerAsk(answer) {
     Alpine.store('stream').pendingAsk = null;
 }
 
+async function answerConfirm(confirmed) {
+    const prompt = Alpine.store('stream').pendingConfirm;
+    if (!prompt) return;
+
+    await simpleSocketSend({ type: 'ask_answer', id: prompt.id, answer: confirmed ? "yes" : "no" });
+    Alpine.store('stream').pendingConfirm = null;
+}
+
 async function stopActiveStream() {
     const sent = await simpleSocketSend({ type: 'stop' });
     AudioManager.stopProcessingSound();
@@ -253,9 +261,18 @@ async function handleWebSocketMessage(data) {
             await ui.forceScrollToBottom();
             break;
 
+        case "confirm":
+            stream.pendingConfirm = data;
+            await ui.forceScrollToBottom();
+            break;
+
+        // dismisses both asks and confirms: ids are unique across both types
         case "ask_answered":
             if (stream.pendingAsk && stream.pendingAsk.id === data.id) {
                 stream.pendingAsk = null;
+            }
+            if (stream.pendingConfirm && stream.pendingConfirm.id === data.id) {
+                stream.pendingConfirm = null;
             }
             break;
 

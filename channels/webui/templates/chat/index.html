@@ -268,13 +268,24 @@
     {% include 'chat/upload.html' %}
     {% endif %}
 
+    <!-- inline confirmation (host_shell etc.): yes/no, styled like the confirm dialogs -->
+    <template x-if="$store.stream.pendingConfirm">
+        <div class="ask-confirm">
+            <div class="ask-question" x-text="$store.stream.pendingConfirm.prompt"></div>
+            <div class="ask-confirm-actions">
+                <button type="button" class="ask-confirm-btn cancel" @click="answerConfirm(false)">Cancel</button>
+                <button type="button" class="ask-confirm-btn confirm" @click="answerConfirm(true)">Confirm</button>
+            </div>
+        </div>
+    </template>
+
     <!-- inline question from the ui.ask tool: options + a free-text fallback -->
     <template x-if="$store.stream.pendingAsk">
         <div class="ask-prompt" x-data="{ draft: '' }">
-            <div class="ask-question" x-text="$store.stream.pendingAsk.question"></div>
+            <div class="ask-question" x-html="renderMarkdown($store.stream.pendingAsk.question)"></div>
             <div class="ask-options">
                 <template x-for="opt in $store.stream.pendingAsk.options" :key="opt">
-                    <button type="button" class="ask-option" @click="answerAsk(opt)" x-text="opt"></button>
+                    <a href="#" class="ask-option" role="button" @click.prevent="answerAsk(opt)" :title="opt" x-html="renderAskInline(opt)"></a>
                 </template>
             </div>
             <input type="text" class="ask-custom" x-model="draft" placeholder="Or type an answer.."

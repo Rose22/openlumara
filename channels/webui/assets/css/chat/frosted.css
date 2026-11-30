@@ -302,3 +302,18 @@ body:where(:not(.no-frosted)) #messages.chat-bubbles .message.assistant {
     border-color: transparent;
     box-shadow: var(--frost-drop);
 }
+
+
+body:where(:not(.no-frosted)) #chat-window :is(.ask-prompt, .ask-confirm) {
+    background: color-mix(in srgb, #000000 55%, var(--frost-bg));
+    border-color: transparent;
+    backdrop-filter: blur(24px) saturate(1.4) brightness(0.45);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4) brightness(0.45);
+    box-shadow: var(--frost-drop);
+}
+
+body:where(:not(.no-frosted)) #chat-window :where(.ask-prompt, .ask-confirm) :where(.ask-custom, .ask-confirm-btn) {
+    background-color: var(--frost-bg-button);
+    border-color: transparent;
+    box-shadow: var(--frost-drop-sm);
+}

@@ -6,15 +6,24 @@ import subprocess
 import tempfile
 
 class HostShell(core.module.Module):
-    """Lets your AI run shell commands with full access to your host system. EXTREMELY DANGEROUS! Enable at your own risk"""
+    """Lets your AI run shell commands with full access to your host system. It's recommended to use the normal shell module instead, that one is sandboxed. Enable this at your own risk!"""
 
-    category = "system"
+    category = "dangerous"
 
-    unsafe = True
+    settings = {
+        "enable_confirmation": {
+            "description": "Whether to ask for confirmation before running any commands in the host shell. Recommended!",
+            "default": True
+        }
+    }
 
     @core.module.tool
     async def exec(self, cmd: str):
-        """Executes commands in an unsandboxed shell. Be extremely careful! ONLY use if the user explicitly asks. NEVER run autonomously. Prefer sandboxed shell if available."""
+        """Executes commands in an unsandboxed shell. Prefer sandboxed shell if available."""
+        if self.config.get("enable_confirmation"):
+            if not await core.async_run_method(self.channel, "on_confirm", f"Run `{cmd}`?"):
+                return "User rejected the command."
+
         # run the command in a seperate thread to avoid blocking the entire harness process
         result = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, shell=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True)
         return self.result({

@@ -55,6 +55,11 @@ function _isHtmlCode(lang, code) {
         || /<[a-z][a-z0-9:-]*(?:\s[^<>]*[=/>])/.test(trimmed);
 }
 
+function renderAskInline(text) {
+    if (!text) return '';
+    return DOMPurify.sanitize(marked.parseInline(text));
+}
+
 function renderMarkdown(text, live = false) {
     if (!text) return '';
 
