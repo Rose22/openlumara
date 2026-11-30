@@ -312,8 +312,3 @@ body:where(:not(.no-frosted)) #chat-window :is(.ask-prompt, .ask-confirm) {
     box-shadow: var(--frost-drop);
 }
 
-body:where(:not(.no-frosted)) #chat-window :where(.ask-prompt, .ask-confirm) :where(.ask-custom, .ask-confirm-btn) {
-    background-color: var(--frost-bg-button);
-    border-color: transparent;
-    box-shadow: var(--frost-drop-sm);
-}

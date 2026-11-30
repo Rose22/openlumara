@@ -1,5 +1,6 @@
 import core
 import asyncio
+import re
 
 class ui(core.module.Module):
     """Lets your AI call tools that lets it ask you questions and do various other UI-related things. channel-agnostic, each channel can implement its own UI for these tools"""
@@ -14,8 +15,18 @@ class ui(core.module.Module):
         "enable_questions": {
             "description": "Whether to let your AI ask you questions mid-session using a tool",
             "default": True
+        },
+        "enable_forms": {
+            "description": "Whether to let your AI pop up forms and wizards",
+            "default": True
         }
     }
+
+    async def on_ready(self):
+        if not self.config.get("enable_questions"):
+            self.disabled_tools.append("ask")
+        if not self.config.get("enable_forms"):
+            self.disabled_tools.extend(["form", "wizard"])
 
     @core.module.tool(bypass_timeout=True)
     async def ask(self, question: str, options: list = [], multiple_choice: bool = False):
@@ -42,5 +53,44 @@ class ui(core.module.Module):
             return "This channel does not support user presence monitoring. Continue autonomously."
 
         return await core.async_run_method(self.channel, "on_idle_check")
+
+    @core.module.tool(bypass_timeout=True)
+    async def confirm(self, prompt: str):
+        """Asks user for explicit yes/no confirmation. Always use before dangerous or irreversible action."""
+        if not hasattr(self.channel, "on_confirm"):
+            return "This channel does not have an on_confirm() method implemented. Ask the user for confirmation manually."
+
+        approved = await core.async_run_method(self.channel, "on_confirm", prompt)
+        return "approved" if approved else "rejected"
+
+    @core.module.tool(bypass_timeout=True)
+    async def form(self, title: str, fields: list, description: str = ""):
+        """Pops up multi-field form to user. Use for short forms that cover basic questions. Use wizard for more advanced forms. Each field is a dict: {name, label, type: text|textarea|number|select|radio|multiselect|checkbox|date|time|slider, required?, default?, placeholder?, description? (hint under field), options? (for select/radio/multiselect), min/max/step? (for number/slider)}."""
+        if not hasattr(self.channel, "on_form"):
+            return "This channel does not have an on_form() method implemented. Ask the user your questions manually."
+
+        return await core.async_run_method(self.channel, "on_form", title=title, description=description, fields=fields)
+
+    @core.module.tool(bypass_timeout=True)
+    async def wizard(self, title: str, steps: list):
+        """
+        Pops up multi-step guided flow (wizard) with back/next navigation. Use for long forms, step-by-step setup, coding projects, project planning, etc.
+
+        Args:
+            title: Heading shown on top of the wizard
+            steps: Ordered list of step definitions, each a dict with: title (a short name WITHOUT numbering - the UI numbers the steps itself), question, fields (list of form fields, same dict format as ui_form's fields).
+        """
+        if not hasattr(self.channel, "on_wizard"):
+            return "This channel does not have an on_wizard() method implemented. Ask the user your questions manually."
+
+        cleaned_steps = []
+        for step in steps:
+            if isinstance(step, dict) and isinstance(step.get("title"), str):
+                cleaned = re.sub(r"^\s*(step\s*)?\d+\s*[.)::\-–]\s*", "", step["title"], flags=re.IGNORECASE).strip()
+                step = {**step, "title": cleaned or step["title"]}
+            cleaned_steps.append(step)
+
+        return await core.async_run_method(self.channel, "on_wizard", title=title, steps=cleaned_steps)
+
 
 

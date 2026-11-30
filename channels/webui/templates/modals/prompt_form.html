@@ -1,0 +1,227 @@
+<!-- form (ui.form) and guided flow (ui.wizard) from the ui module:
+     a form renders as a single-step flow, so both share this modal and promptForm().
+     Progress UI: breadcrumb under 5 steps, vertical rail from 5 up;
+     multi-step flows end on a review screen. A step shows as done only once the user
+     actually walked past it (stepDoneAt), not merely because nothing was required.
+     Self-contained (not via ui.currentModal): closing the modal answers with
+     cancelled, so the backend future never hangs -->
+<template x-if="$store.stream.pendingForm || $store.stream.pendingWizard" x-cloak>
+    <div @keydown.escape.window="cancel()" @keydown.window="handleKey($event)"
+         x-data="promptForm()"
+         x-effect="const p = $store.stream.pendingForm ?? $store.stream.pendingWizard; if (p && p.id !== promptId) reset()">
+        <div class="modal-overlay" @click="cancel()"></div>
+        <div class="modal prompt-form-modal" :class="{ 'has-rail': useRail }">
+            <div class="header">
+                <h2 x-text="plainTitle()"></h2>
+                <button class="close" @click="cancel()" aria-label="Cancel">&times;</button>
+            </div>
+
+            <div class="pf-breadcrumb" x-show="showBreadcrumb">
+                <template x-for="(s, i) in steps" :key="'bc-'+i">
+                    <div class="pf-bc-node"
+                         :class="{ 'is-current': i === stepIndex, 'is-done': stepDoneAt(i), 'is-clickable': canJumpTo(i) }"
+                         @click="jumpTo(i)">
+                        <div class="pf-bc-line pf-bc-line-left" :class="{ 'is-filled': stepDoneAt(i - 1) }" x-show="i > 0"></div>
+                        <div class="pf-bc-line pf-bc-line-right" :class="{ 'is-filled': stepDoneAt(i) }"></div>
+                        <div class="pf-bc-dot">
+                            <span class="pf-bc-num" x-text="i + 1"></span>
+                            <span class="pf-bc-check">{% include 'svg/checkmark.svg' %}</span>
+                        </div>
+                        <span class="pf-bc-label" x-text="stepName(i)"></span>
+                    </div>
+                </template>
+                <div class="pf-bc-node"
+                     :class="{ 'is-current': atReview, 'is-clickable': canJumpTo(steps.length) }"
+                     @click="jumpTo(steps.length)">
+                    <div class="pf-bc-line pf-bc-line-left" :class="{ 'is-filled': stepDoneAt(steps.length - 1) }"></div>
+                    <div class="pf-bc-dot pf-bc-review">{% include 'svg/checkmark.svg' %}</div>
+                    <span class="pf-bc-label">Review</span>
+                </div>
+            </div>
+
+            <div class="pf-body">
+                <aside class="pf-rail" x-show="useRail">
+                    <template x-for="(s, i) in steps" :key="'rail-'+i">
+                        <div class="pf-rail-item"
+                             :class="{ 'is-current': i === stepIndex, 'is-done': stepDoneAt(i), 'is-clickable': canJumpTo(i) }"
+                             @click="jumpTo(i)">
+                            <div class="pf-rail-dot">
+                                <span class="pf-rail-num" x-text="i + 1"></span>
+                                <span class="pf-rail-check">{% include 'svg/checkmark.svg' %}</span>
+                            </div>
+                            <div class="pf-rail-text">
+                                <span class="pf-rail-title" x-text="stepName(i)"></span>
+                                <span class="pf-rail-summary" x-show="i !== stepIndex && summaryFor(i)" x-text="summaryFor(i)"></span>
+                            </div>
+                        </div>
+                    </template>
+                    <div class="pf-rail-item pf-rail-review is-last"
+                         :class="{ 'is-current': atReview, 'is-clickable': canJumpTo(steps.length) }"
+                         @click="jumpTo(steps.length)">
+                        <div class="pf-rail-dot pf-rail-dot-review">{% include 'svg/checkmark.svg' %}</div>
+                        <div class="pf-rail-text">
+                            <span class="pf-rail-title">Review &amp; finish</span>
+                        </div>
+                    </div>
+                </aside>
+
+                <div class="pf-content">
+                    <div class="prompt-desc" x-show="prompt?.description" x-html="renderMarkdown(prompt?.description ?? '')"></div>
+
+                    <template x-if="!atReview && step">
+                        <div class="pf-step-wrap">
+                        <template x-for="sk in [stepIndex]" :key="sk">
+                        <div class="pf-step" :class="slide === 'back' ? 'pf-slide-back' : 'pf-slide-fwd'">
+                            <div class="pf-step-title" x-show="isMulti && step.title" x-text="step.title"></div>
+                            <div class="ask-question wizard-question" x-show="step.question" x-html="renderMarkdown(step.question ?? '')"></div>
+
+                            <div class="pf-options" x-show="(step.options ?? []).length > 0">
+                                <template x-for="(opt, optIndex) in (step.options ?? [])" :key="opt">
+                                    <div class="pf-option" :class="{ selected: answers[stepIndex]?.choice === optIndex }"
+                                         @click="pick(optIndex)">
+                                        <span class="pf-opt-emoji" x-show="pfOptParts(opt).emoji" x-text="pfOptParts(opt).emoji"></span>
+                                        <span class="pf-opt-text" x-html="renderAskInline(pfOptParts(opt).text)"></span>
+                                        <span class="pf-opt-key" x-show="optIndex < 9" x-text="optIndex + 1"></span>
+                                        <span class="pf-opt-check">{% include 'svg/checkmark.svg' %}</span>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <div class="form-fields" x-show="(step.fields ?? []).length > 0">
+                                <template x-for="field in (step.fields ?? [])" :key="field.name">
+                                    <div class="form-field">
+                                        <div class="form-field-head">
+                                            <span class="form-label" x-text="field.label || field.name"></span>
+                                            <span class="form-required" x-show="field.required" title="required">*</span>
+                                        </div>
+                                        <p class="form-hint" x-show="field.description" x-text="field.description"></p>
+
+                                        <template x-if="!field.type || field.type === 'text'">
+                                            <input type="text" class="form-input"
+                                                   :placeholder="field.placeholder || ''" x-model="answers[stepIndex].values[field.name]">
+                                        </template>
+
+                                        <template x-if="field.type === 'textarea'">
+                                            <textarea class="form-input form-textarea" rows="3"
+                                                      :placeholder="field.placeholder || ''" x-model="answers[stepIndex].values[field.name]"></textarea>
+                                        </template>
+
+                                        <template x-if="field.type === 'number'">
+                                            <input type="number" class="form-input"
+                                                   :placeholder="field.placeholder || ''" :step="field.step"
+                                                   x-model="answers[stepIndex].values[field.name]">
+                                        </template>
+
+                                        <template x-if="field.type === 'select'">
+                                            <select class="form-input" x-model="answers[stepIndex].values[field.name]">
+                                                <option value="" x-text="field.placeholder || 'Select..'"></option>
+                                                <template x-for="opt in (field.options ?? [])" :key="opt">
+                                                    <option :value="opt" x-text="opt"></option>
+                                                </template>
+                                            </select>
+                                        </template>
+
+                                        <template x-if="field.type === 'radio'">
+                                            <div class="form-choices">
+                                                <template x-for="opt in (field.options ?? [])" :key="opt">
+                                                    <label class="form-choice">
+                                                        <input type="radio" :value="opt" x-model="answers[stepIndex].values[field.name]">
+                                                        <span x-text="opt"></span>
+                                                    </label>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        <template x-if="field.type === 'multiselect'">
+                                            <div class="form-choices">
+                                                <template x-for="opt in (field.options ?? [])" :key="opt">
+                                                    <label class="form-choice">
+                                                        <input type="checkbox" :value="opt" x-model="answers[stepIndex].values[field.name]">
+                                                        <span x-text="opt"></span>
+                                                    </label>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        <template x-if="field.type === 'checkbox'">
+                                            <label class="form-choice form-checkbox">
+                                                <input type="checkbox" x-model="answers[stepIndex].values[field.name]">
+                                                <span x-text="field.placeholder || 'Yes'"></span>
+                                            </label>
+                                        </template>
+
+                                        <template x-if="field.type === 'date'">
+                                            <input type="date" class="form-input" x-model="answers[stepIndex].values[field.name]">
+                                        </template>
+
+                                        <template x-if="field.type === 'time'">
+                                            <input type="time" class="form-input" x-model="answers[stepIndex].values[field.name]">
+                                        </template>
+
+                                        <template x-if="field.type === 'slider'">
+                                            <div class="form-slider">
+                                                <input type="range" class="form-range"
+                                                       :min="field.min ?? 0" :max="field.max ?? 100" :step="field.step ?? 1"
+                                                       x-model="answers[stepIndex].values[field.name]">
+                                                <span class="form-slider-value" x-text="answers[stepIndex].values[field.name]"></span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                        </div>
+                        </div>
+                    </template>
+
+                    <template x-if="atReview">
+                        <div class="pf-review pf-slide-fwd">
+                            <div class="pf-review-title">Look good? Click any step to edit it:</div>
+                            <template x-for="(s, i) in steps" :key="'rv-'+i">
+                                <div class="pf-review-row" :class="{ 'is-missing': !stepValidAt(i), 'is-done': stepDoneAt(i) }" @click="jumpTo(i)">
+                                    <span class="pf-review-num" x-text="i + 1"></span>
+                                    <div class="pf-review-info">
+                                        <span class="pf-review-step" x-text="stepName(i)"></span>
+                                        <span class="pf-review-answer is-empty" x-show="reviewLines(i).length === 0">nothing answered yet</span>
+                                        <div class="pf-review-chips" x-show="reviewLines(i).length > 0">
+                                            <template x-for="(line, li) in reviewLines(i)" :key="'rvl-'+i+'-'+li">
+                                                <div class="pf-review-field" :class="{ 'is-wide': line.label }">
+                                                    <span class="pf-review-field-label" x-show="line.label" x-text="line.label"></span>
+                                                    <div class="pf-review-field-value" :class="{ 'is-clamped': !isReviewExpanded(i, li) }"
+                                                         x-text="line.value"
+                                                         x-effect="const k = i + ':' + li; if ($el.scrollHeight > $el.clientHeight + 1 || reviewOverflow[k]) setReviewOverflow(k, $el.scrollHeight > $el.clientHeight + 1)"></div>
+                                                    <button type="button" class="pf-review-more" x-show="reviewOverflow[i + ':' + li]"
+                                                            @click.stop="toggleReviewExpanded(i, li)" x-text="isReviewExpanded(i, li) ? 'less' : 'more'"></button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                    <span class="pf-review-edit">{% include 'svg/pencil.svg' %}</span>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <div class="prompt-form-actions">
+                <span class="pf-kbd-hint" x-show="(step?.options ?? []).length > 0 && !atReview">
+                    <kbd x-text="Math.min(9, (step?.options ?? []).length)"></kbd> pick
+                    <kbd>{% include 'svg/return.svg' %}</kbd> <span x-text="primaryLabel"></span>
+                    <kbd>esc</kbd> cancel
+                </span>
+                <button type="button" @click="cancel()">Cancel</button>
+                <button type="button" x-show="stepIndex > 0" @click="back()">
+                    {% include 'svg/arrow_left.svg' %}
+                    <span>Back</span>
+                </button>
+                <button type="button" class="is-primary" :disabled="!primaryEnabled()"
+                        @click="atReview ? submit() : advance()">
+                    <span x-text="primaryLabel"></span>
+                    <span x-show="!atReview && isMulti">{% include 'svg/arrow_right.svg' %}</span>
+                    <span x-show="atReview">{% include 'svg/checkmark.svg' %}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</template>

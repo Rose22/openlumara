@@ -449,6 +449,30 @@ Edit the config file for this, or use /config
         })
         return answer == "yes"
 
+    async def on_form(self, title: str, description: str, fields: list):
+        if not self.websocket_manager.active_connections:
+            return "No webui clients are connected to fill this form. Continue without asking."
+
+        return await self._resolve_prompt({
+            "type": "form",
+            "id": secrets.token_hex(4),
+            "title": title,
+            "description": description,
+            "fields": fields
+        })
+
+    async def on_wizard(self, title: str, steps: list):
+        if not self.websocket_manager.active_connections:
+            return "No webui clients are connected to answer this wizard. Continue without asking."
+
+        return await self._resolve_prompt({
+            "type": "wizard",
+            "id": secrets.token_hex(4),
+            "title": title,
+            "steps": steps
+        })
+
+
     async def on_stream(self, stream):
         # each on_stream call gets its own lane id; the root (depth-1) stream is the real
         # answer turn, nested ones (compaction, subagents) must not merge steps into it.

@@ -1,0 +1,1003 @@
+/* form (ui.form) and guided flow (ui.wizard) modal: rides the shared .modal
+   centering; this file adds sizing, progress UI (breadcrumb / rail),
+   option cards, review screen and the field machinery.
+   "done" states are driven by stepDoneAt (walked past AND still valid),
+   never by mere validity - so nothing flags done before it is answered */
+
+.modal.prompt-form-modal {
+    width: min(620px, 92%);
+    max-height: min(86vh, 800px);
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--accent) 22%, var(--border-color));
+    box-shadow: var(--shadow-strong);
+}
+
+.modal.prompt-form-modal.has-rail {
+    width: min(860px, 94%);
+}
+
+/* --- header --- */
+
+.modal.prompt-form-modal > .header {
+    padding: 16px 22px 12px;
+    border-bottom: none;
+    background: linear-gradient(180deg,
+        color-mix(in srgb, var(--accent) 6%, transparent),
+        transparent);
+}
+
+.modal.prompt-form-modal > .header h2 {
+    font-size: 1.08rem;
+    letter-spacing: -0.015em;
+}
+
+/* --- breadcrumb (multi-step, under 5 steps) --- */
+
+.pf-breadcrumb {
+    display: flex;
+    padding: 4px 26px 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+}
+
+
+
+.pf-bc-node {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    user-select: none;
+    min-width: 0;
+}
+
+.pf-bc-line {
+    position: absolute;
+    top: 14px;
+    height: 3px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--border-color) 70%, transparent);
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.pf-bc-line-left {
+    right: 50%;
+    left: -50%;
+    margin: 0 18px;
+}
+
+.pf-bc-line-right {
+    left: 50%;
+    right: -50%;
+    margin: 0 18px;
+}
+
+.pf-bc-line.is-filled {
+    background: var(--accent);
+}
+
+.pf-bc-dot {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    position: relative;
+    z-index: 1;
+    transition: all 0.25s ease;
+    flex-shrink: 0;
+}
+
+.pf-bc-dot .pf-bc-check {
+    display: none;
+}
+
+.pf-bc-node.is-done:not(.is-current) .pf-bc-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pf-bc-node.is-done:not(.is-current) .pf-bc-num {
+    display: none;
+}
+
+.pf-bc-node.is-done .pf-bc-dot {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg-primary);
+}
+
+.pf-bc-dot .pf-bc-num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.pf-bc-dot svg {
+    width: 16px;
+    height: 16px;
+}
+
+.pf-bc-node.is-current .pf-bc-dot {
+    background: var(--bg-secondary);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.pf-bc-label {
+    margin-top: 7px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 0.2s ease;
+}
+
+.pf-bc-node.is-done .pf-bc-label {
+    color: var(--text-secondary);
+}
+
+.pf-bc-node.is-current .pf-bc-label {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.pf-bc-node.is-clickable {
+    cursor: pointer;
+}
+
+.pf-bc-node.is-clickable:hover .pf-bc-dot {
+    border-color: var(--accent);
+    transform: scale(1.08);
+}
+
+.pf-bc-node.is-clickable:hover:not(.is-done) .pf-bc-dot {
+    color: var(--accent);
+}
+
+.pf-bc-node.is-clickable:hover .pf-bc-label {
+    color: var(--accent);
+}
+
+.pf-bc-review {
+    font-size: 0.74rem;
+}
+
+/* --- body layout --- */
+
+.pf-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+}
+
+.pf-content {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 24px 22px;
+}
+
+/* --- vertical rail (5+ steps) --- */
+
+.pf-rail {
+    width: 232px;
+    flex-shrink: 0;
+    border-right: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    background: linear-gradient(180deg,
+        color-mix(in srgb, var(--accent) 3%, transparent),
+        transparent 45%);
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.pf-rail-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 9px 10px;
+    border-radius: 11px;
+    position: relative;
+    transition: background 0.15s ease;
+}
+
+.pf-rail-item:not(.pf-rail-review)::after {
+    content: "";
+    position: absolute;
+    left: 20px;
+    top: 37px;
+    bottom: -5px;
+    width: 2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--border-color) 70%, transparent);
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.pf-rail-item.is-done:not(.pf-rail-review)::after {
+    background: var(--accent);
+}
+
+.pf-rail-item.is-current::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    bottom: 9px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--accent);
+}
+
+.pf-rail-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+    transition: all 0.25s ease;
+}
+
+.pf-rail-dot .pf-rail-check {
+    display: none;
+}
+
+.pf-rail-item.is-done:not(.is-current) .pf-rail-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pf-rail-item.is-done:not(.is-current) .pf-rail-num {
+    display: none;
+}
+
+.pf-rail-item.is-done .pf-rail-dot {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg-primary);
+}
+
+.pf-rail-dot .pf-rail-num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.pf-rail-dot svg {
+    width: 13px;
+    height: 13px;
+}
+
+.pf-rail-item.is-current .pf-rail-dot {
+    background: var(--bg-secondary);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.pf-rail-item.is-current {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.pf-rail-item.is-clickable {
+    cursor: pointer;
+}
+
+.pf-rail-item.is-clickable:hover {
+    background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+.pf-rail-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding-top: 2px;
+}
+
+.pf-rail-title {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 0.15s ease;
+}
+
+.pf-rail-item.is-current .pf-rail-title {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.pf-rail-item.is-done .pf-rail-title {
+    color: var(--text-secondary);
+}
+
+.pf-rail-summary {
+    font-size: 0.7rem;
+    color: var(--accent);
+    opacity: 0.85;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* --- step content + transitions --- */
+
+.pf-step {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    min-width: 0;
+}
+
+.prompt-form-modal .ask-question {
+    max-height: none;
+    overflow: visible;
+}
+
+.pf-step-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--accent);
+}
+
+
+
+@keyframes pf-slide-fwd {
+    from { opacity: 0; transform: translateX(26px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes pf-slide-back {
+    from { opacity: 0; transform: translateX(-26px); }
+    to { opacity: 1; transform: none; }
+}
+
+.pf-slide-fwd {
+    animation: pf-slide-fwd 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pf-slide-back {
+    animation: pf-slide-back 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.prompt-desc {
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    padding: 11px 14px;
+    border-radius: 12px;
+    border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.prompt-desc p {
+    margin: 0 0 4px;
+}
+
+.prompt-desc p:last-child {
+    margin-bottom: 0;
+}
+
+/* --- option cards --- */
+
+.pf-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px;
+}
+
+.pf-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text-muted) 4%, transparent);
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    min-width: 0;
+}
+
+.pf-option:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.pf-option.selected {
+    border-color: var(--accent);
+    background: linear-gradient(135deg,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        color-mix(in srgb, var(--accent) 7%, transparent));
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.pf-opt-emoji {
+    font-size: 1.3rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.pf-opt-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.pf-opt-key {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 0 5px;
+    line-height: 1.5;
+}
+
+.pf-opt-check {
+    display: none;
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--bg-primary);
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.pf-opt-check svg {
+    width: 11px;
+    height: 11px;
+}
+
+.pf-option.selected .pf-opt-check {
+    display: flex;
+}
+
+.pf-option.selected .pf-opt-key {
+    display: none;
+}
+
+/* --- review screen --- */
+
+.pf-review {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.pf-review-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    margin-bottom: 4px;
+}
+
+.pf-review-row {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text-muted) 6%, transparent);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.pf-review-row:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    transform: translateX(3px);
+}
+
+.pf-review-row.is-missing {
+    border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border-color));
+    background: transparent;
+}
+
+.pf-review-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.pf-review-row.is-done .pf-review-num {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg-primary);
+}
+
+.pf-review-row.is-missing .pf-review-num {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.pf-review-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.pf-review-step {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.pf-review-answer {
+    font-size: 0.86rem;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.pf-review-answer.is-empty {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.pf-review-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+.pf-review-field {
+    border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    padding-left: 9px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pf-review-field.is-wide {
+    flex-basis: 100%;
+}
+
+.pf-review-field-label {
+    display: block;
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
+}
+
+.pf-review-field-value {
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.pf-review-field-value.is-clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.pf-review-more {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+}
+
+.pf-review-more:hover {
+    text-decoration: underline;
+}
+
+.pf-review-edit {
+    flex-shrink: 0;
+    display: flex;
+    color: var(--text-muted);
+    transition: color 0.15s ease;
+}
+
+.pf-review-edit svg {
+    width: 14px;
+    height: 14px;
+}
+
+.pf-review-row:hover .pf-review-edit {
+    color: var(--accent);
+}
+
+/* --- actions bar + keyboard hints --- */
+
+.prompt-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-shrink: 0;
+    padding: 14px 20px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    background: linear-gradient(0deg,
+        color-mix(in srgb, var(--accent) 4%, transparent),
+        transparent);
+}
+
+.pf-kbd-hint {
+    margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.pf-kbd-hint kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-primary);
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border: 1px solid var(--border-color);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+}
+
+.pf-kbd-hint kbd svg {
+    width: 10px;
+    height: 10px;
+}
+
+/* buttons mirror the shared modal actions bar (.actions button, modals.css) -
+   its nth-child(2) accent trick cannot express this bar (Cancel, conditional
+   Back, trailing Primary), so the identical recipe is scoped here;
+   .is-primary replaces the nth-child selector */
+
+.prompt-form-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 24px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--button-bg);
+    color: var(--button-text);
+    font-size: 14px;
+    font-weight: 500;
+    font-family: var(--font-primary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.prompt-form-actions button span {
+    display: contents;
+}
+
+.prompt-form-actions button svg {
+    display: block;
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+}
+
+.prompt-form-actions button:hover:not(:disabled) {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-soft);
+}
+
+.prompt-form-actions button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.prompt-form-actions button.is-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg-primary);
+    font-weight: 600;
+}
+
+.prompt-form-actions button.is-primary:hover:not(:disabled) {
+    box-shadow: 0 0 16px var(--accent-glow);
+}
+
+.pf-btn-primary:disabled {
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+    color: var(--text-muted);
+    box-shadow: none;
+}
+
+.pf-btn-arrow {
+    font-weight: 800;
+}
+
+/* --- form fields --- */
+
+.form-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.form-field-head {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+.form-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.form-required {
+    color: var(--accent);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.form-hint {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.form-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-primary);
+    font-size: 14px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.form-input::placeholder {
+    color: var(--text-muted);
+}
+
+.form-input:hover {
+    border-color: var(--accent);
+}
+
+.form-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(171, 171, 171, 0.15);
+}
+
+.form-textarea {
+    resize: vertical;
+    min-height: 64px;
+}
+
+select.form-input {
+    cursor: pointer;
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+        linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) calc(50% + 2px), calc(100% - 11px) calc(50% + 2px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 30px;
+}
+
+.form-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.form-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.form-choice:hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    color: var(--text-primary);
+}
+
+.form-choice input[type="radio"],
+.form-choice input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.form-choice:has(input:checked) {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    font-weight: 600;
+}
+
+.form-checkbox {
+    padding: 8px 12px;
+}
+
+.form-slider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 2px 2px;
+}
+
+.form-range {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.form-slider-value {
+    min-width: 38px;
+    text-align: right;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- reduced motion --- */
+
+@media (prefers-reduced-motion: reduce) {
+    .pf-slide-fwd,
+    .pf-slide-back {
+        animation: none;
+    }
+
+    .pf-option,
+    .pf-review-row {
+        transition: none;
+    }
+}
+
+/* --- mobile --- */
+
+@media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
+    .modal.prompt-form-modal {
+        width: 100%;
+        border-radius: 0;
+        max-height: 100dvh;
+    }
+
+    .modal.prompt-form-modal.prompt-form-modal > .prompt-form-actions {
+        flex: 0 0 auto;
+        min-height: auto;
+        overflow: visible;
+    }
+
+    .modal.prompt-form-modal.prompt-form-modal > .pf-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+    }
+
+    .modal.prompt-form-modal.prompt-form-modal > .pf-breadcrumb {
+        flex: 0 0 auto;
+        min-height: auto;
+        overflow: visible;
+    }
+
+    .modal.prompt-form-modal > .header {
+        padding: 14px 16px 10px;
+    }
+
+    .pf-content {
+        padding: 14px 16px 18px;
+    }
+
+    .pf-rail {
+        display: none;
+    }
+
+    .pf-kbd-hint {
+        display: none;
+    }
+
+    .pf-opt-key {
+        display: none;
+    }
+
+    .pf-breadcrumb {
+        padding: 2px 14px 8px;
+    }
+
+    .pf-bc-label {
+        font-size: 0.66rem;
+    }
+
+    .pf-options {
+        grid-template-columns: 1fr;
+    }
+}
