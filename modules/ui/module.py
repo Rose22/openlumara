@@ -18,13 +18,14 @@ class ui(core.module.Module):
     }
 
     @core.module.tool(bypass_timeout=True)
-    async def ask(self, question: str, options: list = []):
+    async def ask(self, question: str, options: list = [], multiple_choice: bool = False):
         """
         Pops up interactive question prompt to the user. Use to gather user preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices to user about direction to take. In addition to choices, will always let the user type a freeform answer.
 
         Args:
             question: Question as string
             options: List of strings. Can leave blank to offer only freeform input.
+            multiple_choice: Determines if allow selecting multiple choices
         """
         if not hasattr(self.channel, "on_ask"):
             return "This channel does not have an on_ask() method implemented. Ask the user your question manually."
@@ -32,7 +33,7 @@ class ui(core.module.Module):
         # filter out any empty options
         options = [opt for opt in options if opt.strip()]
 
-        return await core.async_run_method(self.channel, "on_ask", question=question, options=options)
+        return await core.async_run_method(self.channel, "on_ask", question=question, options=options, multiple_choice=multiple_choice)
 
     @core.module.tool
     async def check_if_user_present(self):

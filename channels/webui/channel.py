@@ -414,7 +414,7 @@ Edit the config file for this, or use /config
         finally:
             self.websocket_manager.pending_asks.pop(event["id"], None)
 
-    async def on_ask(self, question: str, options: list):
+    async def on_ask(self, question: str, options: list, multiple_choice: bool = False):
         if not self.websocket_manager.active_connections:
             return "No webui clients are connected to answer this question. Continue without asking."
 
@@ -422,7 +422,8 @@ Edit the config file for this, or use /config
             "type": "ask",
             "id": secrets.token_hex(4),
             "question": question,
-            "options": options
+            "options": options,
+            "multiple_choice": multiple_choice
         })
 
     async def on_confirm(self, prompt: str):

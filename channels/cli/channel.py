@@ -675,7 +675,38 @@ class Cli(core.channel.Channel):
 
         return answer
 
-    async def on_ask(self, question: str, options: list):
+    def _ask_multiple(self, question: str, options: list):
+        self.console.print(question)
+
+        for i, option in enumerate(options, start=1):
+            self.console.print(f"  [cyan]{i}.[/cyan] {option}")
+
+        hint = "select with comma-separated numbers" if options else "type your answer"
+        self.console.print(f"  [dim]({hint}, and/or type extra text to add it as its own answer; empty to cancel)[/dim]")
+
+        session = prompt_toolkit.PromptSession()
+        try:
+            raw = session.prompt("Answer> ").strip()
+        except KeyboardInterrupt:
+            return None
+
+        if not raw:
+            return None
+
+        # numeric tokens map to options, anything else rides along as a custom answer part
+        parts = [part.strip() for part in re.split(r"[,;]", raw) if part.strip()]
+        picked = []
+        for part in parts:
+            if part.isdigit() and 1 <= int(part) <= len(options):
+                option = options[int(part) - 1]
+                if option not in picked:
+                    picked.append(option)
+            else:
+                picked.append(part)
+
+        return ", ".join(picked)
+
+    async def on_ask(self, question: str, options: list, multiple_choice: bool = False):
         """
         this hook is defined in the `ui` module.
         it gets triggered by the `ui_ask` tool that the AI can call if that module is enabled
@@ -687,9 +718,11 @@ class Cli(core.channel.Channel):
         if paused:
             live.stop()
 
+        ask_fn = self._ask_multiple if multiple_choice else self._ask
+
         try:
             with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
-                answer = await loop.run_in_executor(None, self._ask, question, options)
+                answer = await loop.run_in_executor(None, ask_fn, question, options)
         finally:
             if paused:
                 live.start()

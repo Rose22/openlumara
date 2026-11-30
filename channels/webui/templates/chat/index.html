@@ -279,17 +279,29 @@
         </div>
     </template>
 
-    <!-- inline question from the ui.ask tool: options + a free-text fallback -->
+    <!-- inline question from the ui.ask tool: options + a free-text fallback;
+         multiple_choice turns the options into toggles with a send-selection button -->
     <template x-if="$store.stream.pendingAsk">
-        <div class="ask-prompt" x-data="{ draft: '' }">
+        <div class="ask-prompt" x-data="{ askId: null, draft: '', selected: [],
+                     answerParts() { const parts = this.selected.slice(); const extra = this.draft.trim(); if (extra) parts.push(extra); return parts } }"
+             x-effect="if ($store.stream.pendingAsk && $store.stream.pendingAsk.id !== askId) { askId = $store.stream.pendingAsk.id; selected = []; draft = '' }">
             <div class="ask-question" x-html="renderMarkdown($store.stream.pendingAsk.question)"></div>
-            <div class="ask-options">
+            <div class="ask-options" :class="{ 'is-multiple': $store.stream.pendingAsk.multiple_choice }">
                 <template x-for="opt in $store.stream.pendingAsk.options" :key="opt">
-                    <a href="#" class="ask-option" role="button" @click.prevent="answerAsk(opt)" :title="opt" x-html="renderAskInline(opt)"></a>
+                    <a href="#" class="ask-option" role="button"
+                       :class="{ selected: $store.stream.pendingAsk.multiple_choice && selected.includes(opt) }"
+                       @click.prevent="$store.stream.pendingAsk.multiple_choice ? (selected.includes(opt) ? selected.splice(selected.indexOf(opt), 1) : selected.push(opt)) : answerAsk(opt)"
+                       :title="opt" x-html="renderAskInline(opt)"></a>
                 </template>
             </div>
-            <input type="text" class="ask-custom" x-model="draft" placeholder="Or type an answer.."
-                   @keydown.enter="draft.trim() && answerAsk(draft.trim())">
+            <div class="ask-multi-actions" x-show="$store.stream.pendingAsk.multiple_choice">
+                <span class="ask-multi-count" x-text="answerParts().length === 1 ? '1 selected' : answerParts().length + ' selected'"></span>
+                <button type="button" class="ask-send-btn" :disabled="answerParts().length === 0"
+                        @click="answerAsk(answerParts().join(', '))">Send selection</button>
+            </div>
+            <input type="text" class="ask-custom" x-model="draft"
+                   :placeholder="$store.stream.pendingAsk.multiple_choice ? 'Add your own answer..' : 'Or type an answer..'"
+                   @keydown.enter="$store.stream.pendingAsk.multiple_choice ? (answerParts().length && answerAsk(answerParts().join(', '))) : (draft.trim() && answerAsk(draft.trim()))">
         </div>
     </template>
 

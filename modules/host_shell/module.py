@@ -8,6 +8,7 @@ import tempfile
 class HostShell(core.module.Module):
     """Lets your AI run shell commands with full access to your host system. It's recommended to use the normal shell module instead, that one is sandboxed. Enable this at your own risk!"""
 
+    unsafe = True
     category = "dangerous"
 
     settings = {
