@@ -50,7 +50,8 @@ class ui(core.module.Module):
     async def check_if_user_present(self):
         """Checks if user is present. Use to determine whether user should be prompted, or if not present, continue autonomously."""
         if not hasattr(self.channel, "on_idle_check"):
-            return "This channel does not support user presence monitoring. Continue autonomously."
+            # if the channel doesnt support idle checking, just pretend the user is present
+            return True
 
         return await core.async_run_method(self.channel, "on_idle_check")
 
