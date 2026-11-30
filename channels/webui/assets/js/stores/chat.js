@@ -583,8 +583,9 @@ CHAT_STORE = {
             await Alpine.nextTick();
             await ui.forceScrollToBottom();
             await this.fillViewport();
+            await ui.forceScrollToBottom();
 
-            requestAnimationFrame(() => this.recomputePromptPin());
+            this.recomputePromptPin();
         } finally {
             el.classList.remove('anchor-hidden');
         }

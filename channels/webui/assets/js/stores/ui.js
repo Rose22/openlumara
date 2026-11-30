@@ -360,22 +360,68 @@ UI_STORE = {
         Alpine.store('chat').schedulePromptPinRecompute();
     },
 
-    async _jumpToBottom(el) {
+    _chaseStop: null,
+    _chaseDone: null,
+
+    _chaseToBottom(el) {
         this._stopPump();
+        if (this._chaseStop) this._chaseStop();
+        if (this._chaseDone) this._chaseDone();
 
-        // land on the bottom, keep chasing it while content above finishes rendering
-        el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+        this._suppressScroll = true;
 
-        let lastHeight = -1;
-        for (let i = 0; i < 24; i++) {
-            await Alpine.nextTick();
+        const onImg = () => {
             el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
-            await new Promise(resolve => requestAnimationFrame(resolve));
+        };
 
-            if (!this.shouldScroll) break;
-            if (el.scrollHeight === lastHeight) break;
-            lastHeight = el.scrollHeight;
-        }
+        let finished = false;
+        const done = new Promise((resolve) => {
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                el.removeEventListener('load', onImg, true);
+                this._chaseStop = null;
+                this._chaseDone = null;
+                this._suppressScroll = false;
+                el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+                this._updateShouldScroll(el);
+                resolve();
+            };
+
+            el.addEventListener('load', onImg, true);
+
+            this._chaseStop = finish;
+            this._chaseDone = resolve;
+
+            (async () => {
+                let lastHeight = -1;
+                let quiet = 0;
+                let atBottomQuiet = 0;
+
+                for (let frame = 0; frame < 90; frame++) {
+                    await Alpine.nextTick();
+                    el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                    if (finished) return;
+                    if (!this.shouldScroll) break;
+
+                    if (el.scrollHeight === lastHeight) quiet++;
+                    else quiet = 0;
+                    lastHeight = el.scrollHeight;
+
+                    const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+                    atBottomQuiet = remaining <= 1 ? atBottomQuiet + 1 : 0;
+
+                    if (quiet >= 2 && atBottomQuiet >= 2) break;
+                }
+
+                await Alpine.nextTick();
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                finish();
+            })();
+        });
+
+        return done;
     },
 
     async scrollToBottom(containerId = 'messages', instant = false) {
@@ -385,7 +431,7 @@ UI_STORE = {
         if (!el) return;
 
         if (instant) {
-            await this._jumpToBottom(el);
+            await this._chaseToBottom(el);
             return;
         }
 
@@ -402,7 +448,7 @@ UI_STORE = {
         this.shouldScroll = true;
         this.showScrollButton = false;
 
-        await this._jumpToBottom(el);
+        await this._chaseToBottom(el);
     },
 
     async scrollToTurn(turnIndex) {
