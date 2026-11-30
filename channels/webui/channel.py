@@ -177,6 +177,11 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
             "description": "How many days to stay logged in for",
             "default": 30,
             "depends": "require_login"
+        },
+        "extra_system_prompt": {
+            "type": "long_text",
+            "description": "An optional system prompt you can have added to your chat that will only be active when you're in the webui. Use this to customize the way your AI renders things within the webui, for example. Leave blank to disable.",
+            "default": ""
         }
     }
 
@@ -282,7 +287,13 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
         return secrets.compare_digest(password, correct_password)
 
     async def on_system_prompt(self):
-        return """
+        extra_prompt = ''
+
+        webui_sys_prompt = self.config.get("extra_system_prompt")
+        if webui_sys_prompt:
+            extra_prompt = "\n\n"+webui_sys_prompt
+
+        return f"""
 WebUI layout:
 - Sidebar: chat search box, tag filter button, chat list grouped by date modified, new chat button
 - Chat window:
@@ -290,7 +301,7 @@ WebUI layout:
     - messages area, contains current chat's messages
     - input bar: upload button | input field | send/stop button
 
-You can render HTML and SVG directly in the user's browser by writing it raw, as plain text flowing between your paragraphs - markup written this way renders live. Reserve ``` fences exclusively for source code the user should read as text.
+You can render HTML and SVG directly in the user's browser by writing it raw, as plain text flowing between your paragraphs - markup written this way renders live. Reserve ``` fences exclusively for source code the user should read as text.{extra_prompt}
 """.strip()
 
     async def on_ready(self):
