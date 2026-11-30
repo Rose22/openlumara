@@ -31,7 +31,7 @@ class ui(core.module.Module):
     @core.module.tool(bypass_timeout=True)
     async def ask(self, question: str, options: list = [], multiple_choice: bool = False):
         """
-        Pops up interactive question prompt to the user. Use to gather user preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices to user about direction to take. In addition to choices, will always let the user type a freeform answer.
+        Pops up interactive question prompt to the user. If planning to ask many questions, use either wizard or form instead. Use to gather user preferences or requirements, clarify ambiguous instructions, get decisions on implementation choices, or offer choices to user about direction to take. In addition to choices, will always let the user type a freeform answer.
 
         Args:
             question: Question as string
@@ -74,7 +74,7 @@ class ui(core.module.Module):
     @core.module.tool(bypass_timeout=True)
     async def wizard(self, title: str, steps: list):
         """
-        Pops up multi-step guided flow (wizard) with back/next navigation. Use for long forms, step-by-step setup, coding projects, project planning, etc.
+        Pops up multi-step guided flow (wizard) with back/next navigation. Use for long forms, step-by-step setup, setting up a new project, creation forms, project planning, etc.
 
         Args:
             title: Heading shown on top of the wizard
