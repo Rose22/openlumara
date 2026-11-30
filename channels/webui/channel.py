@@ -404,6 +404,29 @@ Edit the config file for this, or use /config
             "content": message
         })
 
+    async def on_ask(self, question: str, options: list):
+        if not self.websocket_manager.active_connections:
+            return "No webui clients are connected to answer this question. Continue without asking."
+
+        ask_id = secrets.token_hex(4)
+        future = asyncio.get_running_loop().create_future()
+        self.websocket_manager.pending_asks[ask_id] = {
+            "question": question,
+            "options": options,
+            "future": future
+        }
+
+        try:
+            await self.websocket_manager.broadcast({
+                "type": "ask",
+                "id": ask_id,
+                "question": question,
+                "options": options
+            })
+            return await future
+        finally:
+            self.websocket_manager.pending_asks.pop(ask_id, None)
+
     async def on_stream(self, stream):
         # each on_stream call gets its own lane id; the root (depth-1) stream is the real
         # answer turn, nested ones (compaction, subagents) must not merge steps into it.

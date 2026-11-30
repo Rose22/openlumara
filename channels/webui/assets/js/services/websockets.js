@@ -125,6 +125,14 @@ async function scheduleWsReconnect() {
     }, 1000);
 }
 
+async function answerAsk(answer) {
+    const ask = Alpine.store('stream').pendingAsk;
+    if (!ask) return;
+
+    await simpleSocketSend({ type: 'ask_answer', id: ask.id, answer });
+    Alpine.store('stream').pendingAsk = null;
+}
+
 async function stopActiveStream() {
     const sent = await simpleSocketSend({ type: 'stop' });
     AudioManager.stopProcessingSound();
@@ -238,6 +246,17 @@ async function handleWebSocketMessage(data) {
     switch (data_type) {
         case "stream_state":
             stream.state = data.state;
+            break;
+
+        case "ask":
+            stream.pendingAsk = data;
+            await ui.forceScrollToBottom();
+            break;
+
+        case "ask_answered":
+            if (stream.pendingAsk && stream.pendingAsk.id === data.id) {
+                stream.pendingAsk = null;
+            }
             break;
 
         case "sync_state":

@@ -25,6 +25,9 @@ class WebSocketManager:
         self.stream_order = []   # stream ids in creation order, for replay
         self._next_stream_id = 0
         self.stack = []          # currently-open stream ids, root at index 0
+        # on_ask questions awaiting an answer, id -> {question, options, future}
+        # replayed to new connections (like the stream buffers) so a refresh mid-question doesn't hang the turn
+        self.pending_asks = {}
 
     def begin_stream(self):
         """open a lane for one on_stream invocation; returns (id, parent_id, attach_step).
@@ -160,6 +163,14 @@ class WebSocketManager:
                     "messages": buf["final"],
                     **lane,
                 })
+
+        for ask_id, ask in self.pending_asks.items():
+            await websocket.send_json({
+                "type": "ask",
+                "id": ask_id,
+                "question": ask["question"],
+                "options": ask["options"]
+            })
 
         await self.push_context_update(connection=websocket)
 

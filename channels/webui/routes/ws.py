@@ -133,6 +133,11 @@ def register(app, channel):
                             await ws_mgr.broadcast({
                                 "type": "sync"
                             })
+                        case "ask_answer":
+                            ask = ws_mgr.pending_asks.get(data.get("id"))
+                            if ask and not ask["future"].done():
+                                ask["future"].set_result(data.get("answer") or "")
+                                await ws_mgr.broadcast({"type": "ask_answered", "id": data.get("id")})
                         case "message_regenerate":
                             index = data.get("index")
 

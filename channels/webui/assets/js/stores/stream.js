@@ -23,6 +23,9 @@ let STREAM_STORE = {
     // steering message queue
     queued: [],
 
+    // pending ui.ask question ({id, question, options}), set by the ask ws event
+    pendingAsk: null,
+
     async clear(preserveQueued = false) {
         if (typeof AudioManager !== 'undefined') AudioManager.stopProcessingSound();
         this.state = 'idle';
@@ -31,6 +34,7 @@ let STREAM_STORE = {
         this.userMsg = null;
         this.processing = {};
         this.modelLoad = null;
+        this.pendingAsk = null;
         if (!preserveQueued) this.queued = [];
     }
 }
