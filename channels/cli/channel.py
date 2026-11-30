@@ -676,6 +676,10 @@ class Cli(core.channel.Channel):
         return answer
 
     async def on_ask(self, question: str, options: list):
+        """
+        this hook is defined in the `ui` module.
+        it gets triggered by the `ui_ask` tool that the AI can call if that module is enabled
+        """
         loop = asyncio.get_running_loop()
 
         live = getattr(self, "_ask_live", None)

@@ -8,6 +8,8 @@ class ui(core.module.Module):
     # extend channels with new on_whatever() event hooks
     # without having to hardcode them into core/channel.py
 
+    category = "core"
+
     settings = {
         "enable_questions": {
             "description": "Whether to let your AI ask you questions mid-session using a tool",
