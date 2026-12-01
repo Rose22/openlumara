@@ -21,6 +21,7 @@ import prompt_toolkit.history
 import prompt_toolkit.formatted_text
 import prompt_toolkit.styles
 import prompt_toolkit.auto_suggest
+import prompt_toolkit.shortcuts
 
 # rich for pretty output and progress indicators
 import rich
@@ -747,6 +748,225 @@ class Cli(core.channel.Channel):
         try:
             with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
                 answer = await loop.run_in_executor(None, _confirm, message)
+        finally:
+            if paused:
+                live.start()
+
+        return answer
+
+    def _wizard_step_name(self, step, idx):
+        return step.get("title") or f"Step {idx + 1}"
+
+    def _wizard_text(self, question, field):
+        parts = [question, field.get("label") or field.get("name") or ""]
+        hint = field.get("description") or field.get("placeholder") or ""
+        if field.get("type") in ("number", "slider"):
+            bounds = ", ".join(f"{k}: {field[k]}" for k in ("min", "max", "step") if field.get(k) is not None)
+            if bounds:
+                hint = f"{hint} ({bounds})".strip()
+        if hint:
+            parts.append(hint)
+        return "\n\n".join(p for p in parts if p)
+
+    def _wizard_missing(self, field, value):
+        if not field.get("required"):
+            return False
+
+        ftype = field.get("type") or "text"
+        if ftype == "checkbox":
+            return not value
+        if ftype == "multiselect":
+            return not (isinstance(value, list) and len(value) > 0)
+
+        return value is None or value == ""
+
+    def _wizard_custom_input(self, title, text):
+        return prompt_toolkit.shortcuts.input_dialog(title=title, text=text, default="").run()
+
+    def _wizard_choice(self, title, text, opts, current, multi=False):
+        custom = object()
+        selected = current if isinstance(current, list) else ([] if not current else [current])
+        values = [(o, o) for o in list(opts) + [v for v in selected if v not in opts]]
+        values.append((custom, "Or type an answer.."))
+
+        if multi:
+            picked = prompt_toolkit.shortcuts.checkboxlist_dialog(
+                title=title, text=text, values=values,
+                default_values=selected).run()
+            if picked is None or custom not in picked:
+                return picked
+
+            own = self._wizard_custom_input(title, text)
+            if own is None:
+                return None
+            return list(dict.fromkeys([v for v in picked if v is not custom] + ([own] if own else [])))
+
+        keys = [v for v, _ in values]
+        sel = prompt_toolkit.shortcuts.radiolist_dialog(
+            title=title, text=text, values=values,
+            default=current if current in keys else None).run()
+        if sel is custom:
+            return self._wizard_custom_input(title, text)
+
+        return sel
+
+    def _wizard_field(self, step_name, question, field, current):
+        ftype = (field.get("type") or "text").lower()
+        opts = [str(o) for o in (field.get("options") or [])]
+        text = self._wizard_text(question, field)
+
+        if ftype in ("select", "radio") and opts:
+            return self._wizard_choice(step_name, text, opts, current)
+
+        if ftype == "multiselect" and opts:
+            return self._wizard_choice(step_name, text, opts, current, multi=True)
+
+        if ftype == "checkbox":
+            return prompt_toolkit.shortcuts.yes_no_dialog(title=step_name, text=text).run()
+
+        # shortcut: all remaining types (incl. textarea, date, time) are single-line prompts, upgrade to a TextArea dialog if multiline answers become needed
+        return prompt_toolkit.shortcuts.input_dialog(
+            title=step_name, text=text,
+            default="" if current is None else str(current)).run()
+
+    def _wizard_walk_step(self, idx, steps, answer):
+        step = steps[idx]
+        step_name = self._wizard_step_name(step, idx)
+        if len(steps) > 1:
+            step_name = f"{idx + 1}/{len(steps)} - {step_name}"
+
+        question = step.get("question") or ""
+
+        opts = [str(o) for o in (step.get("options") or [])]
+        if opts:
+            choice = self._wizard_choice(step_name, question, opts, answer["choice"])
+            if choice is None:
+                return False
+            answer["choice"] = choice
+
+        for field in step.get("fields") or []:
+            if not isinstance(field, dict) or not field.get("name"):
+                continue
+
+            while True:
+                value = self._wizard_field(step_name, question, field, answer["values"].get(field["name"]))
+                if value is None:
+                    return False
+                if not self._wizard_missing(field, value):
+                    answer["values"][field["name"]] = value
+                    break
+
+        return True
+
+    def _wizard_summary(self, step, answer):
+        parts = []
+        opts = step.get("options") or []
+        if answer.get("choice") is not None and opts:
+            parts.append(str(answer["choice"]))
+
+        for field in step.get("fields") or []:
+            name = field.get("name") if isinstance(field, dict) else None
+            if not name or name not in answer["values"]:
+                continue
+
+            value = answer["values"][name]
+            label = field.get("label") or name
+            if field.get("type") == "checkbox":
+                if value:
+                    parts.append(label)
+            elif isinstance(value, list):
+                if value:
+                    parts.append(f"{label}: {', '.join(str(v) for v in value)}")
+            elif value is not None and value != "":
+                parts.append(f"{label}: {value}")
+
+        return " - ".join(parts) if parts else "(no answer)"
+
+    def _wizard_review(self, title, steps, answers):
+        values = [(i, f"{self._wizard_step_name(step, i)}: {self._wizard_summary(step, answer)}") for i, (step, answer) in enumerate(zip(steps, answers))]
+        values.append((len(steps), "Finish"))
+
+        return prompt_toolkit.shortcuts.radiolist_dialog(
+            title=title, text="Pick a step to go back and edit, or finish.", values=values).run()
+
+    def _wizard_coerce(self, field, value):
+        ftype = (field.get("type") or "text").lower()
+
+        if ftype in ("number", "slider"):
+            if value is None or value == "":
+                return field.get("min", 0) if ftype == "slider" else None
+            try:
+                n = float(value)
+            except (TypeError, ValueError):
+                return value
+            if ftype == "slider":
+                if field.get("min") is not None:
+                    n = max(float(field["min"]), n)
+                if field.get("max") is not None:
+                    n = min(float(field["max"]), n)
+            return int(n) if n.is_integer() else n
+
+        if ftype == "multiselect":
+            return value if isinstance(value, list) else ([value] if value else [])
+        if ftype == "checkbox":
+            return bool(value)
+
+        return "" if value is None else value
+
+    def _wizard_result(self, steps, answers):
+        def step_result(step, answer):
+            entry = {}
+            opts = step.get("options") or []
+            if answer.get("choice") is not None and opts:
+                entry["choice"] = answer["choice"]
+            for field in step.get("fields") or []:
+                if isinstance(field, dict) and field.get("name"):
+                    entry[field["name"]] = self._wizard_coerce(field, answer["values"].get(field["name"]))
+            return entry
+
+        if len(steps) == 1:
+            return step_result(steps[0], answers[0])
+
+        return {self._wizard_step_name(step, i): step_result(step, answer) for i, (step, answer) in enumerate(zip(steps, answers))}
+
+    def _run_wizard(self, title, steps):
+        steps = [s for s in (steps or []) if isinstance(s, dict)]
+        answers = [{"choice": None, "values": {}} for _ in steps]
+
+        try:
+            for i in range(len(steps)):
+                if not self._wizard_walk_step(i, steps, answers[i]):
+                    return {"cancelled": True}
+
+            if len(steps) > 1:
+                while True:
+                    pick = self._wizard_review(title, steps, answers)
+                    if pick == len(steps):
+                        break
+                    if pick is None:
+                        return {"cancelled": True}
+                    if not self._wizard_walk_step(pick, steps, answers[pick]):
+                        return {"cancelled": True}
+        except KeyboardInterrupt:
+            return {"cancelled": True}
+
+        return self._wizard_result(steps, answers)
+
+    async def on_wizard(self, title: str, steps: list):
+        """
+        this hook is defined in the `ui` module.
+        it gets triggered by the `ui_wizard` tool that the AI can call if that module is enabled
+        """
+        loop = asyncio.get_running_loop()
+
+        live = getattr(self, "_ask_live", None)
+        paused = live is not None and live.is_started
+        if paused:
+            live.stop()
+
+        try:
+            with prompt_toolkit.patch_stdout.patch_stdout(raw=True):
+                answer = await loop.run_in_executor(None, self._run_wizard, title, steps)
         finally:
             if paused:
                 live.start()
