@@ -266,24 +266,17 @@ async function handleWebSocketMessage(data) {
             await ui.forceScrollToBottom();
             break;
 
-        case "form":
-            stream.pendingForm = data;
-            break;
-
         case "wizard":
             stream.pendingWizard = data;
             break;
 
-        // dismisses asks, confirms, forms and wizards: ids are unique across all types
+        // dismisses asks, confirms and wizards: ids are unique across all types
         case "ask_answered":
             if (stream.pendingAsk && stream.pendingAsk.id === data.id) {
                 stream.pendingAsk = null;
             }
             if (stream.pendingConfirm && stream.pendingConfirm.id === data.id) {
                 stream.pendingConfirm = null;
-            }
-            if (stream.pendingForm && stream.pendingForm.id === data.id) {
-                stream.pendingForm = null;
             }
             if (stream.pendingWizard && stream.pendingWizard.id === data.id) {
                 stream.pendingWizard = null;

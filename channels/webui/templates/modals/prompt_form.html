@@ -1,14 +1,14 @@
-<!-- form (ui.form) and guided flow (ui.wizard) from the ui module:
-     a form renders as a single-step flow, so both share this modal and promptForm().
+<!-- guided flow (ui.wizard) from the ui module, rendered by promptForm().
+     A single-step wizard skips the review screen and answers as one flat object.
      Progress UI: breadcrumb under 5 steps, vertical rail from 5 up;
      multi-step flows end on a review screen. A step shows as done only once the user
      actually walked past it (stepDoneAt), not merely because nothing was required.
      Self-contained (not via ui.currentModal): closing the modal answers with
      cancelled, so the backend future never hangs -->
-<template x-if="$store.stream.pendingForm || $store.stream.pendingWizard" x-cloak>
+<template x-if="$store.stream.pendingWizard" x-cloak>
     <div @keydown.escape.window="cancel()" @keydown.window="handleKey($event)"
          x-data="promptForm()"
-         x-effect="const p = $store.stream.pendingForm ?? $store.stream.pendingWizard; if (p && p.id !== promptId) reset()">
+         x-effect="const p = $store.stream.pendingWizard; if (p && p.id !== promptId) reset()">
         <div class="modal-overlay" @click="cancel()"></div>
         <div class="modal prompt-form-modal" :class="{ 'has-rail': useRail }">
             <div class="header">
@@ -85,6 +85,14 @@
                                         <span class="pf-opt-check">{% include 'svg/checkmark.svg' %}</span>
                                     </div>
                                 </template>
+                                <div class="pf-option" :class="{ selected: answers[stepIndex]?.choice === (step.options ?? []).length }"
+                                     @click="pick((step.options ?? []).length)">
+                                    <span class="pf-opt-text">Or type your own answer..</span>
+                                    <span class="pf-opt-check">{% include 'svg/checkmark.svg' %}</span>
+                                </div>
+                                <input type="text" class="form-input pf-custom-answer" placeholder="Your answer.."
+                                       x-show="answers[stepIndex]?.choice === (step.options ?? []).length"
+                                       x-model="answers[stepIndex].custom">
                             </div>
 
                             <div class="form-fields" x-show="(step.fields ?? []).length > 0">
@@ -113,33 +121,57 @@
                                         </template>
 
                                         <template x-if="field.type === 'select'">
-                                            <select class="form-input" x-model="answers[stepIndex].values[field.name]">
-                                                <option value="" x-text="field.placeholder || 'Select..'"></option>
-                                                <template x-for="opt in (field.options ?? [])" :key="opt">
-                                                    <option :value="opt" x-text="opt"></option>
-                                                </template>
-                                            </select>
+                                            <div>
+                                                <select class="form-input" x-model="answers[stepIndex].values[field.name]">
+                                                    <option value="" x-text="field.placeholder || 'Select..'"></option>
+                                                    <template x-for="opt in (field.options ?? [])" :key="opt">
+                                                        <option :value="opt" x-text="opt"></option>
+                                                    </template>
+                                                    <option value="__custom__">Or type your own answer..</option>
+                                                </select>
+                                                <input type="text" class="form-input pf-custom-answer" placeholder="Your answer.."
+                                                       x-show="answers[stepIndex].values[field.name] === '__custom__'"
+                                                       x-model="answers[stepIndex].customs[field.name]">
+                                            </div>
                                         </template>
 
                                         <template x-if="field.type === 'radio'">
-                                            <div class="form-choices">
-                                                <template x-for="opt in (field.options ?? [])" :key="opt">
+                                            <div>
+                                                <div class="form-choices">
+                                                    <template x-for="opt in (field.options ?? [])" :key="opt">
+                                                        <label class="form-choice">
+                                                            <input type="radio" :value="opt" x-model="answers[stepIndex].values[field.name]">
+                                                            <span x-text="opt"></span>
+                                                        </label>
+                                                    </template>
                                                     <label class="form-choice">
-                                                        <input type="radio" :value="opt" x-model="answers[stepIndex].values[field.name]">
-                                                        <span x-text="opt"></span>
+                                                        <input type="radio" value="__custom__" x-model="answers[stepIndex].values[field.name]">
+                                                        <span>Or type your own answer..</span>
                                                     </label>
-                                                </template>
+                                                </div>
+                                                <input type="text" class="form-input pf-custom-answer" placeholder="Your answer.."
+                                                       x-show="answers[stepIndex].values[field.name] === '__custom__'"
+                                                       x-model="answers[stepIndex].customs[field.name]">
                                             </div>
                                         </template>
 
                                         <template x-if="field.type === 'multiselect'">
-                                            <div class="form-choices">
-                                                <template x-for="opt in (field.options ?? [])" :key="opt">
+                                            <div>
+                                                <div class="form-choices">
+                                                    <template x-for="opt in (field.options ?? [])" :key="opt">
+                                                        <label class="form-choice">
+                                                            <input type="checkbox" :value="opt" x-model="answers[stepIndex].values[field.name]">
+                                                            <span x-text="opt"></span>
+                                                        </label>
+                                                    </template>
                                                     <label class="form-choice">
-                                                        <input type="checkbox" :value="opt" x-model="answers[stepIndex].values[field.name]">
-                                                        <span x-text="opt"></span>
+                                                        <input type="checkbox" value="__custom__" x-model="answers[stepIndex].values[field.name]">
+                                                        <span>Or type your own answer..</span>
                                                     </label>
-                                                </template>
+                                                </div>
+                                                <input type="text" class="form-input pf-custom-answer" placeholder="Your answer.."
+                                                       x-show="(answers[stepIndex].values[field.name] ?? []).includes('__custom__')"
+                                                       x-model="answers[stepIndex].customs[field.name]">
                                             </div>
                                         </template>
 

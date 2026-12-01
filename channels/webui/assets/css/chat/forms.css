@@ -421,6 +421,11 @@
     gap: 12px;
 }
 
+.pf-custom-answer {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+}
+
 .pf-option {
     position: relative;
     display: flex;

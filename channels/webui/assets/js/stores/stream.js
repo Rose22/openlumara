@@ -29,9 +29,6 @@ let STREAM_STORE = {
     // pending confirmation prompt ({id, prompt}), set by the confirm ws event
     pendingConfirm: null,
 
-    // pending ui.form form ({id, title, description, fields}), set by the form ws event
-    pendingForm: null,
-
     // pending ui.wizard flow ({id, title, description, steps}), set by the wizard ws event
     pendingWizard: null,
 
@@ -45,7 +42,6 @@ let STREAM_STORE = {
         this.modelLoad = null;
         this.pendingAsk = null;
         this.pendingConfirm = null;
-        this.pendingForm = null;
         this.pendingWizard = null;
         if (!preserveQueued) this.queued = [];
     }

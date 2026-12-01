@@ -42,12 +42,12 @@ function promptForm() {
         stepIndex: 0,
         maxSeen: 0,
         slide: 'fwd',
-        answers: [{ choice: null, values: {} }],
+        answers: [{ choice: null, custom: '', customs: {}, values: {} }],
         expandedReview: {},
         reviewOverflow: {},
 
         get prompt() {
-            return this.$store.stream.pendingForm ?? this.$store.stream.pendingWizard;
+            return this.$store.stream.pendingWizard;
         },
 
         get steps() {
@@ -99,7 +99,7 @@ function promptForm() {
             this.expandedReview = {};
             this.reviewOverflow = {};
             this.answers = this.steps.map(step => {
-                const entry = { choice: null, values: {} };
+                const entry = { choice: null, custom: '', customs: {}, values: {} };
                 for (const field of step.fields ?? []) {
                     if (field.type === 'checkbox') entry.values[field.name] = field.default === true;
                     else if (field.type === 'slider') entry.values[field.name] = field.default ?? field.min ?? 0;
@@ -110,12 +110,30 @@ function promptForm() {
             });
         },
 
+        choiceValue(step, answer) {
+            const options = step?.options ?? [];
+            if (options.length === 0 || answer?.choice === null || answer?.choice === undefined) return null;
+            return answer.choice === options.length ? String(answer.custom ?? '') : options[answer.choice];
+        },
+
+        fieldValue(field, answer) {
+            const v = answer.values[field.name];
+            const typed = String((answer.customs ?? {})[field.name] ?? '');
+            if (v === '__custom__') return typed;
+            if (field.type === 'multiselect') {
+                const list = (Array.isArray(v) ? v : (v ? [v] : [])).map(x => x === '__custom__' ? typed : x);
+                return [...new Set(list.filter(x => x !== ''))];
+            }
+            return coerceFieldValue(field, v);
+        },
+
         stepValidAt(index) {
             const step = this.steps[index];
             const answer = this.answers[index];
             if (!step || !answer) return false;
-            if ((step.options ?? []).length > 0 && answer.choice === null) return false;
-            return (step.fields ?? []).every(f => !fieldMissing(f, answer.values[f.name]));
+            const options = step.options ?? [];
+            if (options.length > 0 && (answer.choice === null || (answer.choice === options.length && !String(answer.custom ?? '').trim()))) return false;
+            return (step.fields ?? []).every(f => !fieldMissing(f, this.fieldValue(f, answer)));
         },
 
         stepDoneAt(index) {
@@ -136,7 +154,8 @@ function promptForm() {
 
         missingCount() {
             if (!this.prompt || this.isMulti) return 0;
-            return (this.steps[0]?.fields ?? []).filter(f => fieldMissing(f, this.answers[0]?.values[f.name])).length;
+            const answer = this.answers[0];
+            return (this.steps[0]?.fields ?? []).filter(f => fieldMissing(f, answer ? this.fieldValue(f, answer) : undefined)).length;
         },
 
         primaryEnabled() {
@@ -208,10 +227,11 @@ function promptForm() {
             if (!step || !answer) return [];
 
             const lines = [];
-            if (answer.choice !== null && (step.options ?? []).length > 0) lines.push({ label: '', value: step.options[answer.choice] });
+            const chosen = this.choiceValue(step, answer);
+            if (chosen) lines.push({ label: '', value: chosen });
 
             for (const f of step.fields ?? []) {
-                const v = answer.values[f.name];
+                const v = this.fieldValue(f, answer);
                 const label = f.label || f.name;
                 if (f.type === 'checkbox') { if (v) lines.push({ label: '', value: label }); continue; }
                 if (Array.isArray(v)) { if (v.length) lines.push({ label, value: v.join(', ') }); continue; }
@@ -223,8 +243,9 @@ function promptForm() {
 
         stepResult(step, answer) {
             const entry = {};
-            if (answer.choice !== null && (step.options ?? []).length > 0) entry.choice = step.options[answer.choice];
-            for (const field of step.fields ?? []) entry[field.name] = coerceFieldValue(field, answer.values[field.name]);
+            const chosen = this.choiceValue(step, answer);
+            if (chosen !== null) entry.choice = chosen;
+            for (const field of step.fields ?? []) entry[field.name] = this.fieldValue(field, answer);
             return entry;
         },
 
@@ -253,7 +274,6 @@ function promptForm() {
             if (!p) return;
 
             simpleSocketSend({ type: 'ask_answer', id: p.id, answer });
-            this.$store.stream.pendingForm = null;
             this.$store.stream.pendingWizard = null;
         },
 
