@@ -101,6 +101,11 @@ class Shell(core.module.Module):
         "run_as_user": {
             "default": "",
             "description": "User ID to run the container processes as. Defaults to your current host user's uid for safe file ownership."
+        },
+        "ephemeral_package_installs": {
+            "default": False,
+            "description": "Mounts temporary filesystems (tmpfs) over ~/opt, ~/.local and ~/.npm-global inside the sandbox, so packages installed with apt (debhome), pip and npm are wiped when the container stops. Files elsewhere in the home folder are unaffected. Size is capped by the temporary filesystem size limit.",
+            "depends": {"persistent_data": True}
         }
     }
 
@@ -402,6 +407,11 @@ class Shell(core.module.Module):
         else:
             limit = self.config.get("temporary_filesystem_size_limit", default="512m")
             cmd.extend(['--tmpfs', f"{home_dir}:size={limit}"])
+
+        if self.config.get("ephemeral_package_installs", default=False):
+            pkg_limit = self.config.get("temporary_filesystem_size_limit", default="512m")
+            for sub in ("opt", ".local", ".npm-global"):
+                cmd.extend(['--tmpfs', f"{home_dir}/{sub}:rw,nosuid,nodev,size={pkg_limit},uid={uid},gid={gid}"])
 
         cmd.extend(['-w', home_dir, img])
 

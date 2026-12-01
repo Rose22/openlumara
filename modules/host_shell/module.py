@@ -18,7 +18,7 @@ class HostShell(core.module.Module):
         }
     }
 
-    @core.module.tool
+    @core.module.tool(bypass_timeout=True)
     async def exec(self, cmd: str):
         """Executes commands in an unsandboxed shell. Prefer sandboxed shell if available."""
         if self.config.get("enable_confirmation"):

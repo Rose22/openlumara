@@ -1,11 +1,11 @@
-FROM debian:stable
+FROM debian:stable-slim
 
 # env variables
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PIP_BREAK_SYSTEM_PACKAGES=1
 
 # update
-RUN apt-get update
+RUN apt-get update -y
 
 # Set locale to en_US.UTF-8 and timezone to UTC
 # thanks to agentzero's team (https://github.com/agent0ai/agent-zero) for figuring this out,
@@ -49,8 +49,15 @@ RUN apt-get install -y --no-install-recommends \
     file \
     tree \
     python3 python3-venv python3-pip \
-    nodejs npm 
+    nodejs npm \
+    proot
 RUN apt-get clean
+
+# debhome: root-free .deb installer that shadows apt via /usr/local/bin (before /usr/bin in PATH).
+# installs packages into $HOME/opt at runtime; unknown subcommands pass through to real apt.
+COPY modules/shell/debhome.sh /usr/local/bin/apt
+COPY modules/shell/sudo.sh /usr/local/bin/sudo
+RUN chmod 755 /usr/local/bin/apt /usr/local/bin/sudo && ln -s apt /usr/local/bin/apt-get
 
 # create user and set up virtual environment
 ARG UID=1000
@@ -60,6 +67,9 @@ USER lumara
 
 # set environment
 ENV HOME=/home/lumara
+ENV PIP_USER=1
+ENV NPM_CONFIG_PREFIX=/home/lumara/.npm-global
+ENV PATH="/home/lumara/bin:/home/lumara/.npm-global/bin:${PATH}"
 
 # working directory
 WORKDIR /home/lumara
