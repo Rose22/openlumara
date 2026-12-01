@@ -588,7 +588,7 @@ class Shell(core.module.Module):
     async def run(self, command):
         """Executes a command inside the existing persistent container."""
         if self.config.get("enable_confirmation"):
-            if not await core.async_run_method(self.channel, "on_confirm", f"Run `{cmd}`?"):
+            if not await core.async_run_method(self.channel, "on_confirm", f"Run `{command}`?"):
                 return "User rejected the command."
 
         if self.passthrough:
