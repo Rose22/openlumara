@@ -199,6 +199,16 @@ class Channel:
         """Overridable method that triggers when the auto-installer uninstalls the dependencies for a channel"""
         pass
 
+    # These come from the UI module (modules/ui/module.py), but im listing them here for convenience
+    async def on_ask(self, question: str, options: list = [], multiple_choice: bool = False):
+        pass
+    async def on_form(self, title: str, fields: list, description: str):
+        pass
+    async def on_wizard(self, title: str, steps: list):
+        pass
+    async def on_confirm(self, message: str):
+        pass
+
     async def accumulate_stream(self, stream, content, reasoning):
         """this is used to collect the tokens from a stream so they can be returned as a final message object"""
         async for token in stream:
