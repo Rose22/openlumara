@@ -403,10 +403,6 @@
     font-size: 0.88rem;
     line-height: 1.55;
     color: var(--text-secondary);
-    padding: 11px 14px;
-    border-radius: 12px;
-    border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 .prompt-desc p {
