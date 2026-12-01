@@ -37,6 +37,10 @@ class Shell(core.module.Module):
     header = "Shell"
 
     settings = {
+        "enable_confirmation": {
+            "description": "Whether to ask for confirmation before running any commands in the host shell. Recommended!",
+            "default": True
+        },
         "internet_access": {
             "default": False,
             "description": "Whether the sandbox container has access to the internet"
@@ -583,6 +587,10 @@ class Shell(core.module.Module):
     @core.module.tool
     async def run(self, command):
         """Executes a command inside the existing persistent container."""
+        if self.config.get("enable_confirmation"):
+            if not await core.async_run_method(self.channel, "on_confirm", f"Run `{cmd}`?"):
+                return "User rejected the command."
+
         if self.passthrough:
             return await self._run_passthrough(command)
 
