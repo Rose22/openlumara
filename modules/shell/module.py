@@ -373,6 +373,9 @@ class Shell(core.module.Module):
             if self.runtime == "podman":
                 cmd.extend(["--runtime-flag", "ignore-cgroups"])
 
+        if self.runtime == "podman" and str(uid) == str(self.host_user_uid):
+            cmd.append('--userns=keep-id')
+
         cmd.extend([
             '--user', f"{uid}:{gid}",
             '--cap-drop', 'ALL',
