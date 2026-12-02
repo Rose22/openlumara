@@ -185,7 +185,7 @@ class Commands:
         except ValueError as e:
             return None, None, []
 
-    async def process_input(self, content: str, authorized=False):
+    async def process_input(self, chat, content: str, authorized=False):
         """wrapper around the real _process_input, handles insertion of context"""
         cmd_prefix, cmd, args = await self._extract_cmd(content)
 
@@ -199,7 +199,7 @@ class Commands:
         if args:
             args_display += " "
             args_display += " ".join(args)
-        await self.channel.context.chat.messages.add({"role": "user", "content": f"{cmd_prefix}{cmd}{args_display}"}, cmd=True, ghost=use_temporary)
+        await chat.messages.add({"role": "user", "content": f"{cmd_prefix}{cmd}{args_display}"}, cmd=True, ghost=use_temporary)
 
         if len(cmd) <= 0:
             raise core.exceptions.UnauthorizedException("Command was somehow zero length. Aborting for security reasons.")
@@ -214,7 +214,7 @@ class Commands:
         result = await self._process_input(content)
 
         # insert command result into context, flagging as temporary if needed
-        await self.channel.context.chat.messages.add({"role": "assistant", "content": f"{result}"}, cmd=True, ghost=use_temporary)
+        await chat.messages.add({"role": "assistant", "content": f"{result}"}, cmd=True, ghost=use_temporary)
 
         return result
 
@@ -280,19 +280,24 @@ class Commands:
         return "pong!"
     
     async def cmd_new(self, args: list):
-        result = await self.channel.context.chat.new()
+        result = await self.channel.chats.new()
         if result:
             return "New session started."
         return "Failed to start new session"
     
     async def cmd_clear(self, args: list):
-        result = await self.channel.context.chat.clear()
+        chat = await self.channel.chats.get_last_used()
+        if not chat:
+            return "Somehow couldn't fetch the current chat"
+
+        result = await chat.clear()
         if result:
             return "Chat history wiped."
+
         return "Failed to wipe chat history"
     
     async def cmd_chats(self, args: list):
-        chats = self.channel.context.chat.get_all()
+        chats = self.channel.chats.get_all()
         if not chats:
             return "No saved chats found."
         
@@ -336,7 +341,7 @@ class Commands:
     async def cmd_search(self, args: list):
         """Searches within your chat history"""
         query = " ".join(args)
-        found = await self.channel.context.chat.search(query, 20)
+        found = await self.channel.chats.search(query, 20)
         if not found:
             return "no results found"
 
@@ -445,7 +450,7 @@ class Commands:
         if self.channel.manager.API.connected:
             lines.append("")
             lines.append("== Context Size ==")
-            context_size = await self.channel.context.get_size()
+            context_size = await self.channel.chat.context.get_size()
             lines.append(self._format_context_size(context_size))
         
         return "\n".join(lines)

@@ -92,10 +92,10 @@ class APIClient():
         headers["X-OpenLumara"] = "true"
 
         # add the chat ID to the request
-        if hasattr(self.manager, "channel") and self.manager.channel:
-            chat_id = self.manager.channel.context.chat.get("id") or None
-            if chat_id:
-                headers["X-OpenLumara-Chat-ID"] = str(chat_id)
+        # if hasattr(self.manager, "channel") and self.manager.channel:
+        #     chat_id = self.manager.channel.context.chat.get("id") or None
+        #     if chat_id:
+        #         headers["X-OpenLumara-Chat-ID"] = str(chat_id)
 
         return headers
 

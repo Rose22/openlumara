@@ -92,7 +92,7 @@ class ToolcallManager:
 
         return toolcall_request
 
-    async def process(self, assistant_message, context=None, push=False):
+    async def process(self, assistant_message, chat=None, context=None, push=False):
         """
         process tool calls from an API response..
         assistant_content is the "normal" non-toolcall content, the text that the AI wants to say that's not toolcalls
@@ -105,15 +105,25 @@ class ToolcallManager:
         # like why do **i** need to repair the json? that should be the server's responsibility...
         # whatever. we deal with it as best we can here
 
+        print("is it even calling process()?")
+
         # fix broken JSON and convert things where needed
         if not assistant_message.get("tool_calls"):
+            print("you what???")
             return
+
+        print("about to repair toolcalls yknow")
 
         repaired_tool_calls = self._repair_tool_calls(assistant_message["tool_calls"])
 
+        print("kay it repaired")
+
         # target either the channel's context or a custom context array
         if context is None:
-            raw_add = self.channel.context.chat.messages.add
+            if chat is None:
+                raise Exception("what do you think you're doing")
+
+            raw_add = chat.messages.add
         else:
             raw_add = context.append
 
@@ -123,16 +133,23 @@ class ToolcallManager:
                 await result
             return result
 
+        print("adding to context")
         # add it to context
         await ctx_add(assistant_message)
+        print("context is now tainted")
 
         # push if needed
         if push:
+            print("pushy")
             # dont defer, so that it shows up mid-toolcall-chain
             await self.channel.push(assistant_message, defer=False)
 
+        print("loading tool loader")
         timeout_val = float(core.config.get("core", "tool_timeout", default=10.0))
         tool_loader = self.channel.tool_loader
+        print("loaded tool loader using the tool loader")
+
+        print("tool1")
 
         # execute each tool and add their responses
         for tool_call_dict in repaired_tool_calls:
@@ -247,9 +264,14 @@ class ToolcallManager:
 
                 func_callable = getattr(module_instance, method_name)
 
+            print("pre-tool")
+
             # execute the tool function/method
             tool_call_str = self.display_call(tool_call_dict)
             self.channel.log("toolcall", tool_call_str)
+
+            print("post-tool")
+            print("ur a tool")
 
             func_response = None
             try:
@@ -357,6 +379,7 @@ class ToolcallManager:
                     async for sub_token in self.process(
                         toolcall_request,
                         push=push,
+                        chat=chat,
                         context=context
                     ):
                         yield sub_token

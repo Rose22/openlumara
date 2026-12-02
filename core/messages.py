@@ -11,7 +11,7 @@ class Messages:
         if not isinstance(chat_id, str):
             raise Exception("Could not load chat messages: Chat ID must be a string")
 
-        self.path = os.path.join(self.chat.path, "history", self.chat.get("id"))
+        self.path = os.path.join(self.channel.chats.path, "history", self.chat.get("id"))
         self.data = core.storage.StorageList(self.path, "json")
 
         # whether to use indentation in the json or not (saves disk space)
@@ -114,8 +114,8 @@ class Messages:
 
         # this is the point where it's safe to auto-compact
         if message.get("role") == "user" and not cmd:
-            if await self.channel.context.is_over_threshold():
-                await self.channel.context.compress()
+            if await self.chat.context.is_over_threshold():
+                await self.chat.context.compress()
 
         self.data.append(new_message)
 
