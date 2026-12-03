@@ -865,8 +865,8 @@ class Channel:
             final_message = None
 
             async for sub_token in self.tc_manager.process(
-                chat,
                 assistant_message,
+                chat=chat,
                 push=True
             ):
                 if sub_token.get("type") == "final":
@@ -1016,7 +1016,7 @@ class Channel:
 
                     # the AI has decided to call a tool, so now we start the recursive toolcall loop (aka agentic loop)
                     # AI calls tool -> gets response -> decides whether it needs to call more tools -> does so if needed -> gets response -> rinse and repeat
-                    async for sub_token in self.tc_manager.process(chat, toolcall_request):
+                    async for sub_token in self.tc_manager.process(toolcall_request, chat=chat):
                         if sub_token.get("type") == "final":
                             # this is the final message in the recursive toolcalling loop, so we add it to context
                             await chat.messages.add(sub_token.get("content"))

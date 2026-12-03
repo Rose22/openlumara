@@ -617,6 +617,7 @@ class Cli(core.channel.Channel):
         if not sys.stdout.isatty():
             return
 
+        self.chat = None
         accent_color = self.config.get("accent_color") or "white"
 
         self.console = rich.console.Console()
@@ -648,7 +649,8 @@ class Cli(core.channel.Channel):
         # install rich's traceback handler
         rich.traceback.install(show_locals=True)
 
-        self._token_usage = await self.context.get_total_tokens()
+        chat = await self.chats.get_last_used()
+        self._token_usage = await chat.context.get_total_tokens()
 
     async def on_system_prompt(self):
         return "This channel does not support markdown."
@@ -996,7 +998,10 @@ class Cli(core.channel.Channel):
         if not self.config.get("show_status_bar"):
             return None
 
-        chat_title = self.context.chat.get('title') or "New chat"
+        chat_title = "New chat"
+        if self.chat:
+            chat_title = self.chat.get('title') or "New chat"
+
         model = self.manager.API.get_model() or "model not set"
         max_tokens = core.config.get('api', 'max_context')
         api_url = core.config.get('api', 'url')
@@ -1092,7 +1097,7 @@ class Cli(core.channel.Channel):
             if live is not None:
                 live.stop()
             self._ask_live = None
-            self._token_usage = await self.context.get_total_tokens()
+            self._token_usage = await self.chat.context.get_total_tokens()
 
         # permanent reprint: the settled step tree first,
         # then the answer itself
@@ -1257,7 +1262,7 @@ class Cli(core.channel.Channel):
             if not show_reasoning:
                 reasoning_indicator.stop()
 
-            self._token_usage = await self.context.get_total_tokens()
+            self._token_usage = await self.chat.context.get_total_tokens()
 
         self.console.print()
 
@@ -1311,13 +1316,17 @@ class Cli(core.channel.Channel):
             if not user_input:
                 continue
 
+            # CLI channel just uses the last channel
+            chat = await self.chats.get_last_used()
+            self.chat = chat
+
             _, cmd, _ = await self.commands._extract_cmd(user_input)
             if cmd in ("quit", "exit"):
                 await self.manager.shutdown()
                 break
 
             await self.push_stream(
-                self.send_stream(user_input, commands_authorized=True)
+                self.send_stream(user_input, chat=chat, commands_authorized=True)
             )
 
     async def on_shutdown(self):
@@ -1330,7 +1339,7 @@ class Cli(core.channel.Channel):
         self.console.print(f"[{accent_color} bold]{message.get('content')}")
         self.console.print("-"*40)
 
-        self._token_usage = await self.context.get_total_tokens()
+        self._token_usage = await self.chat.context.get_total_tokens()
 
     def on_log(self, category: str, message: str):
         if category == "toolcall":

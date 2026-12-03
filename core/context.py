@@ -350,7 +350,7 @@ Hard rules:
             compress_prompt += f'\n\nThe user\'s active request is the message below. Before the numbered sections, output a line "ACTIVE USER REQUEST:" followed by this message quoted verbatim. Do NOT paraphrase it.\n"""\n{active_request}\n"""'
 
         try:
-            compress_context = await self.channel.context.get(end_prompt=False)
+            compress_context = await self.chat.context.get(end_prompt=False)
             if compress_context is None:
                 return False
 
@@ -374,10 +374,10 @@ Hard rules:
                     return False
 
             # add special cutoff message that gets handled by the context manager
-            await self.channel.context.chat.messages.add(self.channel.context.SUMMARIZATION_CUTOFF)
+            await self.chat.messages.add(self.chat.context.SUMMARIZATION_CUTOFF)
 
             # add AI's summarization
-            await self.channel.context.chat.messages.add(response)
+            await self.chat.messages.add(response)
 
             # the cached API measurement no longer reflects reality after
             # compression (context shrank), so invalidate it until the next one lands
