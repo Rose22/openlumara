@@ -44,6 +44,7 @@ import core.chat
 # it made the code a pain to navigate through
 import core.sysprompt
 
+import core.processors
 import core.turns
 import core.channel
 

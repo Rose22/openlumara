@@ -206,8 +206,18 @@ class Channel:
     async def push(self, message, chat=None, defer=True):
         chat = chat or await self.chats.get_focused()
         return await chat.push(message, defer=defer)
+
+    @property
+    def context(self):
+        """this one is purely just for backwards compatibility with modules
+        from before i refactored chats to support concurrent design"""
+        loop = asyncio.get_running_loop()
+        chat = loop.run_until_complete(None, self.chats.get_focused)
+        return chat.context
     # -------------------------
 
+    # --------------------
+    # Helper methods
     def _merge_user_messages(self, existing, new_message):
         """
         merge two chat completions user messages into one.
@@ -241,9 +251,6 @@ class Channel:
 
         return existing
 
-    # --------------------
-    # Helper methods
-    # --------------------
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
 
@@ -279,182 +286,11 @@ class Channel:
 
         # fallback
         return ""
+    # ---------------------
+
 
     # ---------------------
-    # Content Processors
-    # ---------------------
-    @staticmethod
-    def _sniff_mime(data: bytes) -> str:
-        """Guess mime type from magic bytes"""
-        if not data:
-            return "application/octet-stream"
-        if data.startswith(b"\x89PNG\r\n\x1a\n"):
-            return "image/png"
-        if data.startswith(b"\xff\xd8\xff"):
-            return "image/jpeg"
-        if data.startswith(b"GIF87a") or data.startswith(b"GIF89a"):
-            return "image/gif"
-        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-            return "image/webp"
-        if data.startswith(b"BM"):
-            return "image/bmp"
-        if data[:4] in (b"II*\x00", b"MM\x00*"):
-            return "image/tiff"
-        if data.startswith(b"%PDF-"):
-            return "application/pdf"
-        if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
-            return "audio/wav"
-        if data[:4] == b"\x1a\x45\xdf\xa3":
-            return "audio/webm"  # matroska/webm EBML header
-        if data[4:8] == b"ftyp":
-            brand = data[8:12]
-            if brand in (b"M4A ", b"M4B ", b"M4P ", b"mp42", b"isom", b"iso2"):
-                return "audio/mp4"
-        if data[0] == 0xFF and len(data) > 1 and (data[1] & 0xF6) == 0xF0:
-            return "audio/aac"  # ADTS frame sync
-        if data.startswith(b"OggS"):
-            return "audio/ogg"  # opus/vorbis/speex all share this container
-        if data.startswith(b"fLaC"):
-            return "audio/flac"
-        if data[4:8] == b"ID3\x0a" or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
-            return "audio/mpeg"
-        return "application/octet-stream"
-
-    async def _process_multimodal(self, message: str = None, files: list = None) -> list:
-        """
-        Converts a list of file handler objects into an openAI API multimodal message object,
-        allowing the AI to process images, audio, etc.
-
-        For sending through chat.send() and chat.send_stream()
-
-        Structure is:
-        {
-            "my_file.png": (file handler object),
-            "my_audio.mp3": (file handler object),
-            and so on
-        }
-        """
-        content_blocks = []
-
-        # if the message was a list... this was already multimodal, so dont modify
-        if isinstance(message, list):
-            return {"role": "user", "content": message}
-
-        if not message and not files:
-            # wtf why would you do that
-            return None
-
-        # if no files were provided, just return the content unmodified
-        if not files:
-            return {"role": "user", "content": message}
-
-        filenames = []
-
-        # otherwise add the text message as a text block
-        if message:
-            content_blocks.append({"type": "text", "text": message})
-            filenames.append("") # so that indexes match
-
-        format_map = {
-            "audio/wav": "wav", "audio/mp3": "mp3", "audio/mpeg": "mp3",
-            "audio/ogg": "ogg", "audio/flac": "flac",
-            "audio/webm": "webm", "audio/mp4": "mp4", "audio/aac": "mp4",
-        }
-
-        message_dict = {"role": "user"}
-
-        for filename, file_data in files.items():
-            if not file_data:
-                continue
-
-            # let module hooks process files in their own way
-            blocks = await self._module_process_upload(filename, file_data)
-            if blocks:
-                for module_name, block in blocks:
-                    content_blocks.append(block)
-                    filenames.append(f"{filename} (processed by {module_name})")
-                continue
-
-            mime_type = self._sniff_mime(file_data)
-
-            if mime_type.startswith("image/"):
-                b64 = base64.b64encode(file_data).decode("utf-8")
-                content_blocks.append({
-                    "type": "image_url",
-                    "image_url": {"url": f"data:{mime_type};base64,{b64}"}
-                })
-
-            elif mime_type.startswith("audio/"):
-                b64 = base64.b64encode(file_data).decode("utf-8")
-                content_blocks.append({
-                    "type": "input_audio",
-                    "input_audio": {
-                        "data": b64,
-                        "format": format_map.get(mime_type, "wav")
-                    }
-                })
-
-            elif mime_type == "application/pdf":
-                try:
-                    from pypdf import PdfReader
-                    reader = PdfReader(io.BytesIO(file_data))
-                    text_parts = []
-                    for page in reader.pages:
-                        page_text = page.extract_text()
-                        if page_text:
-                            text_parts.append(page_text)
-                    combined = "\n\n".join(text_parts)
-                    content_blocks.append({
-                        "type": "text",
-                        "text": f"File: {filename}\n\n```pdf\n{combined}\n```"
-                    })
-                except Exception as e:
-                    content_blocks.append({
-                        "type": "text",
-                        "text": f"[Error extracting PDF '{filename}': {e}]"
-                    })
-
-            else:
-                try:
-                    content_blocks.append({
-                        "type": "text",
-                        "text": f"File: {filename}\n\n```{file_data.decode('utf-8')}```"
-                    })
-                except UnicodeDecodeError:
-                    content_blocks.append({
-                        "type": "text",
-                        "text": f"[Binary file: {filename}]"
-                    })
-
-            filenames.append(filename)
-
-        if content_blocks:
-            message_dict["content"] = content_blocks
-            message_dict["_metadata"] = {"filenames": filenames}
-            return message_dict
-
-        return {"role": "user", "content": message}
-
-    async def _module_process_upload(self, filename: str, file_data: bytes):
-        """let modules replace multimodal content blocks with their own processed versions"""
-        block_mods = []
-
-        for module_name, module in self.manager.modules.items():
-            try:
-                if asyncio.iscoroutinefunction(module.on_upload):
-                    block = await module.on_upload(filename, file_data)
-                    if block:
-                        block_mods.append((module_name, block))
-                else:
-                    block = module.on_upload(filename, file_data)
-                    if block:
-                        block_mods.append((module_name, block))
-            except Exception as e:
-                self.log("module error", f"{module_name}: in on_upload(): {core.detail_error(e)}")
-                continue
-
-        return block_mods
-
+    # Formatters
     def format_message(self, orig_message: dict):
         formatted = ""
 
@@ -805,8 +641,7 @@ class Channel:
                         step_obj = {"step": sn, "content": "", "reasoning_content": ""}
                     async for out in emit_step_text(step_obj):
                         yield out
-
-
+    # -------------------------
 
     async def group_stream(self, stream):
         """
