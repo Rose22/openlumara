@@ -89,7 +89,7 @@ class Chat:
         await self.save()
 
         for name, module in self.channel.manager.modules.items():
-            await module.on_chat_clear()
+            await module.on_chat_clear(self)
 
         return True
 
