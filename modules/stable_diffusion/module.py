@@ -281,11 +281,14 @@ class StableDiffusion(core.module.Module):
 
         return "\n".join(output)
 
-    def _current_chat_id(self):
+    async def _current_chat_id(self):
         # the chat in focus when the picture was made: the gallery links
         # the image back to the conversation that spawned it
         try:
-            return self.channel.context.chat.get('id') or ''
+            chat = await self.channel.chats.get_focused()
+            if not chat:
+                return ''
+            return chat.get("id")
         except Exception:
             return ''  # a channel without chat context has none
 
@@ -596,7 +599,7 @@ class StableDiffusion(core.module.Module):
         await self._finalize_image(token, slug, image_bytes, self._meta_for(
             name, prompt, negative_prompt, seed, width, height,
             orientation, aspect_ratio, cfg_scale, steps, sampler, backend,
-            self._current_chat_id(), category))
+            await self._current_chat_id(), category))
 
         tag = '{{sd|' + token + '}}'
         tag_left = '{{sd|' + token + '|left}}'
@@ -656,7 +659,7 @@ class StableDiffusion(core.module.Module):
         await self._finalize_image(token, '', image_bytes, self._meta_for(
             '', prompt, negative_prompt, seed, width, height,
             orientation, '', cfg_scale, steps, sampler, backend,
-            self._current_chat_id(), category))
+            await self._current_chat_id(), category))
         return {'cancelled': False, 'token': token, 'seed': seed}
 
     async def _interrupt_backend(self, state):

@@ -69,15 +69,6 @@ class Channel:
 
         self._shutting_down = False
 
-        # start the "push queue" which handles messages that are pushed to channels without
-        # the user first sending a message. this is what powers announcements and the like
-        self.push_queue = asyncio.Queue()
-        self._queue_task = None
-
-        # gate that holds deferred pushes while a toolcall chain is running.
-        self._chain_idle = asyncio.Event()
-        self._chain_idle.set()
-
         # Persistent state for the tool renderer
         self._tool_state = {
             "name": None,
@@ -113,38 +104,17 @@ class Channel:
         """internal shutdown function. gets called by the manager before on_shutdown()"""
 
         self._shutting_down = True
-        if self._queue_task:
-            self._queue_task.cancel()
-            try:
-                await self._queue_task
-            except asyncio.CancelledError:
-                pass
+        for chat in self.chats._instance_cache.values():
+            if chat._queue_task:
+                chat._queue_task.cancel()
+                try:
+                    await chat._queue_task
+                except asyncio.CancelledError:
+                    pass
 
     async def on_shutdown(self):
         """overridable method that runs on the channel's shutdown"""
         pass
-
-    async def _push_consumer(self):
-        """Consumes messages from the queue and triggers on_push sequentially"""
-        while not getattr(self, "_shutting_down", False):
-            try:
-                # wait with pushing messages into the channel until the turn is complete
-                chat, message, defer = await self.push_queue.get()
-                if defer:
-                    await chat._chain_idle.wait()
-                    # add to context only after the gate opens, so the message
-                    # lands strictly after the assistant's final message
-                    await chat.messages.add(message)
-
-                await self.on_push(self.format_message(message))
-                self.push_queue.task_done()
-            except asyncio.CancelledError:
-                break
-            except Exception as e:
-                # Always log full traceback for easier debugging
-                self.log(self.name, traceback.format_exc())
-                self.log(self.name, f"error in message consumer: {str(e)}")
-                await asyncio.sleep(0.5)
 
     def log(self, category: str, message: str):
         """
@@ -173,12 +143,7 @@ class Channel:
         """
         pass
 
-    async def _start_push_queue(self):
-        if not hasattr(self, "on_push"):
-            return
-        self._queue_task = asyncio.create_task(self._push_consumer())
-
-    async def on_push(self, message: dict):
+    async def on_push(self, chat, message: dict):
         """
         overridable method that should immediately display a message in your channel.
         used by modules all over the framework, such as the scheduler, calendar, and so on,
@@ -252,32 +217,10 @@ class Channel:
         async for token in stream:
             pass
 
-    async def push(self, message, chat=None, defer=True):
-        """push a message to the push queue, which will instantly display it in all channels"""
-
-        if not hasattr(self, "push_queue"):
-            return False
-
-        if chat is None:
-            chat = await self.chats.get_focused()
-
-        # message can be either a str or a dict.
-        # if dict, just use it as-is
-        # otherwise, turn it into an openAI message dict
-        if not isinstance(message, dict):
-            message = {"role": "assistant", "content": str(message)}
-
-        # deferred messages are added to context by _push_consumer() once the
-        # turn is done, so they can't end up between the toolcall chain and
-        # the final message
-        if not defer:
-            await chat.messages.add(message)
-
-        await self.push_queue.put((chat, message, defer))
     # -------------------------
 
     # -------------------------
-    # Shortcuts
+    # Shortcuts and backwards compat
     async def send(self, message, chat=None, **kwargs):
         chat = chat or await self.chats.get_focused()
         return await chat.send(message, **kwargs)
@@ -286,6 +229,9 @@ class Channel:
         chat = chat or await self.chats.get_focused()
         async for token in chat.send_stream(message, **kwargs):
             yield token
+    async def push(self, message, chat=None, defer=True):
+        chat = chat or await self.chats.get_focused()
+        return await chat.push(message, defer=defer)
     # -------------------------
 
     def _merge_user_messages(self, existing, new_message):

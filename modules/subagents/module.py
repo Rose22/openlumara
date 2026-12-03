@@ -30,6 +30,7 @@ class Subagents(core.module.Module):
 
     async def on_ready(self):
         self.subagent_jobs = {}
+        self._job_counter = 0
 
         if not self.config.get("run_in_background"):
             self.disabled_tools.append("check")
@@ -62,19 +63,18 @@ class Subagents(core.module.Module):
 
         try:
             chat = await self._spawn_chat(title, parent_chat)
+            job["chat"] = chat
 
             await chat.send(prompt)
             result = self._last_assistant_content(await chat.messages.get())
 
-            job["chat"] = chat
             job["result"] = result
             job["done"] = True
 
             claimed = self.subagent_jobs.pop(job_id, None)
             if claimed is not None:
-                await self.channel.push(
+                await parent_chat.push(
                     {"role": "assistant", "content": result or f"Subagent {job_id} found no results!"},
-                    chat=parent_chat,
                     defer=True
                 )
         except Exception as e:
@@ -104,7 +104,8 @@ class Subagents(core.module.Module):
             if running >= self.config.get("max_background_subagents"):
                 return self.result(f"cannot start subagent: {running} are already running (max: {self.config.get('max_background_subagents')})", success=False)
 
-            job_id = f"subagent-{len(self.subagent_jobs)+1}"
+            self._job_counter += 1
+            job_id = f"subagent-{self._job_counter}"
             job = {
                 "task": None,
                 "title": title,

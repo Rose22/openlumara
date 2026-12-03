@@ -2,6 +2,7 @@ import core
 import datetime
 import inspect
 import asyncio
+import traceback
 
 class Chat:
     def __init__(self, channel, chat_data, temporary=False):
@@ -25,6 +26,11 @@ class Chat:
         self._chain_idle = asyncio.Event()
         self._chain_idle.set()
 
+        # start the "push queue" which handles messages that are pushed to chats without
+        # the user first sending a message. this is what powers announcements and the like
+        self.push_queue = asyncio.Queue()
+        self._queue_task = None
+
         # used to track whether to preserve reasoning
         # for only the current "agentic turn"
         # (so that reasoning from older toolcalls can be discarded)
@@ -33,6 +39,9 @@ class Chat:
     # --------------
     # Getters/Setters
     def get(self, key = None, default = None):
+        if key is None:
+            return self.data
+
         # get the chat's requested value
         if key in self.data.keys():
             return self.data[key]
@@ -435,4 +444,110 @@ class Chat:
             "content": await self.context.get_total_tokens(),
             "source": "API" if fetched_token_usage else "estimation",
         }
+    # -----------------
+
+    # -----------------
+    async def _push_consumer(self):
+        """Consumes messages from the queue and triggers on_push sequentially"""
+        while not getattr(self, "_shutting_down", False):
+            try:
+                # wait with pushing messages into the channel until the turn is complete
+                message, defer = await self.push_queue.get()
+                if defer:
+                    await self._chain_idle.wait()
+                    # add to context only after the gate opens, so the message
+                    # lands strictly after the assistant's final message
+                    await self.messages.add(message)
+
+                await self.channel.on_push(self, self.channel.format_message(message))
+                self.push_queue.task_done()
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                # Always log full traceback for easier debugging
+                self.log(self.name, traceback.format_exc())
+                self.log(self.name, f"error in message consumer: {str(e)}")
+                await asyncio.sleep(0.5)
+
+    # Pushing / announcements / notifications
+    async def push(self, message, defer=True):
+        """push a message to the push queue, which will instantly display it in the current chat"""
+
+        # message can be either a str or a dict.
+        # if dict, just use it as-is
+        # otherwise, turn it into an openAI message dict
+        if not isinstance(message, dict):
+            message = {"role": "assistant", "content": str(message)}
+
+        # start the push queue if not already started
+        if self._queue_task is None or self._queue_task.done():
+            self._queue_task = asyncio.create_task(self._push_consumer())
+
+        # deferred messages are added to context by _push_consumer() once the
+        # turn is done, so they can't end up between the toolcall chain and
+        # the final message
+        if not defer:
+            await self.messages.add(message)
+
+        await self.push_queue.put((message, defer))
+    # -----------------------------------
+
+    # -----------------
+    # Data stuff
+    async def export(self):
+        """exports the current chat to a file"""
+
+        turns = await self.group_history()
+
+        turn_export = []
+        for turn in turns:
+            turn_lines = []
+            turn_lines.append(f"--- {turn.get('role')} ---")
+
+            # extract content
+            items = []
+            for message in turn.get("messages"):
+                role = message.get("role")
+                content = message.get("content")
+                toolcalls = message.get("tool_calls")
+
+                # handle content
+                if content and role != "tool" and not toolcalls:
+                    if isinstance(content, str):
+                        items.append(('content', content.strip()))
+                    elif isinstance(content, list):
+                        for part in content:
+                            if part.get("type") == "text":
+                                items.append(('content', part.get('text').strip()))
+                
+                # handle toolcalls
+                if toolcalls:
+                    for toolcall in toolcalls:
+                        items.append(('tool', self.channel.tc_manager.display_call(toolcall)))
+
+            # group items by type
+            blocks = []
+            current_block_type = None
+            current_block_items = []
+
+            for item_type, item_content in items:
+                if item_type != current_block_type:
+                    # Type changed, save previous block
+                    if current_block_items:
+                        blocks.append(current_block_items)
+                    current_block_type = item_type
+                    current_block_items = []
+                current_block_items.append(item_content)
+            
+            # don't forget the last block
+            if current_block_items:
+                blocks.append(current_block_items)
+
+            # join blocks with double newlines, items within blocks with single newlines
+            formatted_blocks = ["\n".join(block) for block in blocks]
+            turn_lines.append("\n\n".join(formatted_blocks))
+
+            turn_export.append("\n".join(turn_lines))
+
+        return "\n\n".join(turn_export)
     # -----------------

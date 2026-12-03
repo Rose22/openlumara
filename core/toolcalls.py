@@ -132,7 +132,7 @@ class ToolcallManager:
         # push if needed
         if push:
             # dont defer, so that it shows up mid-toolcall-chain
-            await self.channel.push(assistant_message, defer=False)
+            await chat.push(assistant_message, defer=False)
 
         timeout_val = float(core.config.get("core", "tool_timeout", default=10.0))
         tool_loader = self.channel.tool_loader
@@ -316,7 +316,7 @@ class ToolcallManager:
             await ctx_add(tool_response)
 
         if self.channel.manager.API.cancel_request:
-            await self.channel.push("toolcalling chain cancelled", defer=False)
+            await chat.push("toolcalling chain cancelled", defer=False)
             return
 
         final_content = []
@@ -388,7 +388,7 @@ class ToolcallManager:
                 await ctx_add(final_msg)
         except Exception as e:
             self.channel.log_error(f"Error while handling tool calls", e)
-            await self.channel.push(
+            await chat.push(
                 f"Error while handling tool calls: {e}",
                 defer=False
             )

@@ -242,7 +242,7 @@ class Context:
             if not self._overflow_warned:
                 self._overflow_warned = True
 
-                await self.channel.push(
+                await self.chat.push(
                     f"Your system prompt of {current_tokens} tokens somehow exceeds the maximum context size of {max_tokens}! Please set a larger context size. Or disable some modules, disable system prompt insertion across modules, do whatever you can to reduce token size."
                 )
 

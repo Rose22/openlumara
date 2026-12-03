@@ -1075,8 +1075,8 @@ class Characters(core.module.Module):
         char_key = self._find_char_name(name) or char.get("name")
         # -- AI GENERATED CODE (Qwen3.8-Flash-Next-Q4) :: (2026-10-04)
         # New chats go into the category configured in the module settings.
-        chat_id = await self.channel.context.chat.new(
+        new_chat = await self.channel.chats.new(
             category=self.config.get("category") or "general",
             title="New chat", metadata={"character": char_key}
         )
-        return {"id": chat_id}
+        return {"id": new_chat.get("id")}

@@ -116,7 +116,8 @@ class AutoBackup(core.module.Module):
             error_msg = f"Backup failed: Data folder not found.\n"
             self.log(self.name, error_msg)
             if enable_notifications and self.channel:
-                await self.channel.push(
+                focused_chat = await self.channel.chats.get_focused()
+                await focused_chat.push(
                     f"⚠️ Data Backup Failed\n{error_msg}"
                 )
             return
@@ -153,7 +154,8 @@ class AutoBackup(core.module.Module):
                     f"Size: {size_mb:.2f} MB\n"
                     f"Location: {zip_path}"
                 )
-                await self.channel.push(notification)
+                focused_chat = await self.channel.chats.get_focused()
+                await focused_chat.push(notification)
 
             # Update last backup time in persistent storage
             self._last_backup.set(str(datetime.now().isoformat()))
@@ -163,7 +165,8 @@ class AutoBackup(core.module.Module):
             error_msg = f"Backup failed with error: {e}"
             self.log(self.name, error_msg)
             if enable_notifications and self.channel:
-                await self.channel.push(f"⚠️ Data Backup Failed\n{error_msg}")
+                focused_chat = await self.channel.chats.get_focused()
+                await focused_chat.push(f"⚠️ Data Backup Failed\n{error_msg}")
 
     async def _calculate_wait_time(self, interval_seconds):
         """

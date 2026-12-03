@@ -78,7 +78,7 @@ class Calendar(core.module.Module):
         except Exception as e:
             self.log("calendar", f"failed to schedule notification: {core.detail_error(e)}")
 
-    async def _notify_user(self, event: dict):
+    async def _notify_user(self, chat, event: dict):
         if not event.get("notify"):
             return False
 
@@ -87,6 +87,10 @@ class Calendar(core.module.Module):
             channel_name = self.config.get("notification_channel")
 
         channel = self.manager.channels.get(channel_name)
+
+        # TODO: create a special chat for calendar events,
+        # or some other way to separate it from the currently focused chat
+        chat = await channel.chats.get_focused()
 
         if channel:
             event_time = datetime.datetime.fromisoformat(event["date"])
@@ -102,9 +106,7 @@ class Calendar(core.module.Module):
                 notify_window_str = f"in {minutes_left} minutes"
 
             message = f"🔔 **Calendar**: {event['title']} is starting {notify_window_str}"
-            await channel.push(message)
-            # add to context so the AI knows it just notified the user
-            await channel.context.chat.messages.add({"role": "assistant", "content": message})
+            await chat.push(message)
 
             # disable notification
             index = await self._get_event_by_id(event['id'])

@@ -317,7 +317,6 @@ class Manager:
 
             await channel.on_ready()
             self._async_tasks.add(asyncio.create_task(channel.run()))
-            self._async_tasks.add(asyncio.create_task(channel._start_push_queue()))
 
         # _load_channels() automatically detects if we're in a TTY or not, so if not,
         # cli is not in the channels dict and this will be skipped
@@ -327,7 +326,6 @@ class Manager:
             cli_chan = self.channels["cli"]
             await cli_chan.on_ready()
             self._async_tasks.add(asyncio.create_task(cli_chan.run()))
-            self._async_tasks.add(asyncio.create_task(cli_chan._start_push_queue()))
 
         # send all print()'ed logs to the channels as actual log events
         self._drain_log_buffers()
