@@ -37,7 +37,7 @@ function coreCommands() {
     const S = () => Alpine.store('settings');
     const U = () => Alpine.store('ui');
     const C = () => Alpine.store('chat');
-    const streamIdle = () => Alpine.store('stream').state === 'idle';
+    const noStream = () => !Alpine.store('stream').isStreaming();
 
     const openSettings = async (cat) => {
         if (window.ADMIN_SETTINGS_DISABLED) { U().toast('Admin settings are disabled'); return; }
@@ -56,7 +56,6 @@ function coreCommands() {
     const list = [
         {
             id: 'new_chat', label: 'New chat', group: 'Chat', icon: 'add',
-            enabled: streamIdle,
             run: async () => {
                 await C().newChat();
                 if (U().isMobile) U().showSidebar = false;
@@ -64,7 +63,7 @@ function coreCommands() {
         },
         {
             id: 'clear_chat', label: 'Clear current chat', group: 'Chat', icon: 'clear', hint: 'Dangerous',
-            enabled: () => streamIdle() && Boolean(C().selectedChat),
+            enabled: () => noStream() && Boolean(C().selectedChat),
             run: async () => {
                 if (!confirm('Clear this chat? All its messages will be deleted.')) return;
                 await simpleSocketSend({ type: 'user_message', content: '/clear' });
@@ -99,7 +98,7 @@ function coreCommands() {
         },
         {
             id: 'stop_generation', label: 'Stop generation', group: 'Chat', icon: 'stop',
-            enabled: () => !streamIdle(),
+            enabled: () => Alpine.store('stream').isStreaming(),
             run: () => stopActiveStream()
         },
         {

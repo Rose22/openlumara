@@ -3,11 +3,6 @@ functions/operations that affect chats
 """
 
 async def op_chat_switch(channel, chat_id, set_focus=True):
-    """loads a chat and notifies all clients.
-
-    a running stream is deliberately NOT cancelled: chats can be browsed
-    freely mid-stream. sending is locked to the streaming chat by
-    ws_manager.start_stream."""
     ws_mgr = channel.websocket_manager
 
     chat = await channel.chats.get(chat_id)
@@ -17,14 +12,16 @@ async def op_chat_switch(channel, chat_id, set_focus=True):
     if set_focus:
         await channel.chats.set_focus(chat_id)
 
-    ws_mgr.active_chat_id = chat_id
-    await ws_mgr.broadcast({"type": "chat_switched", "id": chat_id})
+    ws_mgr.set_active_chat(chat_id)
+    await ws_mgr.broadcast({
+        "type": "chat_switched",
+        "id": chat_id,
+        "streaming_chat_ids": list(ws_mgr.streaming_chat_ids),
+    })
 
     return True
 
 async def op_chat_new(channel, category="general", title=None, tags=None):
-    """creates a chat, switches to it, notifies all clients.
-    like op_chat_switch, a running stream in another chat is left alone."""
     ws_mgr = channel.websocket_manager
 
     kwargs = {"category": category}
@@ -40,20 +37,29 @@ async def op_chat_new(channel, category="general", title=None, tags=None):
 
     await channel.chats.set_focus(new_id)
 
-    ws_mgr.active_chat_id = new_id
+    ws_mgr.set_active_chat(new_id)
 
-    await ws_mgr.broadcast({"type": "chat_switched", "id": new_id})
+    await ws_mgr.broadcast({
+        "type": "chat_switched",
+        "id": new_id,
+        "streaming_chat_ids": list(ws_mgr.streaming_chat_ids),
+    })
     return new_id
 
 async def op_chat_delete(channel, chat_id):
-    """deletes a chat and points all clients at whatever is loaded now"""
     await channel.chats.delete(chat_id)
+    await channel.websocket_manager.unregister_stream(chat_id)
+    channel.websocket_manager.reset_streams(chat_id)
+    channel.websocket_manager.stream_states.pop(chat_id, None)
 
     focused = await channel.chats.get_focused()
+    new_id = focused.get("id")
+    channel.websocket_manager.set_active_chat(new_id)
 
     await channel.websocket_manager.broadcast({
         "type": "chat_switched",
-        "id": focused.get("id"),
+        "id": new_id,
+        "streaming_chat_ids": list(channel.websocket_manager.streaming_chat_ids),
     })
     return True
 

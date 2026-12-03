@@ -417,14 +417,18 @@ Edit the config file for this, or use /config
         })
 
     async def _resolve_prompt(self, event: dict):
+        ws_mgr = self.websocket_manager
+        chat_id = ws_mgr.streaming_chat_ids[0] if ws_mgr.streaming_chat_ids else ws_mgr.active_chat_id
+        event["chat_id"] = chat_id
+
         future = asyncio.get_running_loop().create_future()
-        self.websocket_manager.pending_asks[event["id"]] = {"event": event, "future": future}
+        ws_mgr.pending_asks[event["id"]] = {"event": event, "future": future, "chat_id": chat_id}
 
         try:
-            await self.websocket_manager.broadcast(event)
+            await ws_mgr.broadcast(event)
             return await future
         finally:
-            self.websocket_manager.pending_asks.pop(event["id"], None)
+            ws_mgr.pending_asks.pop(event["id"], None)
 
     async def on_ask(self, question: str, options: list, multiple_choice: bool = False):
         if not self.websocket_manager.active_connections:
@@ -463,14 +467,12 @@ Edit the config file for this, or use /config
 
 
     async def on_stream(self, chat, stream):
-        # each on_stream call gets its own lane id; the root (depth-1) stream is the real
-        # answer turn, nested ones (compaction, subagents) must not merge steps into it.
-        # is_root: only the root drives stream state, user-message confirm, pill, final bubble.
-        stream_id, parent_id, attach_step = self.websocket_manager.begin_stream()
+        chat_id = chat.get("id")
+        stream_id, parent_id, attach_step = self.websocket_manager.begin_stream(chat_id)
         is_root = parent_id is None
+        tracked_root = is_root and await self.websocket_manager.register_stream(chat_id)
 
-        # lane metadata rides every step/final event so nested streams render inline under their spawning step
-        lane = {"stream_id": stream_id}
+        lane = {"stream_id": stream_id, "chat_id": chat_id}
         if not is_root:
             lane["parent_id"] = parent_id
             lane["attach_step"] = attach_step
@@ -496,35 +498,36 @@ Edit the config file for this, or use /config
                     token_type = token.get("type")
                     match token_type:
                         case "user_message":
-                            await self.websocket_manager.set_stream_state("message_sending")
+                            await self.websocket_manager.set_stream_state("message_sending", chat_id)
                             try:
                                 user_msg_payload = token.copy()
                                 user_msg_payload['index'] = index
                                 await self.websocket_manager.broadcast({
                                     "type": "user_message_added",
+                                    "chat_id": chat_id,
                                     "message": user_msg_payload,
                                 })
                             except Exception as e:
                                 self.log(self.name, f"error sending user message: {core.detail_error(e)}")
                                 return
                         case "error":
-                            # an error ends the turn: go straight back to idle
-                            await self.websocket_manager.set_stream_state("idle")
+                            await self.websocket_manager.set_stream_state("idle", chat_id)
 
                             await self.websocket_manager.broadcast({
                                 "type": "user_message_confirmed",
-                                "index": index
+                                "index": index,
+                                "chat_id": chat_id,
                             })
 
-                            # pass the raw token on so this case can be handled seperately
                             await self.websocket_manager.broadcast({
                                 "type": "token",
-                                "content": token
+                                "content": token,
+                                "chat_id": chat_id,
                             })
 
-                            # force a chat reload so that it shows up (core/channel takes care of adding it to context)
                             await self.websocket_manager.broadcast({
-                                "type": "sync"
+                                "type": "sync",
+                                "chat_id": chat_id,
                             })
                             return
                         case _:
@@ -532,35 +535,35 @@ Edit the config file for this, or use /config
                                 user_message_confirmed = True
                                 await self.websocket_manager.broadcast({
                                     "type": "user_message_confirmed",
-                                    "index": index
+                                    "index": index,
+                                    "chat_id": chat_id,
                                 })
-                                await self.websocket_manager.set_stream_state("message_received")
+                                await self.websocket_manager.set_stream_state("message_received", chat_id)
 
-                            # track stream state backend-side based on tokens
                             push_context_size = False
                             match token_type:
                                 case "reasoning":
-                                    await self.websocket_manager.set_stream_state("thinking")
+                                    await self.websocket_manager.set_stream_state("thinking", chat_id)
                                 case "content":
-                                    await self.websocket_manager.set_stream_state("streaming")
+                                    await self.websocket_manager.set_stream_state("streaming", chat_id)
                                 case "prompt_progress":
-                                    # prompt eval between tool rounds
-                                    if self.websocket_manager.stream_state != "processing_tools":
-                                        await self.websocket_manager.set_stream_state("processing")
+                                    if self.websocket_manager.get_stream_state(chat_id) != "processing_tools":
+                                        await self.websocket_manager.set_stream_state("processing", chat_id)
                                 case "model_load_progress":
-                                    await self.websocket_manager.set_stream_state("processing")
+                                    await self.websocket_manager.set_stream_state("processing", chat_id)
                                 case "tool":
-                                    await self.websocket_manager.set_stream_state("processing_tools")
+                                    await self.websocket_manager.set_stream_state("processing_tools", chat_id)
                                 case "tool_call_delta":
-                                    await self.websocket_manager.set_stream_state("calling_tools")
+                                    await self.websocket_manager.set_stream_state("calling_tools", chat_id)
                                 case "tool_calls":
-                                    await self.websocket_manager.set_stream_state("calling_tools")
+                                    await self.websocket_manager.set_stream_state("calling_tools", chat_id)
                                 case "token_usage":
                                     push_context_size = True
 
                             await self.websocket_manager.broadcast({
                                 "type": "token",
-                                "content": token
+                                "content": token,
+                                **lane,
                             })
 
                             if push_context_size:
@@ -569,6 +572,7 @@ Edit the config file for this, or use /config
                                     await self.websocket_manager.broadcast({
                                         "type": "context_size",
                                         "content": size,
+                                        "chat_id": chat_id,
                                     })
                                 except Exception as e:
                                     self.log(self.name, f"error sending context size: {core.detail_error(e)}")
@@ -623,13 +627,20 @@ Edit the config file for this, or use /config
                     })
         finally:
             self.websocket_manager.end_stream(stream_id)
+            if tracked_root:
+                await self.websocket_manager.broadcast({
+                    "type": "stream_complete",
+                    "chat_id": chat_id,
+                    "revision": getattr(chat.messages, "revision", None),
+                })
+                await self.websocket_manager.set_stream_state("idle", chat_id)
+                await self.websocket_manager.unregister_stream(chat_id)
 
-            # a nested lane ending is not the end of the answer turn: tell the
-            # client to settle+collapse just this inline chain, keep the root live
             if not is_root:
                 await self.websocket_manager.broadcast({
                     "type": "turn_lane_end",
                     "stream_id": stream_id,
+                    "chat_id": chat_id,
                 })
 
     def on_log(self, category, message):

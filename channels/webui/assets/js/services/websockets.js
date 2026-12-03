@@ -101,7 +101,7 @@ async function connectWebSocket() {
             Alpine.store('ui').notice = notice;
             const stream = Alpine.store('stream');
             releaseLiveTurn();
-            await stream.clear(true);
+            await stream.clear();
 
             await scheduleWsReconnect();
         }
@@ -237,6 +237,10 @@ function releaseLiveTurn() {
     }
 }
 
+function belongsToActiveChat(data) {
+    return data.chat_id == null || data.chat_id === Alpine.store('chat').selectedChat;
+}
+
 async function handleWebSocketMessage(data) {
     // we store all the stream-related data in an Alpine store
     const stream = Alpine.store("stream");
@@ -252,21 +256,38 @@ async function handleWebSocketMessage(data) {
 
     // process based on broadcast type
     switch (data_type) {
+        case "stream_status":
+            stream.streamingChatIds = data.streaming_chat_ids ?? [];
+            break;
+
         case "stream_state":
+            if (!belongsToActiveChat(data)) {
+                if (data.chat_id != null) {
+                    if (data.state !== 'idle') {
+                        stream.streamingChatIds = [...new Set([...stream.streamingChatIds, data.chat_id])];
+                    } else {
+                        stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
+                    }
+                }
+                break;
+            }
             stream.state = data.state;
             break;
 
         case "ask":
+            if (!belongsToActiveChat(data)) break;
             stream.pendingAsk = data;
             await ui.forceScrollToBottom();
             break;
 
         case "confirm":
+            if (!belongsToActiveChat(data)) break;
             stream.pendingConfirm = data;
             await ui.forceScrollToBottom();
             break;
 
         case "wizard":
+            if (!belongsToActiveChat(data)) break;
             stream.pendingWizard = data;
             break;
 
@@ -280,6 +301,7 @@ async function handleWebSocketMessage(data) {
             }
             if (stream.pendingWizard && stream.pendingWizard.id === data.id) {
                 stream.pendingWizard = null;
+                pfClearDraft(data.id);
             }
             break;
 
@@ -299,22 +321,24 @@ async function handleWebSocketMessage(data) {
             break;
 
         case "user_message_added":
-            // keep a reference to the user message so stream_complete can push
-            // it to the turn history without it being null
+            if (!belongsToActiveChat(data)) {
+                await chat.reloadChats();
+                break;
+            }
+
             stream.userMsg = data.message;
-
-            // reload chat from backend so that the new user message shows up
             await chat.queueReloadChat();
-
-            // force scroll to bottom
             await ui.forceScrollToBottom();
             break;
 
         case "user_message_confirmed":
+            if (!belongsToActiveChat(data)) break;
             break;
 
         case "turn_step":
         case "turn_final": {
+            if (!belongsToActiveChat(data)) break;
+
             const { turn, nested } = ensureLaneTurn(stream, chat, data);
 
             let grew = false;
@@ -354,6 +378,8 @@ async function handleWebSocketMessage(data) {
         // chain so it collapses like any other finished agentchain, and drop it
         // from the live registry. the parent chain and root stay untouched.
         case "turn_lane_end": {
+            if (!belongsToActiveChat(data)) break;
+
             const chain = stream.nestedChains[data.stream_id];
             if (chain) {
                 (chain.steps ?? []).forEach(s => {
@@ -370,6 +396,8 @@ async function handleWebSocketMessage(data) {
         }
 
         case "turn_step_delta": {
+            if (!belongsToActiveChat(data)) break;
+
             // deltas are used for reasoning and content,
             // but the stream frequently re-syncs by receiving the full step content so far
             // in the turn_step event
@@ -420,6 +448,8 @@ async function handleWebSocketMessage(data) {
         }
 
         case "turn_final_delta": {
+            if (!belongsToActiveChat(data)) break;
+
             const delta = data.delta;
             // resolve the delta's lane (nested chain vs root turn) before folding
             let laneTurn;
@@ -449,36 +479,12 @@ async function handleWebSocketMessage(data) {
             break;
         }
 
-        case "queue_queued":
-            stream.queued = data.messages ?? [];
-            break;
-
-        case "queue_flushed":
-            (data.messages ?? []).forEach(msg => {
-                const idx = stream.queued.findIndex(q => q.content === msg.content);
-                if (idx !== -1) { stream.queued.splice(idx, 1); }
-            });
-            AudioManager.play("token");
-
-            if (data.end_of_chain) {
-                const hist = chat.turnHistory;
-                if (hist.length > 0 && hist[hist.length - 1]?.live === true) {
-                    // its content comes back from the reloaded history
-                    hist.pop();
-                }
-
-                stream.turn = { role: "assistant", live: true, steps: [], final_messages: [] };
-                await chat.reloadChat();
-                chat.turnHistory.push(stream.turn);
-                stream.userMsg = null;
-                await ui.forceScrollToBottom();
-            }
-            // no scroll needed for mid-chain pops: the queue is pinned
-            // above the input bar
-            break;
-
         case "push":
-            // it's a push messsage (like a scheduler reminder)
+            if (!belongsToActiveChat(data)) {
+                await chat.reloadChats();
+                break;
+            }
+
             if (stream.state !== 'idle' || streamFinalizing) {
                 await AudioManager.play('response_start');
                 await Alpine.store('notifications').send(data.content.content);
@@ -519,6 +525,8 @@ async function handleWebSocketMessage(data) {
             break;
 
         case "token":
+            if (!belongsToActiveChat(data)) break;
+
             token = data_content;
             token_type = token.type;
             token_content = token.content;
@@ -529,7 +537,7 @@ async function handleWebSocketMessage(data) {
                     AudioManager.stopProcessingSound();
                     stream.modelLoad = null;
                     releaseLiveTurn();
-                    await stream.clear(true);
+                    await stream.clear();
                     if (!chat.user_input && chat.last_user_input) {
                         chat.user_input = chat.last_user_input;
                     }
@@ -568,14 +576,17 @@ async function handleWebSocketMessage(data) {
             break;
 
         case "token_usage":
+            if (!belongsToActiveChat(data)) break;
             chat.currentTokenUsage = data.content;
             break;
         case "context_size":
+            if (!belongsToActiveChat(data)) break;
             chat.contextBreakdown = data.content;
             break;
 
         case "sync":
-            // make sure we sync chat
+            if (!belongsToActiveChat(data)) break;
+
             await stream.clear();
             await chat.resyncWindow();
 
@@ -594,14 +605,28 @@ async function handleWebSocketMessage(data) {
             break;
 
         case "chat_switched":
-            // make sure we sync chat switches across instances
+            if (data.streaming_chat_ids != null) {
+                stream.streamingChatIds = data.streaming_chat_ids;
+            }
             await chat.loadChat(data.id);
             break;
 
+        case "message_blocked":
+            if (data.content) {
+                chat.user_input = data.content;
+                chat.unpushInputHistory(data.content);
+            }
+            await Alpine.store('ui').toast(data.error || 'A stream is running - sending is locked.');
+            break;
+
         case "stream_complete":
-            /*
-             * this prevents UI flicker that comes from re-rendering the entire turn history
-             */
+            if (!belongsToActiveChat(data)) {
+                if (data.chat_id != null) {
+                    stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
+                }
+                await chat.reloadChats();
+                break;
+            }
 
             if (typeof data.revision === 'number') chat.serverRevision = data.revision;
 

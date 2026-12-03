@@ -33,10 +33,22 @@ def _page_info(turns, start, total):
     }
 
 
+async def _active_chat(channel):
+    ws_mgr = channel.websocket_manager
+    chat_id = ws_mgr.resolve_chat_id()
+    if chat_id:
+        chat_obj = await channel.chats.get(chat_id)
+        if chat_obj is not None:
+            ws_mgr.set_active_chat(chat_obj.get("id"))
+            return chat_obj
+
+    chat_obj = await channel.chats.get_focused()
+    ws_mgr.set_active_chat(chat_obj.get("id"))
+    return chat_obj
+
+
 async def _turns_page(channel, before, limit, chat=None):
-    """groups the whole history, then slices out the page of turns ending at
-    the absolute index `before` (exclusive). before=None means the newest page."""
-    chat = chat or await channel.chats.get_focused()
+    chat = chat or await _active_chat(channel)
     history = await chat.group_history()
     total = len(history)
 
@@ -78,16 +90,14 @@ def register(app, channel):
         size = await chat_obj.context.get_size()
         chat["token_usage"] = size["total_tokens"]
         chat["revision"] = getattr(chat_obj.messages, "revision", None)
+        chat["streaming_chat_ids"] = list(channel.websocket_manager.streaming_chat_ids)
 
         await channel.websocket_manager.push_context_update()
         return utils.api_result(chat, success=True)
 
     @app.get("/api/chat/current")
     async def chat_get_current(request: fastapi.Request):
-        """Gives you the currently loaded chat's data, paginated the same way
-        /api/chat/load does"""
-
-        chat_obj = await channel.chats.get_focused()
+        chat_obj = await _active_chat(channel)
 
         page, start, total = await _turns_page(channel, None, _page_limit(request), chat=chat_obj)
 
@@ -97,6 +107,7 @@ def register(app, channel):
         size = await chat_obj.context.get_size()
         chat["token_usage"] = size["total_tokens"]
         chat["revision"] = getattr(chat_obj.messages, "revision", None)
+        chat["streaming_chat_ids"] = list(channel.websocket_manager.streaming_chat_ids)
         return utils.api_result(chat)
 
     @app.get("/api/chat/turns")
@@ -117,14 +128,17 @@ def register(app, channel):
         }, success=True)
 
     @app.get("/api/stream/state")
-    async def stream_state_get():
-        """Returns the current stream state as tracked by the backend"""
-        return utils.api_result({"state": channel.websocket_manager.stream_state})
+    async def stream_state_get(request: fastapi.Request):
+        chat_id = request.query_params.get("chat_id")
+        return utils.api_result({
+            "state": channel.websocket_manager.get_stream_state(chat_id),
+            "chat_id": chat_id,
+            "streaming_chat_ids": list(channel.websocket_manager.streaming_chat_ids),
+        })
 
     @app.get("/api/chat/export")
     async def chat_export():
-        """Gives you the chat history as a human-readable string, plus a safe filename, which you can save to a file or do whatever else with"""
-        focused = await channel.chats.get_focused()
+        focused = await _active_chat(channel)
         content = await focused.export()
         title = focused.get("title") or ""
         safe_title = re.sub(r'[\\/:*?"<>|]', "_", title).strip() or "chat-export"
@@ -318,8 +332,8 @@ def register(app, channel):
     @app.get("/api/chat/prompt")
     async def get_prompt():
         try:
-            focused = await channel.chats.get_focused()
-            sysprompt = await focused.context.get(system_prompt=True, end_prompt=False, history=False)
+            active = await _active_chat(channel)
+            sysprompt = await active.context.get(system_prompt=True, end_prompt=False, history=False)
         except Exception as e:
             return utils.api_result(str(e), success=False)
 

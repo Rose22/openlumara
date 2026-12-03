@@ -67,7 +67,8 @@ def register(app, channel):
                                 await channel.manager.API.cancel()
                         case "reload_messages":
                             await ws_mgr.broadcast({
-                                "type": "sync"
+                                "type": "sync",
+                                "chat_id": ws_mgr.resolve_chat_id(),
                             })
                             
                         case "rename":
@@ -80,6 +81,8 @@ def register(app, channel):
                                 success = await chat_ops.op_chat_switch(channel, new_chat_id)
                                 if not success:
                                     await ws_mgr.broadcast({"type": "error", "content": "Failed to load chat"})
+                        case "attach_stream":
+                            await ws_mgr.send_stream_snapshot(websocket, data.get("chat_id"))
                         case "new_chat":
                             await chat_ops.op_chat_new(channel)
                         case "chat_delete":
@@ -123,7 +126,8 @@ def register(app, channel):
                             await active_chat.messages.edit(index, message)
 
                             await ws_mgr.broadcast({
-                                "type": "sync"
+                                "type": "sync",
+                                "chat_id": active_chat.get("id"),
                             })
                         case "message_delete":
                             index = data.get("index")
@@ -133,7 +137,8 @@ def register(app, channel):
                             active_chat = await ws_mgr.get_streamable_chat()
                             await active_chat.messages.delete_from(index)
                             await ws_mgr.broadcast({
-                                "type": "sync"
+                                "type": "sync",
+                                "chat_id": active_chat.get("id"),
                             })
                         case "ask_answer":
                             ask = ws_mgr.pending_asks.get(data.get("id"))
@@ -160,8 +165,9 @@ def register(app, channel):
                                 # max(0, index) clamps it so that it never goes below 0
                                 await active_chat.messages.delete_from(max(0, last_user_message_index))
 
-                                await ws_mgr.broadcast({"type": "sync"})
-                                await ws_mgr.start_stream(channel, active_chat.get("id"), user_message.get("content"))
+                                chat_id = active_chat.get("id")
+                                await ws_mgr.broadcast({"type": "sync", "chat_id": chat_id})
+                                await ws_mgr.start_stream(channel, chat_id, user_message.get("content"))
                         case _:
                             channel.log(channel.name, f"Unknown websocket command received: {msg_type}")
 

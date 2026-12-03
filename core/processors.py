@@ -172,37 +172,3 @@ async def module_process_upload(channel, filename: str, file_data: bytes):
             continue
 
     return block_mods
-
-async def _render_tool_token(self, name: str, args_str: str) -> str:
-    # 1. Handle tool switch
-    if name != self._tool_state["name"]:
-        self._tool_state["name"] = name
-        self._tool_state["raw_args"] = ""
-        self._tool_state["keys_state"] = {}
-        return f"\n**Calling tool: {name}**"
-
-    # 2. Parse partial JSON - handles incomplete/malformed streams
-    delta = ""
-    try:
-        data = partial_json_parser.loads(args_str, allow_partial=partial_json_parser.Allow.ALL)
-        if not isinstance(data, dict):
-            data = {}
-    except Exception as e:
-        data = {}
-
-    # 3. Delta comparison
-    for key, value in data.items():
-        val_str = json.dumps(value) if isinstance(value, (dict, list)) else str(value)
-        prev_val = self._tool_state["keys_state"].get(key)
-
-        if prev_val is None:
-            delta += f"\n**{key}**: "
-            if val_str:
-                delta += val_str
-            self._tool_state["keys_state"][key] = val_str
-        elif val_str != prev_val:
-            delta += val_str[len(prev_val):] if val_str.startswith(prev_val) else val_str
-            self._tool_state["keys_state"][key] = val_str
-
-    self._tool_state["raw_args"] = args_str
-    return delta

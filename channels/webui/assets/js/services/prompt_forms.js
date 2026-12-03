@@ -1,5 +1,11 @@
 let pfGraphemeSegmenter = null;
 
+let pfDraftCache = {};
+
+function pfClearDraft(id) {
+    delete pfDraftCache[id];
+}
+
 function pfOptParts(opt) {
     if (typeof Intl !== 'undefined' && Intl.Segmenter) {
         if (!pfGraphemeSegmenter) pfGraphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -50,6 +56,20 @@ function promptForm() {
             return this.$store.stream.pendingWizard;
         },
 
+        init() {
+            this.$watch('stepIndex', () => this.saveDraft());
+            this.$watch('answers', () => this.saveDraft());
+        },
+
+        saveDraft() {
+            if (!this.promptId) return;
+            pfDraftCache[this.promptId] = {
+                stepIndex: this.stepIndex,
+                maxSeen: this.maxSeen,
+                answers: this.answers
+            };
+        },
+
         get steps() {
             const p = this.prompt;
             if (!p) return [];
@@ -93,11 +113,20 @@ function promptForm() {
             if (!p) return;
 
             this.promptId = p.id;
-            this.stepIndex = 0;
-            this.maxSeen = 0;
             this.slide = 'fwd';
             this.expandedReview = {};
             this.reviewOverflow = {};
+
+            const cached = pfDraftCache[p.id];
+            if (cached && Array.isArray(cached.answers) && cached.answers.length === this.steps.length) {
+                this.answers = cached.answers;
+                this.stepIndex = Math.min(Math.max(cached.stepIndex ?? 0, 0), this.steps.length);
+                this.maxSeen = cached.maxSeen ?? 0;
+                return;
+            }
+
+            this.stepIndex = 0;
+            this.maxSeen = 0;
             this.answers = this.steps.map(step => {
                 const entry = { choice: null, custom: '', customs: {}, values: {} };
                 for (const field of step.fields ?? []) {
@@ -274,6 +303,7 @@ function promptForm() {
             if (!p) return;
 
             simpleSocketSend({ type: 'ask_answer', id: p.id, answer });
+            pfClearDraft(p.id);
             this.$store.stream.pendingWizard = null;
         },
 

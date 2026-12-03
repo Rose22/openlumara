@@ -262,6 +262,8 @@
 
 {{ extension_slot("above_input_bar") }}
 
+{% include 'chat/prompt_form.html' %}
+
 <!-- input field -->
 <div id="input" {% if config.get('dock_input_bar') %}class="docked"{% endif %}>
     {% if config.get('enable_file_upload') %}
@@ -302,18 +304,6 @@
             <input type="text" class="ask-custom" x-model="draft"
                    :placeholder="$store.stream.pendingAsk.multiple_choice ? 'Add your own answer..' : 'Or type an answer..'"
                    @keydown.enter="$store.stream.pendingAsk.multiple_choice ? (answerParts().length && answerAsk(answerParts().join(', '))) : (draft.trim() && answerAsk(draft.trim()))">
-        </div>
-    </template>
-
-    <!-- steering queue: messages sent while the AI is busy -->
-    <template x-if="$store.stream.state !== 'idle' && $store.stream.queued.length > 0">
-        <div class="steering-queue">
-            <div class="steering-queue-header">steering</div>
-            <template x-for="(msg, qIndex) in $store.stream.queued" :key="'steer-'+qIndex">
-                <div class="steering-item">
-                    <span class="steering-text" x-text="msg.content"></span>
-                </div>
-            </template>
         </div>
     </template>
 

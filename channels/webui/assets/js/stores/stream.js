@@ -1,11 +1,18 @@
 let STREAM_STORE = {
     state: 'idle',
+    streamingChatIds: [],
     turn: [],
     processing: {},
 
-    // nested agentchains (compaction, subagents) keyed by stream id;
-    // render inline under the parent step that spawned them
     nestedChains: {},
+
+    isStreaming() {
+        return (this.streamingChatIds ?? []).length > 0;
+    },
+
+    isStreamingChat(chatId) {
+        return Boolean(chatId) && (this.streamingChatIds ?? []).includes(chatId);
+    },
 
     // attach_step 0 == spawned before the parent's first step
     nestedChildren(parentStreamId, attachStep) {
@@ -20,9 +27,6 @@ let STREAM_STORE = {
 
     finalMessage: [],
 
-    // steering message queue
-    queued: [],
-
     // pending ui.ask question ({id, question, options}), set by the ask ws event
     pendingAsk: null,
 
@@ -32,7 +36,7 @@ let STREAM_STORE = {
     // pending ui.wizard flow ({id, title, description, steps}), set by the wizard ws event
     pendingWizard: null,
 
-    async clear(preserveQueued = false) {
+    async clear() {
         if (typeof AudioManager !== 'undefined') AudioManager.stopProcessingSound();
         this.state = 'idle';
         this.turn = [];
@@ -43,6 +47,5 @@ let STREAM_STORE = {
         this.pendingAsk = null;
         this.pendingConfirm = null;
         this.pendingWizard = null;
-        if (!preserveQueued) this.queued = [];
     }
 }

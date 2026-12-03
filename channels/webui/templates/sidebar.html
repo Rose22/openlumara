@@ -127,8 +127,6 @@
     },
 
     async forgeCreate() {
-        if (Alpine.store('stream').state !== 'idle') { return; }
-
         const title = $store.chat.searchQuery.trim();
         const tags = this.forgeTags;
 
@@ -396,7 +394,8 @@
                         class="item"
                         :class="{
                             'active': chat.id === $store.chat.selectedChat, 
-                            'renaming': renaming
+                            'renaming': renaming,
+                            'is-streaming': $store.stream.isStreamingChat(chat.id)
                         }"
                         @click="
                             if (!renaming) {
@@ -415,6 +414,10 @@
                     >
                         <div>
                             <div class="title-row">
+                                <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
+                                    <span class="sidebar-streaming-icon" title="Generating.." aria-label="Generating">{% include 'svg/streaming.svg' %}</span>
+                                </template>
+
                                 <template x-if="!renaming && chat.title_highlighted">
                                     <span class="title" x-html="chat.title_highlighted"></span>
                                 </template>

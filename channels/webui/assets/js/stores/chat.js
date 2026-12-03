@@ -60,6 +60,7 @@ CHAT_STORE = {
     categories: [],
     chat: {},
     selectedChat: null,
+    _switchingTo: null,
     selectedCategory: 'general',
 
     turnHistory: [],
@@ -287,6 +288,16 @@ CHAT_STORE = {
         }
         this.historyIndex = -1;
         this.draftValue = '';
+    },
+
+    unpushInputHistory(msg) {
+        msg = (msg || '').trim();
+        if (!msg) return;
+
+        if (this.inputHistory[this.inputHistory.length - 1] === msg) {
+            this.inputHistory.pop();
+            localStorage.setItem('input_history', JSON.stringify(this.inputHistory));
+        }
     },
 
     historyPrev() {
@@ -549,6 +560,8 @@ CHAT_STORE = {
         const result = await simpleApiFetch(`/api/chat/current?limit=${this.windowSize()}`);
         if (!result) { return }
 
+        Alpine.store('stream').streamingChatIds = result.streaming_chat_ids ?? [];
+
         document.getElementById('messages')?.classList.add('anchor-hidden');
 
         this.chat = result;
@@ -561,6 +574,8 @@ CHAT_STORE = {
 
         // ensure the chat exists in the visible sidebar list before scrolling
         await this.ensureChatVisible(this.selectedChat);
+
+        await simpleSocketSend({ type: 'attach_stream', chat_id: this.selectedChat });
     },
 
     /* ----------------------
@@ -592,27 +607,52 @@ CHAT_STORE = {
     },
 
     async loadChat(chatId) {
-        if (this.selectedChat === chatId) { return; }
+        if (this.selectedChat === chatId || this._switchingTo === chatId) { return; }
 
-        // don't allow chat switching if a stream is ongoing
-        if (Alpine.store("stream").state != 'idle') { return; }
+        const stream = Alpine.store('stream');
+        const previous = this.selectedChat;
 
-        const result = await simpleApiFetch(`/api/chat/load/${chatId}?limit=${this.turnPageSize}`);
-        if (!result) { return; }
-
-        this.resetWindow();
-        this.chat = result;
+        this._switchingTo = chatId;
         this.selectedChat = chatId;
-        this.selectedCategory = result.category;
-        if (typeof result.revision === 'number') this.serverRevision = result.revision;
-        this.applyTurnPage(result, false);
-        this.currentTokenUsage = result.token_usage;
+        await stream.clear();
 
-        await this.anchorToBottom();
+        try {
+            const result = await simpleApiFetch(`/api/chat/load/${chatId}?limit=${this.turnPageSize}`);
+            if (!result) {
+                if (this.selectedChat === chatId) {
+                    this._switchingTo = null;
+                    this.selectedChat = previous;
+                    if (previous) { await this.reloadChat(); }
+                }
+                return;
+            }
 
-        await this.ensureChatVisible(chatId);
+            if (Array.isArray(result.streaming_chat_ids)) {
+                stream.streamingChatIds = result.streaming_chat_ids;
+            }
 
-        document.getElementById('user-input')?.focus();
+            if (this.selectedChat !== chatId) {
+                return;
+            }
+
+            this.resetWindow();
+            this.chat = result;
+            this.selectedCategory = result.category;
+            if (typeof result.revision === 'number') this.serverRevision = result.revision;
+            this.applyTurnPage(result, false);
+            this.currentTokenUsage = result.token_usage;
+
+            await this.anchorToBottom();
+            await this.ensureChatVisible(chatId);
+
+            await simpleSocketSend({ type: 'attach_stream', chat_id: chatId });
+
+            document.getElementById('user-input')?.focus();
+        } finally {
+            if (this._switchingTo === chatId) {
+                this._switchingTo = null;
+            }
+        }
     },
 
     /* ----------------------
@@ -955,14 +995,27 @@ CHAT_STORE = {
     },
 
     async newChat(category = null, title = null, tags = []) {
+        const stream = Alpine.store('stream');
         const body = { category: category ?? this.selectedCategory };
         if (title) { body.title = title; }
         if (tags && tags.length > 0) { body.tags = tags; }
 
-        await simpleApiPost('/api/chat/new', body);
+        const created = await simpleApiPost('/api/chat/new', body);
+        if (created?.id) {
+            this._switchingTo = created.id;
+            this.selectedChat = created.id;
+            await stream.clear();
+        }
 
         result = await simpleApiFetch(`/api/chat/current?limit=${this.turnPageSize}`);
-        if (!result) { return; }
+        if (!result) {
+            this._switchingTo = null;
+            return;
+        }
+
+        if (Array.isArray(result.streaming_chat_ids)) {
+            stream.streamingChatIds = result.streaming_chat_ids;
+        }
 
         this.chat = result;
 
@@ -971,7 +1024,6 @@ CHAT_STORE = {
         this.currentTokenUsage = result.token_usage;
         this.applyTurnPage(result, false);
 
-        // the new chat may live in a category the dropdown doesn't list yet
         await this.reloadCategories();
 
         this.collapsedDays[this.todayKey()] = false;
@@ -979,6 +1031,11 @@ CHAT_STORE = {
         await this.reloadChats(true);
         await this.reloadChat();
 
+        if (this._switchingTo === result.id) {
+            this._switchingTo = null;
+        }
+
+        await simpleSocketSend({ type: 'attach_stream', chat_id: result.id });
         document.getElementById('user-input')?.focus();
     },
 
@@ -1042,6 +1099,15 @@ CHAT_STORE = {
 
         const result = await simpleApiFetch(`/api/chat/current?limit=${this.windowSize()}`);
         if (!result) { return }
+
+        if (Array.isArray(result.streaming_chat_ids)) {
+            stream.streamingChatIds = result.streaming_chat_ids;
+        }
+
+        if (result.id !== this.selectedChat) {
+            await this.loadChat(result.id);
+            return;
+        }
 
         const prevCategory = this.selectedCategory;
 
@@ -1113,7 +1179,10 @@ CHAT_STORE = {
     async send(text) {
         stream = Alpine.store('stream');
 
-        const wasSteering = stream.state !== 'idle';
+        if (stream.isStreaming()) {
+            await Alpine.store('ui').toast('A stream is already running.');
+            return;
+        }
 
         this.pushInputHistory(text);
 
@@ -1134,10 +1203,7 @@ CHAT_STORE = {
             } catch (err) {
                 console.error('attachment read failed:', err);
                 this.user_input = text;
-                if (!wasSteering) {
-                    Alpine.store("stream").state = 'idle';
-                }
-                Alpine.store("ui").toast('Failed to read an attached file - nothing was sent.');
+                Alpine.store('ui').toast('Failed to read an attached file - nothing was sent.');
                 return;
             }
         }
@@ -1151,12 +1217,8 @@ CHAT_STORE = {
             files: files
         });
 
-        // socket send failed: restore the draft (files kept) so the user can retry
         if (success === false) {
             this.user_input = text;
-            if (!wasSteering) {
-                Alpine.store("stream").state = "idle";
-            }
             return;
         }
 
@@ -1196,10 +1258,16 @@ CHAT_STORE = {
     },
 
     async regenerateMessage(turnIndex) {
+        const stream = Alpine.store('stream');
         const turn = this.turnAt(turnIndex);
         if (!turn) return;
 
-        Alpine.store('stream').userMsg = null;
+        if (stream.isStreaming()) {
+            await Alpine.store('ui').toast('A stream is already running.');
+            return;
+        }
+
+        stream.userMsg = null;
         Alpine.nextTick(async () => {
             await simpleSocketSend({
                 "type": "message_regenerate",

@@ -1,37 +1,85 @@
-/* form (ui.form) and guided flow (ui.wizard) modal: rides the shared .modal
-   centering; this file adds sizing, progress UI (breadcrumb / rail),
+/* guided flow (ui.wizard): inline card above the input bar, chat-bound like
+   ask/confirm. This file adds sizing, progress UI (breadcrumb / rail),
    option cards, review screen and the field machinery.
    "done" states are driven by stepDoneAt (walked past AND still valid),
    never by mere validity - so nothing flags done before it is answered */
 
-.modal.prompt-form-modal {
-    width: min(620px, 92%);
-    max-height: min(86vh, 800px);
-    border-radius: 18px;
+.chat-wizard-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.chat-wizard-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+}
+
+.chat-wizard {
+    position: relative;
+    width: min(620px, calc(100% - 48px));
+    max-height: calc(100% - var(--floating-input-height, 72px) - 48px);
+    box-sizing: border-box;
+    border-radius: 16px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-color: color-mix(in srgb, var(--accent) 22%, var(--border-color));
+    background: var(--bg-secondary);
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-color));
     box-shadow: var(--shadow-strong);
+    animation: chatWizardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.modal.prompt-form-modal.has-rail {
-    width: min(860px, 94%);
+@keyframes chatWizardIn {
+    from { opacity: 0; transform: translateY(12px) scale(0.97); }
+    to { opacity: 1; transform: none; }
 }
 
 /* --- header --- */
 
-.modal.prompt-form-modal > .header {
-    padding: 16px 22px 12px;
-    border-bottom: none;
+.chat-wizard > .header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px 8px;
     background: linear-gradient(180deg,
         color-mix(in srgb, var(--accent) 6%, transparent),
         transparent);
 }
 
-.modal.prompt-form-modal > .header h2 {
-    font-size: 1.08rem;
+.chat-wizard > .header h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1rem;
     letter-spacing: -0.015em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-wizard > .header .close {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 1.3rem;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.chat-wizard > .header .close:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* --- breadcrumb (multi-step, under 5 steps) --- */
@@ -366,7 +414,7 @@
     min-width: 0;
 }
 
-.prompt-form-modal .ask-question {
+.chat-wizard .ask-question {
     max-height: none;
     overflow: visible;
 }
@@ -937,6 +985,10 @@ select.form-input {
         animation: none;
     }
 
+    .chat-wizard {
+        animation: none;
+    }
+
     .pf-option,
     .pf-review-row {
         transition: none;
@@ -946,32 +998,32 @@ select.form-input {
 /* --- mobile --- */
 
 @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
-    .modal.prompt-form-modal {
-        width: 100%;
-        border-radius: 0;
-        max-height: 100dvh;
+    .chat-wizard {
+        width: calc(100% - 24px);
+        border-radius: 12px;
+        max-height: calc(100% - 100px);
     }
 
-    .modal.prompt-form-modal.prompt-form-modal > .prompt-form-actions {
+    .chat-wizard > .prompt-form-actions {
         flex: 0 0 auto;
         min-height: auto;
         overflow: visible;
     }
 
-    .modal.prompt-form-modal.prompt-form-modal > .pf-body {
+    .chat-wizard > .pf-body {
         flex: 1 1 auto;
         min-height: 0;
         display: flex;
     }
 
-    .modal.prompt-form-modal.prompt-form-modal > .pf-breadcrumb {
+    .chat-wizard > .pf-breadcrumb {
         flex: 0 0 auto;
         min-height: auto;
         overflow: visible;
     }
 
-    .modal.prompt-form-modal > .header {
-        padding: 14px 16px 10px;
+    .chat-wizard > .header {
+        padding: 10px 14px 6px;
     }
 
     .pf-content {
