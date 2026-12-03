@@ -268,7 +268,7 @@ class Chat:
             # process() does all the toolcalling, but it also returns the raw toolcall stream for our own use
             final_message = None
 
-            async for sub_token in self.tc_manager.process(
+            async for sub_token in self.channel.tc_manager.process(
                 assistant_message,
                 chat=self,
                 push=True
@@ -389,11 +389,11 @@ class Chat:
                     pass
                 elif token_type == "tool_calls":
                     tool_calls_occurred = True
-                    toolcall_request = await self.tc_manager._build_recursive_request(token, final_content, final_reasoning)
+                    toolcall_request = await self.channel.tc_manager._build_recursive_request(token, final_content, final_reasoning)
 
                     # the AI has decided to call a tool, so now we start the recursive toolcall loop (aka agentic loop)
                     # AI calls tool -> gets response -> decides whether it needs to call more tools -> does so if needed -> gets response -> rinse and repeat
-                    async for sub_token in self.tc_manager.process(toolcall_request, chat=self):
+                    async for sub_token in self.channel.tc_manager.process(toolcall_request, chat=self):
                         if sub_token.get("type") == "final":
                             # this is the final message in the recursive toolcalling loop, so we add it to context
                             await self.messages.add(sub_token.get("content"))
@@ -490,6 +490,31 @@ class Chat:
             await self.messages.add(message)
 
         await self.push_queue.put((message, defer))
+    async def push_stream(self, stream):
+        """
+        call this from any channel in order to send a stream into the channel without needing the user's input
+        for example: self.push_stream(self.send_stream('blah'))
+
+        the channel's overridable on_stream() method will then take the pushed stream and loop through its tokens
+        (if it is defined)
+
+        returns the final message as a chat completions message object that
+        can be used however you wish
+        """
+        content = []
+        reasoning = []
+
+        # this is just a wrapper that accumulates the tokens,
+        # so call the real event callback
+        await self.channel.on_stream(self, self.channel.accumulate_stream(stream, content, reasoning))
+
+        msg = {"role": "assistant"}
+        if reasoning:
+            msg["reasoning_content"] = "".join(reasoning)
+        if content:
+            msg["content"] = "".join(content)
+
+        return msg
     # -----------------------------------
 
     # -----------------

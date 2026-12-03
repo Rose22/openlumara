@@ -291,7 +291,7 @@ class Commands:
     
     async def cmd_new(self, args: list):
         chat = await self.channel.chats.new()
-        await self.channels.chats.set_focus(chat)
+        result = await self.channel.chats.set_focus(chat.get("id"))
         if result:
             return "New session started."
         return "Failed to start new session"

@@ -353,7 +353,7 @@ Hard rules:
             )
 
             # send the stream into the current channel
-            response = await self.channel.push_stream(stream)
+            response = await self.chat.push_stream(stream)
 
             # validate the result
             if not response or not isinstance(response.get("content"), str) or not response.get("content").strip():
@@ -434,10 +434,13 @@ Hard rules:
         hist_msgs = full[len(sys_msgs): len(full) - len(end_msgs)]
 
         # now we count the tokens for each part of the context
-        sysprompt_size_tokens, sysprompt_size_words = core.tokens.estimate(sys_msgs)
-        histend_size_tokens, histend_size_words = core.tokens.estimate(end_msgs) if end_msgs else (0, 0)
-        tool_array_size_tokens, tool_array_size_words = core.tokens.estimate(self.channel.manager.tools or [])
-        message_hist_size_words = core.tokens.estimate(hist_msgs) # needs a different way
+        sysprompt_size_tokens = core.tokens.estimate(sys_msgs)
+        sysprompt_size_words = core.tokens.estimate(sys_msgs, count_words=True)
+        histend_size_tokens = core.tokens.estimate(end_msgs) if end_msgs else 0
+        histend_size_words = core.tokens.estimate(end_msgs, count_words=True) if end_msgs else 0
+        tool_array_size_tokens = core.tokens.estimate(self.channel.manager.tools or [])
+        tool_array_size_words = core.tokens.estimate(self.channel.manager.tools or [], count_words=True)
+        message_hist_size_words = core.tokens.estimate(hist_msgs, count_words=True)
 
         # get amount of tools active
         tools_amount = len(self.channel.manager.tools or [])

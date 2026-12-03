@@ -179,33 +179,7 @@ class Channel:
                 reasoning.append(token.get("content"))
             yield token
 
-    async def push_stream(self, stream):
-        """
-        call this from any channel in order to send a stream into the channel without needing the user's input
-        for example: self.push_stream(self.send_stream('blah'))
-
-        the channel's overridable on_stream() method will then take the pushed stream and loop through its tokens
-        (if it is defined)
-
-        returns the final message as a chat completions message object that
-        can be used however you wish
-        """
-        content = []
-        reasoning = []
-
-        # this is just a wrapper that accumulates the tokens,
-        # so call the real event callback
-        await self.on_stream(self.accumulate_stream(stream, content, reasoning))
-
-        msg = {"role": "assistant"}
-        if reasoning:
-            msg["reasoning_content"] = "".join(reasoning)
-        if content:
-            msg["content"] = "".join(content)
-
-        return msg
-
-    async def on_stream(self, stream):
+    async def on_stream(self, chat, stream):
         """
         overridable method that takes a stream object and lets you loop through the tokens in it in order to render them
 
