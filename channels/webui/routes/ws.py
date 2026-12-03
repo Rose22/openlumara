@@ -110,16 +110,17 @@ def register(app, channel):
                                     for f in files_data
                                 }
 
-                            chat_id = channel.context.chat.get("id") or "default"
+                            chat_id = ws_mgr.resolve_chat_id()
                             await ws_mgr.start_stream(channel, chat_id, message=text, files=files_dict)
                         case "message_edit":
                             index = data.get("index")
                             if index < 0:
                                 return False
 
-                            message = await channel.context.chat.messages.get(index)
+                            active_chat = await ws_mgr.get_streamable_chat()
+                            message = await active_chat.messages.get(index)
                             message["content"] = data.get("content")
-                            await channel.context.chat.messages.edit(index, message)
+                            await active_chat.messages.edit(index, message)
 
                             await ws_mgr.broadcast({
                                 "type": "sync"
@@ -129,7 +130,8 @@ def register(app, channel):
                             if index < 0:
                                 return False
 
-                            await channel.context.chat.messages.delete_from(index)
+                            active_chat = await ws_mgr.get_streamable_chat()
+                            await active_chat.messages.delete_from(index)
                             await ws_mgr.broadcast({
                                 "type": "sync"
                             })
@@ -142,7 +144,8 @@ def register(app, channel):
                             index = data.get("index")
 
                             if index is not None and channel:
-                                last_user_message_index = await channel.context.chat.messages.get_last_message_with_role("user", cutoff_index=index)
+                                active_chat = await ws_mgr.get_streamable_chat()
+                                last_user_message_index = await active_chat.messages.get_last_message_with_role("user", cutoff_index=index)
 
                                 if last_user_message_index == -1:
                                     await ws_mgr.broadcast({
@@ -151,14 +154,14 @@ def register(app, channel):
                                     })
                                     return
 
-                                user_message = await channel.context.chat.messages.get(last_user_message_index)
+                                user_message = await active_chat.messages.get(last_user_message_index)
 
                                 # delete_from deletes all messages after the target, so we need to do index-1
                                 # max(0, index) clamps it so that it never goes below 0
-                                await channel.context.chat.messages.delete_from(max(0, last_user_message_index))
+                                await active_chat.messages.delete_from(max(0, last_user_message_index))
 
                                 await ws_mgr.broadcast({"type": "sync"})
-                                await ws_mgr.start_stream(channel, channel.context.chat.get("id"), user_message.get("content"))
+                                await ws_mgr.start_stream(channel, active_chat.get("id"), user_message.get("content"))
                         case _:
                             channel.log(channel.name, f"Unknown websocket command received: {msg_type}")
 

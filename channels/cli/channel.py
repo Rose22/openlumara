@@ -1018,7 +1018,7 @@ class Cli(core.channel.Channel):
         total_bar_str = " | ".join(total_bar)
         return prompt_toolkit.formatted_text.HTML(total_bar_str)
 
-    async def on_stream(self, stream):
+    async def on_stream(self, chat, stream):
         if self.config.get("show_steps"):
             return await self._on_stream_steps(stream)
         return await self._on_stream_classic(stream)
@@ -1326,15 +1326,15 @@ class Cli(core.channel.Channel):
                 await self.manager.shutdown()
                 break
 
-            await self.push_stream(
-                self.send_stream(user_input, chat=chat, commands_authorized=True)
+            await chat.push_stream(
+                chat.send_stream(user_input, commands_authorized=True)
             )
 
     async def on_shutdown(self):
         # stop the input loop so that run() exits cleanly
         self.running = False
 
-    async def on_push(self, message: dict):
+    async def on_push(self, chat, message: dict):
         accent_color = self._get_accent_color()
         self.console.print("-"*40)
         self.console.print(f"[{accent_color} bold]{message.get('content')}")

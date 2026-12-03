@@ -17,6 +17,10 @@ class WebSocketManager:
         self.channel = channel
         self.active_connections = []
         self.active_stream_task = None
+        # the chat the browser is currently showing. sending is only allowed
+        # to this chat while a stream is running (streaming_chat_id)
+        self.active_chat_id = None
+        self.streaming_chat_id = None
         self.webui_ready = False
         self.stream_state = "idle"
         # one buffer per live on_stream call (root turn + nested compaction/subagent streams),
@@ -28,6 +32,22 @@ class WebSocketManager:
         # on_ask/on_confirm prompts awaiting an answer, id -> {event, future}
         # replayed to new connections (like the stream buffers) so a refresh mid-question doesn't hang the turn
         self.pending_asks = {}
+
+    def resolve_chat_id(self):
+        """the chat the session is showing, falling back to the channel's focus"""
+        return self.active_chat_id or self.channel.focused_chat_id.get()
+
+    async def get_streamable_chat(self):
+        """Chat object for resolve_chat_id()"""
+        chat_id = self.resolve_chat_id()
+        if chat_id:
+            chat = await self.channel.chats.get(chat_id)
+            if chat is not None:
+                return chat
+        return await self.channel.chats.get_focused()
+
+    def stream_is_running(self):
+        return self.active_stream_task is not None and not self.active_stream_task.done()
 
     def begin_stream(self):
         """open a lane for one on_stream invocation; returns (id, parent_id, attach_step).
@@ -99,7 +119,8 @@ class WebSocketManager:
         """push the token usage and the full context breakdown
         over the websocket. called on every context-changing event"""
         try:
-            size = utils.serialize_for_json(await self.channel.context.get_size())
+            chat = await self.get_streamable_chat()
+            size = utils.serialize_for_json(await chat.context.get_size())
             messages = [
                 {"type": "token_usage", "content": size["total_tokens"], "source": "estimation"},
                 {"type": "context_size", "content": size},
@@ -129,9 +150,7 @@ class WebSocketManager:
         await websocket.accept()
         self.active_connections.append(websocket)
 
-        current_chat_id = self.channel.context.chat.get("id")
-
-        if current_chat_id:
+        if self.resolve_chat_id():
             await websocket.send_json({
                 "type": "ready"
             })
@@ -213,47 +232,60 @@ class WebSocketManager:
             except Exception:
                 pass
 
-    async def _stream_task(self, message: str, index, files: list = None):
+    async def _stream_task(self, chat, message: str, index, files: list = None):
         self.channel._ws_stream_index = index
 
         try:
-            await self.channel.push_stream(
-                self.channel.send_stream(
+            await chat.push_stream(
+                chat.send_stream(
                     message=message,
                     files=files,
                     commands_authorized=self.channel.config.get("enable_admin_settings", False)
                 )
             )
         finally:
+            self.streaming_chat_id = None
             # always finalize the stream, no matter what
             await self.broadcast({
                 "type": "stream_complete",
-                "revision": getattr(self.channel.context.chat.messages, "revision", None),
+                "revision": getattr(chat.messages, "revision", None),
             })
             await self.set_stream_state("idle")
 
     async def start_stream(self, channel, chat_id: str, message: str, files: list = None):
-        if self.active_stream_task and not self.active_stream_task.done():
-            # a turn is already running. instead of cancelling it, steer!
-            descriptor = await channel.queue_steering_message(
-                message,
-                files=files,
-                commands_authorized=channel.config.get("enable_admin_settings", False)
-            )
-
-            if descriptor:
+        if self.stream_is_running():
+            if chat_id and chat_id != self.streaming_chat_id:
+                # steering is gone: while a turn runs, messages can only go
+                # to the chat that is streaming. tell the client where the
+                # message belongs so it can point the user there
                 await self.broadcast({
-                    "type": "queue_queued",
-                    "messages": [descriptor]
+                    "type": "message_blocked",
+                    "streaming_chat_id": self.streaming_chat_id,
+                    "content": message,
+                    "error": "a stream is running in another chat - switch back to it to send"
                 })
+                return
+            # same chat as the running stream: core drops it with a log,
+            # nothing to queue until concurrency lands
             return
+
+        if chat_id:
+            chat = await channel.chats.get(chat_id)
+        else:
+            chat = None
+        if chat is None:
+            chat = await self.get_streamable_chat()
+            chat_id = chat.get("id")
+
+        self.active_chat_id = chat_id
+        self.streaming_chat_id = chat_id
 
         await self.set_stream_state("message_sending")
 
-        next_index = len(await channel.context.chat.messages.get())
+        next_index = len(await chat.messages.get())
 
         try:
-            self.active_stream_task = asyncio.create_task(self._stream_task(message, next_index, files=files))
+            self.active_stream_task = asyncio.create_task(self._stream_task(chat, message, next_index, files=files))
         except asyncio.CancelledError:
             pass
         except Exception as e:

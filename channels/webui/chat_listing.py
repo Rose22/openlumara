@@ -76,7 +76,7 @@ def day_label_from_key(key, tz_offset_min=0):
 
 def chats_for_category(channel, category, tags=None):
     """get all chats in a category"""
-    all_chats = channel.context.chat.get_all()
+    all_chats = channel.chats.get_all()
     if category:
         all_chats = [c for c in all_chats if c.get("category") == category]
 

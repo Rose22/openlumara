@@ -406,12 +406,13 @@ Edit the config file for this, or use /config
 
         await self.server.serve()
 
-    async def on_push(self, message):
+    async def on_push(self, chat, message):
         if isinstance(message, dict) and message.get("role") == "user":
             return
 
         await self.websocket_manager.broadcast({
             "type": "push",
+            "chat_id": chat.get("id"),
             "content": message
         })
 
@@ -461,7 +462,7 @@ Edit the config file for this, or use /config
         })
 
 
-    async def on_stream(self, stream):
+    async def on_stream(self, chat, stream):
         # each on_stream call gets its own lane id; the root (depth-1) stream is the real
         # answer turn, nested ones (compaction, subagents) must not merge steps into it.
         # is_root: only the root drives stream state, user-message confirm, pill, final bubble.
@@ -477,20 +478,9 @@ Edit the config file for this, or use /config
         user_message_confirmed = False
         index = self._ws_stream_index
 
-        restart_grouping = False
-
         async def grouped_events():
-            nonlocal restart_grouping
-            while True:
-                restart_grouping = False
-                grouped = self.turncollector.group_stream(stream)
-                async for event in grouped:
-                    yield event
-                    if restart_grouping:
-                        break
-                await grouped.aclose()
-                if not restart_grouping:
-                    return
+            async for event in self.turncollector.group_stream(stream):
+                yield event
 
         try:
             async for event in grouped_events():
@@ -517,15 +507,6 @@ Edit the config file for this, or use /config
                             except Exception as e:
                                 self.log(self.name, f"error sending user message: {core.detail_error(e)}")
                                 return
-                        case "queue_flushed":
-                            await self.websocket_manager.broadcast({
-                                "type": "queue_flushed",
-                                "messages": token.get("content") or [],
-                                "end_of_chain": bool(token.get("end_of_chain", False))
-                            })
-
-                            if token.get("end_of_chain"):
-                                restart_grouping = True
                         case "error":
                             # an error ends the turn: go straight back to idle
                             await self.websocket_manager.set_stream_state("idle")
@@ -584,7 +565,7 @@ Edit the config file for this, or use /config
 
                             if push_context_size:
                                 try:
-                                    size = utils.serialize_for_json(await self.context.get_size())
+                                    size = utils.serialize_for_json(await chat.context.get_size())
                                     await self.websocket_manager.broadcast({
                                         "type": "context_size",
                                         "content": size,

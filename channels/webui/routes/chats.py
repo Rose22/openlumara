@@ -33,10 +33,11 @@ def _page_info(turns, start, total):
     }
 
 
-async def _turns_page(channel, before, limit):
+async def _turns_page(channel, before, limit, chat=None):
     """groups the whole history, then slices out the page of turns ending at
     the absolute index `before` (exclusive). before=None means the newest page."""
-    history = await channel.group_history()
+    chat = chat or await channel.chats.get_focused()
+    history = await chat.group_history()
     total = len(history)
 
     end = total
@@ -62,16 +63,21 @@ def register(app, channel):
 
         Only the newest `limit` turns are returned, plus the turn_page
         descriptor (start index, total turn count, whether older turns exist)"""
-        success = await chat_ops.op_chat_switch(channel, chat_id)
+        success = await chat_ops.op_chat_switch(channel, chat_id, set_focus=False)
         if not success:
             return utils.api_result("error while loading chat", success=False)
 
-        page, start, total = await _turns_page(channel, None, _page_limit(request))
+        chat_obj = await channel.chats.get(chat_id)
+        if chat_obj is None:
+            return utils.api_result("chat not found", success=False)
 
-        chat = dict(channel.context.chat.get())
+        page, start, total = await _turns_page(channel, None, _page_limit(request), chat=chat_obj)
+
+        chat = dict(chat_obj.get())
         chat.update(_page_info(page, start, total))
-        chat["token_usage"] = await channel.context.get_total_tokens()
-        chat["revision"] = getattr(channel.context.chat.messages, "revision", None)
+        size = await chat_obj.context.get_size()
+        chat["token_usage"] = size["total_tokens"]
+        chat["revision"] = getattr(chat_obj.messages, "revision", None)
 
         await channel.websocket_manager.push_context_update()
         return utils.api_result(chat, success=True)
@@ -81,13 +87,16 @@ def register(app, channel):
         """Gives you the currently loaded chat's data, paginated the same way
         /api/chat/load does"""
 
-        page, start, total = await _turns_page(channel, None, _page_limit(request))
+        chat_obj = await channel.chats.get_focused()
 
-        chat = dict(channel.context.chat.get())
+        page, start, total = await _turns_page(channel, None, _page_limit(request), chat=chat_obj)
+
+        chat = dict(chat_obj.get())
         chat.update(_page_info(page, start, total))
 
-        chat["token_usage"] = await channel.context.get_total_tokens()
-        chat["revision"] = getattr(channel.context.chat.messages, "revision", None)
+        size = await chat_obj.context.get_size()
+        chat["token_usage"] = size["total_tokens"]
+        chat["revision"] = getattr(chat_obj.messages, "revision", None)
         return utils.api_result(chat)
 
     @app.get("/api/chat/turns")
@@ -115,8 +124,9 @@ def register(app, channel):
     @app.get("/api/chat/export")
     async def chat_export():
         """Gives you the chat history as a human-readable string, plus a safe filename, which you can save to a file or do whatever else with"""
-        content = await channel.context.chat.export()
-        title = channel.context.chat.get("title") or ""
+        focused = await channel.chats.get_focused()
+        content = await focused.export()
+        title = focused.get("title") or ""
         safe_title = re.sub(r'[\\/:*?"<>|]', "_", title).strip() or "chat-export"
         return utils.api_result({"content": content, "filename": f"{safe_title}.txt"})
 
@@ -127,7 +137,7 @@ def register(app, channel):
         limit = int(request.query_params.get("limit", 50))
         category = request.query_params.get("category", None)
 
-        all_chats = channel.context.chat.get_all()
+        all_chats = channel.chats.get_all()
         if category:
             all_chats = [c for c in all_chats if c.get("category") == category]
 
@@ -193,7 +203,7 @@ def register(app, channel):
     @app.get("/api/chats/categories")
     async def get_chat_categories():
         """Returns a list of all existing chat categories, sorted with 'general' pinned to the top"""
-        categories = [c or "general" for c in channel.context.chat.get_categories()]
+        categories = [c or "general" for c in channel.chats.get_categories()]
         categories = sorted(set(categories))
         
         # bump it to the TOP! *beat drop*
@@ -207,7 +217,7 @@ def register(app, channel):
     async def get_chat_category_counts():
         """Returns how many chats are in each category"""
         counts = {}
-        for chat in channel.context.chat.data:
+        for chat in channel.chats.data:
             cat = chat.get("category") or "general"
             counts[cat] = counts.get(cat, 0) + 1
             
@@ -232,7 +242,7 @@ def register(app, channel):
         data = await request.json()
         name = data.get("name") or ""
 
-        error, name = chat_ops.validate_category_name(name, channel.context.chat)
+        error, name = chat_ops.validate_category_name(name, channel.chats)
         if error:
             return utils.api_result(error, success=False)
 
@@ -248,7 +258,7 @@ def register(app, channel):
         if not name or name == "general":
             return utils.api_result("'general' cannot be deleted", False)
 
-        chat_store = channel.context.chat
+        chat_store = channel.chats
 
         moved = 0
         for chat in chat_store.data:
@@ -275,7 +285,7 @@ def register(app, channel):
         if not query:
             return utils.api_result([])
 
-        results = await channel.context.chat.search(query, search_in_content=search_in_content)
+        results = await channel.chats.search(query, search_in_content=search_in_content)
 
         if category and category != 'general':
             results = [r for r in results if r.get('category') == category]
@@ -308,7 +318,8 @@ def register(app, channel):
     @app.get("/api/chat/prompt")
     async def get_prompt():
         try:
-            sysprompt = await channel.context.get(system_prompt=True, end_prompt=False, history=False)
+            focused = await channel.chats.get_focused()
+            sysprompt = await focused.context.get(system_prompt=True, end_prompt=False, history=False)
         except Exception as e:
             return utils.api_result(str(e), success=False)
 
@@ -390,12 +401,12 @@ def register(app, channel):
             if not category:
                 return utils.api_result("Category cannot be empty", success=False)
 
-            index = channel.context.chat._find_index(chat_id)
-            if index is None:
+            chat_obj = await channel.chats.get(chat_id)
+            if chat_obj is None:
                 return utils.api_result("Chat not found", success=False)
 
-            await channel.context.chat.set("category", category, index=index)
-            channel.context.chat.data.save()
+            chat_obj.data["category"] = category
+            await chat_obj.save()
 
             return utils.api_result(success=True)
         except Exception as e:

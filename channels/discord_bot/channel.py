@@ -89,11 +89,12 @@ class DiscordClient(discord.Client):
                 msg_history_str += f"{msg.author.name.strip(cmd_prefix)} said:\n{msg.content}\n\n"
 
             # merge discord message history into the last user message or create a new one if it doesnt exist
-            last_msg = await self._chan.context.chat.messages.get(-1) or {}
+            chat = await self._chan.chats.get_focused()
+            last_msg = await chat.messages.get(-1) or {}
             if last_msg.get("role") != "user":
-                await self._chan.context.chat.messages.add({"role": "user", "content": msg_history_str})
+                await chat.messages.add({"role": "user", "content": msg_history_str})
             else:
-                await self._chan.context.chat.messages.edit(-1, {"role": "user", "content": self._last_user_msg+"\n\n"+msg_history_str})
+                await chat.messages.edit(-1, {"role": "user", "content": self._last_user_msg+"\n\n"+msg_history_str})
 
         # if mentions are required, only reply if mentioned
         if not mentioned:
@@ -444,7 +445,7 @@ class DiscordBot(core.channel.Channel):
             except Exception:
                 pass
 
-    async def on_push(self, message: dict):
+    async def on_push(self, chat, message: dict):
         content = message.get("content")
 
         if len(content) < CHUNK_SIZE:
@@ -456,7 +457,7 @@ class DiscordBot(core.channel.Channel):
                 await self.bot.send_to_main(chunk)
                 offset += CHUNK_SIZE
 
-    async def on_stream(self, stream):
+    async def on_stream(self, chat, stream):
         bot = self.bot
 
         can_render = self.config.get("use_streaming")

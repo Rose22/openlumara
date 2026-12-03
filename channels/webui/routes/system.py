@@ -28,7 +28,8 @@ def register(app, channel):
     async def get_context_size():
         """returns a detailed breakdown of the current context window usage"""
         try:
-            size = await channel.context.get_size()
+            active_chat = await channel.websocket_manager.get_streamable_chat()
+            size = await active_chat.context.get_size()
         except Exception as e:
             return utils.api_result(core.detail_error(e), success=False)
 

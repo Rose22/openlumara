@@ -127,7 +127,7 @@ class Subagents(core.module.Module):
             sub = await self._spawn_chat(title, chat)
 
             if self.config.get("stream_output"):
-                await self.channel.on_stream(sub.send_stream(prompt))
+                await sub.push_stream(sub.send_stream(prompt))
             else:
                 await sub.send(prompt)
 

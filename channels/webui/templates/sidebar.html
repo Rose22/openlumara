@@ -163,7 +163,6 @@
             type="button"
             class="masthead-title"
             :class="{ 'open': open }"
-            :disabled="$store.stream.state !== 'idle'"
             title="Filter chats by category"
             @click="
                 const r = $el.getBoundingClientRect();
@@ -245,13 +244,11 @@
                 @keydown.enter="forgeEnter($event)"
                 @keydown.backspace="forgeBackspace($event)"
                 @keydown.escape="forgeEsc($event)"
-                :disabled="$store.stream.state !== 'idle'"
                 >
         </div>
 
         <button type="button" class="filter-cap"
             :class="{ 'open': tagPanel, 'has-active': filterActive() }"
-            :disabled="$store.stream.state !== 'idle'"
             aria-label="Chat filters"
             :title="filterActive()
                 ? 'Filters active: ' + [$store.chat.searchInContent ? 'content search' : null, ...$store.chat.selectedTags.map(t => '#' + t)].filter(Boolean).join(', ')
@@ -272,7 +269,6 @@
         <button type="button" class="forge-row"
             x-show="$store.chat.searchQuery.trim() || forgeTags.length > 0"
             x-cloak
-            :disabled="$store.stream.state !== 'idle'"
             @click="forgeCreate()">
             <span class="forge-cta">
                 {% include 'svg/add.svg' %}
@@ -297,7 +293,6 @@
 
                 <button type="button" class="fm-row" role="switch"
                     :aria-checked="$store.chat.searchInContent"
-                    :disabled="$store.stream.state !== 'idle'"
                     @click="$store.chat.setSearchInContent(!$store.chat.searchInContent)">
                     <span class="fm-label">search in message content</span>
                     <span class="fm-switch" :class="{ 'on': $store.chat.searchInContent }"><span class="fm-knob"></span></span>
@@ -314,7 +309,6 @@
                     <template x-for="tag in $store.chat.availableTags" :key="'fm-' + tag">
                         <button type="button" class="fm-chip"
                             :class="{ 'selected': $store.chat.selectedTags.includes(tag) }"
-                            :disabled="$store.stream.state !== 'idle'"
                             @click="$store.chat.toggleTag(tag)"
                             x-text="tag">
                         </button>
@@ -333,7 +327,6 @@
     <button type="button" class="search-plus"
         x-show="$store.chat.timeTab === 'today'"
         x-cloak
-        :disabled="$store.stream.state !== 'idle'"
         aria-label="New chat"
         title="New chat (or ⏎ in the empty search field)"
         @click="
@@ -403,7 +396,6 @@
                         class="item"
                         :class="{
                             'active': chat.id === $store.chat.selectedChat, 
-                            'disabled': $store.stream.state !== 'idle' && chat.id !== $store.chat.selectedChat,
                             'renaming': renaming
                         }"
                         @click="
