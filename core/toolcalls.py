@@ -150,7 +150,7 @@ class ToolcallManager:
             # check for meta tools (like tools_load) if dynamic tool loading is enabled
             dynamic_loading = core.config.get("model", "dynamic_tool_loading", default=True)
             if tool_name in tool_loader.meta_tool_names:
-                if self.channel.override_tools and dynamic_loading:
+                if chat.override_tools and dynamic_loading:
                     rejected_msg = json.dumps({
                         "content": "Tool loading is unavailable right now: only a fixed set of tools is accessible.",
                         "status": "error"
@@ -223,8 +223,8 @@ class ToolcallManager:
                     continue
 
                 # check if tool is loaded
-                if self.channel.override_tools:
-                    loaded_names = [t["function"]["name"] for t in self.channel.override_tools]
+                if chat.override_tools:
+                    loaded_names = [t["function"]["name"] for t in chat.override_tools]
                 else:
                     loaded_names = self.channel.manager.tool_names
                 if tool_name not in loaded_names:
@@ -256,8 +256,17 @@ class ToolcallManager:
 
             func_response = None
             try:
-                async def _run_tool():
-                    return await func_callable(**tool_args)
+                if "chat" in inspect.signature(func_callable).parameters:
+                    # chat is a reserved param
+                    # remove it so that it doesn't get passed to the AI as a parameter to fill in
+                    tool_args.pop("chat", None)
+
+                    async def _run_tool():
+                        # but pass it on to the tool anyway
+                        return await func_callable(chat=chat, **tool_args)
+                else:
+                    async def _run_tool():
+                        return await func_callable(**tool_args)
 
                 tool_task = asyncio.create_task(_run_tool())
                 if not getattr(func_callable, "_bypass_timeout", False):
@@ -310,14 +319,6 @@ class ToolcallManager:
             await self.channel.push("toolcalling chain cancelled", defer=False)
             return
 
-        if self.channel.queued_message is not None:
-            flushed = await self.channel.drain_queued_message(chat)
-            if flushed:
-                # let channels know that the steering message was sent
-                # mid-chain. content is a list of {"content": str,
-                # "is_cmd": bool} dicts
-                yield {"type": "queue_flushed", "content": flushed}
-
         final_content = []
         final_reasoning = []
         had_recursive_call = False
@@ -331,7 +332,10 @@ class ToolcallManager:
         try:
             async for token in self.channel.manager.API.send_stream(
                 (context if context else await chat.context.get(system_prompt=True, end_prompt=False)),
-                tools=self.channel.manager.tools
+                use_tools=(not chat.force_disable_tools),
+                tools=chat.override_tools
+                # override_tools is None if there are no overrides, which triggers
+                # the fallback which just uses the global tools list in manager
             ):
                 token_type = token.get("type")
 

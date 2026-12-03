@@ -22,7 +22,7 @@ class Chats:
 
         return -1
 
-    async def new(self, title: str = 'New chat', category: str = 'general', metadata: dict = None):
+    async def new(self, title: str = 'New chat', category: str = 'general', metadata: dict = None, temporary=False):
         # generate a random ID
         new_id = str(ulid.ULID())[-8:] # so it turns out truncating the ULID from the front can lead to identical id's.. yikes
 
@@ -42,6 +42,11 @@ class Chats:
             "created": now,
             "updated": now
         }
+
+        if temporary:
+            # just don't store it
+            new_chat["id"] = "tmp-"+new_chat["id"]
+            return core.chat.Chat(self.channel, new_chat, temporary_true)
 
         self.data.append(new_chat)
         self.data.save()
@@ -88,5 +93,11 @@ class Chats:
         self.channel.focused_chat_id.save()
         return True
 
+    def get_categories(self):
+        collected_categories = []
+        for chat in self.data:
+            if chat.get("category") not in collected_categories:
+                collected_categories.append(chat.get("category"))
+        return collected_categories
     # ----------
 

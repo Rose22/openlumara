@@ -1,10 +1,9 @@
 import core
 import asyncio
-import copy
-import time
+
 
 class Subagents(core.module.Module):
-    """Lets your AI spin up subagents (chat sessions with a seperate context) to perform a request"""
+    """Lets your AI spin up subagents: temporary in-memory chats with their own context, which carry out a request and report back"""
 
     category = "core"
 
@@ -15,36 +14,19 @@ class Subagents(core.module.Module):
         },
         "max_background_subagents": {
             "type": "number",
-            "description": "Maximum amount of subagents that should be allowed to run at once",
+            "description": "Maximum amount of subagents that are allowed to run at once",
             "default": 2,
             "depends": "run_in_background"
         },
+        "inherit_tools": {
+            "description": "Subagents inherit the spawning chat's tool restrictions (character mode). Turn off to always give subagents the full tool set",
+            "default": True
+        },
+        "stream_output": {
+            "description": "Stream the subagent's reply into the channel as it works (foreground subagents only). Turn off to only show the final result",
+            "default": True
+        }
     }
-
-    async def _process_substream(self, stream, ctx):
-        final_content = []
-        tool_calls_occurred = False
-
-        async for token in stream:
-            yield token
-
-            token_type = token.get("type")
-            if token_type == "content":
-                final_content.append(token.get("content"))
-            elif token_type == "tool_calls":
-                tool_calls_occurred = True
-                toolcall_request = await self.channel.tc_manager._build_recursive_request(token, [], [])
-                async for sub_token in self.channel.tc_manager.process(toolcall_request, context=ctx):
-                    sub_type = sub_token.get("type")
-
-                    # collect the final response
-                    if sub_type == "final":
-                        ctx.append(sub_token.get("content"))
-
-                    yield sub_token
-
-        if final_content and not tool_calls_occurred:
-            ctx.append({"role": "assistant", "content": "".join(final_content)})
 
     async def on_ready(self):
         self.subagent_jobs = {}
@@ -52,93 +34,110 @@ class Subagents(core.module.Module):
         if not self.config.get("run_in_background"):
             self.disabled_tools.append("check")
 
-    async def _run_job(self, job_id, subagent_request):
-        ctx = list(subagent_request)
+    async def on_shutdown(self):
+        for job in self.subagent_jobs.values():
+            task = job.get("task")
+            if task and not task.done():
+                task.cancel()
+
+        self.subagent_jobs.clear()
+
+    async def _spawn_chat(self, title, parent_chat):
+        chat = await self.channel.chats.new(title=title, temporary=True)
+
+        if self.config.get("inherit_tools"):
+            chat.force_disable_tools = parent_chat.force_disable_tools
+            chat.override_tools = parent_chat.override_tools
+
+        return chat
+
+    def _last_assistant_content(self, messages):
+        for index in range(len(messages) - 1, -1, -1):
+            if messages[index].get("role") == "assistant":
+                return messages[index].get("content") or ""
+        return ""
+
+    async def _run_job(self, job_id, title, prompt, parent_chat):
         job = self.subagent_jobs[job_id]
-        job["ctx"] = ctx
-        
+
         try:
-            async for token in self._process_substream(
-                self.manager.API.send_stream(subagent_request),
-                ctx
-            ):
-                # only needs to accumulate into 'ctx', lol
-                pass
+            chat = await self._spawn_chat(title, parent_chat)
 
-            last_msg = (ctx[-1] if len(ctx) else {})
-            job["result"] = last_msg.get("content") or ""
+            await chat.send(prompt)
+            result = self._last_assistant_content(await chat.messages.get())
+
+            job["chat"] = chat
+            job["result"] = result
             job["done"] = True
-
-            # don't push when the job's results have already been checked with subagents_check()
-            if not self.channel._chain_idle.is_set():
-                await self.channel._chain_idle.wait()
 
             claimed = self.subagent_jobs.pop(job_id, None)
             if claimed is not None:
                 await self.channel.push(
-                    {"role": "assistant", "content": job["result"] or f"Subagent {job_id} found no results!"},
+                    {"role": "assistant", "content": result or f"Subagent {job_id} found no results!"},
+                    chat=parent_chat,
                     defer=True
                 )
         except Exception as e:
             job["done"] = True
             job["error"] = core.detail_error(e)
 
-            # push the failure too so the main agent learns without polling
-            if not self.channel._chain_idle.is_set():
-                await self.channel._chain_idle.wait()
-
             claimed = self.subagent_jobs.pop(job_id, None)
             if claimed is not None:
                 await self.channel.push(
                     {"role": "assistant", "content": f"Subagent {job_id} errored: {job['error']}"},
+                    chat=parent_chat,
                     defer=True
                 )
 
     @core.module.tool(bypass_timeout=True)
-    async def spawn(self, title: str, prompt: str):
-        subagent_request = [
-            {
-                "role": "system",
-                "content": await self.channel.context.chat.get_system_prompt()
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ]
+    async def spawn(self, title: str, prompt: str, chat=None):
+        """
+        Spins up a subagent: a separate temporary chat session with its own context,
+        which works on the given prompt (including its own tool calls) and reports back.
 
+        Args:
+            title: A short name for the task
+            prompt: The full instructions for the subagent. It starts with zero context, so make it self-contained.
+        """
         if self.config.get("run_in_background"):
-            job_id = f"subagent-{int(time.time())}"
-            job = { "task": None, "title": title, "ctx": None, "done": False, "result": None, "error": None }
+            running = sum(1 for job in self.subagent_jobs.values() if not job.get("done"))
+            if running >= self.config.get("max_background_subagents"):
+                return self.result(f"cannot start subagent: {running} are already running (max: {self.config.get('max_background_subagents')})", success=False)
+
+            job_id = f"subagent-{len(self.subagent_jobs)+1}"
+            job = {
+                "task": None,
+                "title": title,
+                "chat": None,
+                "done": False,
+                "result": None,
+                "error": None
+            }
             self.subagent_jobs[job_id] = job
-            job["task"] = asyncio.create_task(self._run_job(job_id, subagent_request))
+            job["task"] = asyncio.create_task(self._run_job(job_id, title, prompt, chat))
 
             return self.result({
                 "job_id": job_id,
                 "status": "running",
-                "note": "subagent running in background. will push its results into current channel when done. use check_subagent with this job_id to retrieve its results at any time."
+                "note": "subagent running in background. its results get pushed into the chat it was spawned from when done. use check with this job_id to retrieve its results at any time."
             })
-        else:
-            # hold a temporary context for this call
-            ctx = list(subagent_request)
 
-            try:
-                await self.channel.on_stream(
-                    self._process_substream(
-                        self.manager.API.send_stream(subagent_request),
-                        ctx
-                    )
-                )
+        try:
+            sub = await self._spawn_chat(title, chat)
 
-                if len(ctx) <= 1:
-                    return self.result(f"subagent for task '{title}' returned a blank response", success=False)
+            if self.config.get("stream_output"):
+                await self.channel.on_stream(sub.send_stream(prompt))
+            else:
+                await sub.send(prompt)
 
-                last_msg = (ctx[-1] if len(ctx) else {})
-                results = last_msg.get("content") or ""
+            result = self._last_assistant_content(await sub.messages.get())
 
-                return self.result({"status": "done", "results": results})
-            except Exception as e:
-                return self.result(core.detail_error(e), success=False)
+            if not result:
+                return self.result(f"subagent for task '{title}' returned a blank response", success=False)
+
+            return self.result({"status": "done", "results": result})
+        except Exception as e:
+            return self.result(core.detail_error(e), success=False)
 
     @core.module.tool
     async def check(self, job_id: str):
@@ -148,22 +147,18 @@ class Subagents(core.module.Module):
             return self.result(f"no subagent job with id {job_id}", success=False)
 
         if not job["done"]:
-            latest_message = {}
-            ctx = job.get("ctx") or []
-            if len(ctx) > 0:
-                # find latest message with role assistant
-                for index in range(len(ctx) - 1, -1, -1):
-                    if ctx[index].get("role") == "assistant":
-                        latest_message = ctx[index]
-                        break
+            latest_content = ""
+            chat = job.get("chat")
+            if chat is not None:
+                latest_content = self._last_assistant_content(await chat.messages.get())
 
-            return self.result({"title": job["title"], "status": "still running", "current_last_message": latest_message})
+            return self.result({"title": job["title"], "status": "still running", "current_last_message": latest_content})
 
         if job["error"]:
             del self.subagent_jobs[job_id]
             return self.result(job["error"], success=False)
 
-        # prune after reading so the dict doesn't grow forever
         del self.subagent_jobs[job_id]
 
         return self.result({"title": job["title"], "status": "done", "result": job["result"]})
+

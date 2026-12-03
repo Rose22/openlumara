@@ -22,9 +22,9 @@ class Identity(core.module.Module):
             self.disabled_tools.append("set")
             self.disabled_tools.append("clear")
 
-    async def on_system_prompt(self):
+    async def on_system_prompt(self, chat):
         # dont use identity if the characters module is enabled and a character is currently active
-        if self.channel.context.chat.get("metadata").get("character"):
+        if chat.get("metadata").get("character"):
             return None
 
         identity = self.config.get("identity")

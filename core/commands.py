@@ -4,6 +4,7 @@ import asyncio
 import datetime
 import json
 import shlex
+import inspect
 
 def _convert_type(value: str):
     """
@@ -211,14 +212,14 @@ class Commands:
         if cmd is None or not content.startswith(cmd_prefix):
             return False
 
-        result = await self._process_input(content)
+        result = await self._process_input(chat, content)
 
         # insert command result into context, flagging as temporary if needed
         await chat.messages.add({"role": "assistant", "content": f"{result}"}, cmd=True, ghost=use_temporary)
 
         return result
 
-    async def _process_input(self, content: str):
+    async def _process_input(self, chat, content: str):
         """processes user input and delegates to self or module commands"""
 
         cmd_prefix, cmd, args = await self._extract_cmd(content)
@@ -228,6 +229,10 @@ class Commands:
         if hasattr(self, f"cmd_{cmd_lookup}"):
             method = getattr(self, f"cmd_{cmd_lookup}")
             try:
+                # support a chat arg for the few commands that need it
+                # (such as /chat and /clear)
+                if "chat" in inspect.signature(method).parameters:
+                    return await method(args, chat=chat)
                 return await method(args)
             except Exception as e:
                 self.channel.log_error(f"error executing {cmd_lookup}", e)
@@ -242,8 +247,13 @@ class Commands:
                     for module_inst in self.channel.manager.modules.values():
                         if isinstance(module_inst, registered_cls):
                             # Bind the method to the instance and call it
+
+                            # optional support for passing on the chat object
+                            # for commands that might need that
                             bound_method = method.__get__(module_inst, registered_cls)
                             try:
+                                if "chat" in inspect.signature(bound_method).parameters:
+                                    return await bound_method(args, chat=chat)
                                 return await bound_method(args)
                             except Exception as e:
                                 self.channel.log_error("error while executing command", e)

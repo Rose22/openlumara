@@ -58,14 +58,14 @@ class Chats(core.module.Module):
         if not self.config.get("insert_system_prompt"):
             self.disabled_tools.append("get_categories")
 
-    async def on_system_prompt(self):
+    async def on_system_prompt(self, chat):
         output = []
         
         if self.config.get("insert_chat_id"):
-            output.append("current chat ID: "+self.channel.context.chat.get("id"))
+            output.append("current chat ID: "+chat.get("id"))
 
         if self.config.get("insert_categories"):
-            cats = await self._get_categories()
+            cats = await self._get_categories(chat)
             if len(cats) > 1:
                 output.append(f"Available categories to categorise chat into: {', '.join(cats)}")
                 
@@ -74,13 +74,13 @@ class Chats(core.module.Module):
                 
         return "\n\n".join(output)
 
-    async def _get_categories(self):
-        cats = [c for c in self.channel.context.chat.get_categories() if len(c.split(":")) == 1 and c]
+    async def _get_categories(self, chat):
+        cats = [c for c in chat.channel.chats.get_categories() if len(c.split(":")) == 1 and c]
         return cats
 
     @core.module.tool
-    async def get_categories(self):
-        cats = await self._get_categories()
+    async def get_categories(self, chat):
+        cats = await self._get_categories(chat)
         if not cats:
             return self.result("There are no categories yet. Create one!")
 

@@ -125,7 +125,7 @@ class Module:
             "content": data
         }
 
-    async def on_system_prompt(self):
+    async def on_system_prompt(self, chat=None):
         """This method will insert its return value into the system prompt if something is returned (defaults to None)"""
         return None
 

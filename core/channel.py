@@ -60,18 +60,9 @@ class Channel:
         
         # buffers and caches
         self.console_buffer = [] # used to log system messages
-        self.queued_message = None # used for mid-stream steering of the AI's next action
 
         # flags
         self._last_cmd_was_temporary = False
-        self.sending_message = False # used to track whether the channel is currently sending/streaming a message
-        self.force_disable_tools = False
-        self.override_tools = None
-
-        # used to track whether to preserve reasoning
-        # for only the current "agentic turn"
-        # (so that reasoning from older toolcalls can be discarded)
-        self.agentic_loop_start: int = -1
 
         # load channel config
         self.config = core.config.ConfigManager(core.config.config, ["channels" if not is_user_channel else "user_channels", "settings", self.name])
@@ -140,7 +131,7 @@ class Channel:
                 # wait with pushing messages into the channel until the turn is complete
                 chat, message, defer = await self.push_queue.get()
                 if defer:
-                    await self._chain_idle.wait()
+                    await chat._chain_idle.wait()
                     # add to context only after the gate opens, so the message
                     # lands strictly after the assistant's final message
                     await chat.messages.add(message)
@@ -285,13 +276,17 @@ class Channel:
         await self.push_queue.put((chat, message, defer))
     # -------------------------
 
-    def _queued_descriptor(self, queued_message):
-        """converts a queued steering message to plaintext"""
-        text = self._extract_content(queued_message)
-        if not text:
-            filenames = [f for f in (queued_message.get("_metadata") or {}).get("filenames", []) if f]
-            text = ", ".join(filenames) if filenames else "[attachment]"
-        return {"content": text, "is_cmd": False}
+    # -------------------------
+    # Shortcuts
+    async def send(self, message, chat=None, **kwargs):
+        chat = chat or await self.chats.get_focused()
+        return await chat.send(message, **kwargs)
+
+    async def send_stream(self, message, chat=None, **kwargs):
+        chat = chat or await self.chats.get_focused()
+        async for token in chat.send_stream(message, **kwargs):
+            yield token
+    # -------------------------
 
     def _merge_user_messages(self, existing, new_message):
         """
@@ -325,66 +320,6 @@ class Channel:
             meta["filenames"] = meta.get("filenames", []) + new_meta.get("filenames", [])
 
         return existing
-
-    async def queue_steering_message(self, chat, message, files=None, commands_authorized=False):
-        """
-        called by send()/send_stream() (and channels) when a message arrives
-        while a turn is already in progress.
-
-        commands cannot be merged into a user message, so they run right
-        away. anything else becomes a chat completions user message dict
-        and merges into self.queued_message: consecutive steering stacks up
-        inside that single message. it gets injected at the next toolcall
-        round boundary (drain_queued_message), or answered immediately as a
-        fresh request if the chain has already ended (see the continuation
-        loops in send()/send_stream()).
-
-        returns a {"content": str, "is_cmd": bool} descriptor with the full
-        merged queue state for channel UI's (None if nothing was queued).
-        """
-        # legacy dict handling, same as _send_preprocess()
-        if isinstance(message, dict):
-            message = message.get("content", "")
-
-        cmd_prefix = core.config.get("core", "cmd_prefix").strip().lower()
-        if isinstance(message, str) and message.strip().lower().startswith(cmd_prefix):
-            try:
-                await self.commands.process_input(chat, message, authorized=commands_authorized)
-            except Exception as e:
-                self.log(self.name, f"Error while executing steering command: {core.detail_error(e)}")
-            return None
-
-        new_message = await self._process_multimodal(message=message, files=files)
-        if new_message is None:
-            return None
-
-        # no awaits between here and the assignment, so two steering
-        # messages racing in can never clobber each other
-        self.queued_message = self._merge_user_messages(self.queued_message, new_message)
-        return self._queued_descriptor(self.queued_message)
-
-    async def drain_queued_message(self, chat):
-        """
-        inject the queued steering message into the active context.
-
-        called by ToolcallManager.process() at round boundaries of the
-        agentic loop: after every tool response of the current round has
-        landed in context and before the next request is composed. That is
-        the only safe point - the OpenAI format requires tool messages to
-        immediately follow their assistant tool_calls message, so a user
-        message can never be injected between a call and its response.
-
-        Returns a list of {"content": str, "is_cmd": bool} descriptors
-        (0 or 1 entries) so channels can update their steering queue.
-        """
-        if self.queued_message is None:
-            return []
-
-        queued = self.queued_message
-        self.queued_message = None
-        await self.push(queued, chat=chat, defer=False)
-
-        return [self._queued_descriptor(queued)]
 
     # --------------------
     # Helper methods
@@ -470,7 +405,7 @@ class Channel:
         Converts a list of file handler objects into an openAI API multimodal message object,
         allowing the AI to process images, audio, etc.
 
-        For sending through send() and send_stream()
+        For sending through chat.send() and chat.send_stream()
 
         Structure is:
         {
@@ -670,121 +605,6 @@ class Channel:
 
         self._tool_state["raw_args"] = args_str
         return delta
-
-    # -------------------------
-    # The actual sending logic
-    # -------------------------
-    async def _send_preprocess(self, chat, message: str, files: list = None, commands_authorized = False):
-        """
-        internal helper function so that send() and send_stream()
-        both use many of the same code paths and i don't have to keep maintaining each one individually
-        """
-        await self._set_as_active_channel()
-        user_message = message
-
-        chat.context._overflow_warned = False
-
-        # sometimes legacy parts of the openlumara framework still send dicts.
-        # that is not supposed to happen, and i need to find the code that does it
-        # so, TODO: find the legacy code that calls channel.send()/send_stream() with dicts
-        # but for now.. to avoid breaking everything, i'll convert
-        if isinstance(user_message, dict):
-            user_message = user_message.get("content", "")
-
-        if isinstance(user_message, str):
-            # process any commands
-            is_cmd = user_message.strip().lower().startswith(
-                core.config.get("core", "cmd_prefix").strip().lower()
-            )
-
-            if is_cmd:
-                try:
-                    cmd_response = await self.commands.process_input(chat, user_message, authorized=commands_authorized)
-                except Exception as e:
-                    self.log(self.name, f"Error while executing command: {core.detail_error(e)}")
-                    # no need to add a message to context here, as process_input() already does that
-                    return {"type": "error", "content": str(core.detail_error(e))}
-
-                if cmd_response:
-                    # process_input already adds to context
-                    return {"type": "cmd_response", "content": str(cmd_response), "is_cmd": True}
-                else:
-                    return {"type": "blank"}
-
-            # apply any on_user_message() hooks
-            for module_name, module in self.manager.modules.items():
-                if hasattr(module, "on_user_message"):
-                    try:
-                        if asyncio.iscoroutinefunction(module.on_user_message):
-                            usr_msg_result = await module.on_user_message(user_message)
-                        else:
-                            usr_msg_result = module.on_user_message(user_message)
-                    except Exception as e:
-                        self.log("module error", f"{module_name}: in on_user_message(): {core.detail_error(e)}")
-
-                    if usr_msg_result is False:
-                        await chat.messages.add({"role": "user", "content": user_message})
-                        return {"type": "module_intercept"}
-                    elif usr_msg_result is not None:
-                        user_message = usr_msg_result
-
-        # apply multimodal content if applicable
-        user_message_processed = await self._process_multimodal(message=user_message, files=files)
-
-        # and add the user's message to context
-        add_success = await chat.messages.add(user_message_processed)
-        if not add_success:
-            return {"type": "error", "content": "Unknown error while adding user message to context"}
-
-        # mark the start of the current agentic loop
-        self.agentic_loop_start = len(await chat.messages.get()) - 1
-
-        # reconnect if needed
-        try:
-            await self.manager.API.attempt_connect()
-        except core.api.APIError as e:
-            return {"type": "error", "content": str(e)}
-
-        # build the context window
-        context = await chat.context.get(system_prompt=True, end_prompt=True)
-
-        # and return the results for use in send() and send_stream()
-        return {"type": "ready", "user_message": user_message_processed.get("content"), "context": context}
-
-    async def _send_postprocess(self, chat, assistant_message, add_to_context=True):
-        if add_to_context:
-            await chat.messages.add(assistant_message)
-
-        # run module event hooks
-        for module_name, module in self.manager.modules.items():
-            if hasattr(module, "on_assistant_message"):
-                try:
-                    if asyncio.iscoroutinefunction(module.on_assistant_message):
-                        await module.on_assistant_message(assistant_message.get("content", ""))
-                    else:
-                        module.on_assistant_message(assistant_message.get("content", ""))
-                except Exception as e:
-                    self.log("module error", f"{module_name}: in on_assistant_message(): {core.detail_error(e)}")
-
-    def _build_final_assistant_message(self, final_content = None, final_reasoning = None):
-        # python has a bug where, if you pass a default value in the function definition,
-        # all calls to the function then share the reference to that value,
-        # which, well, pollutes future calls...
-
-        if final_content is None:
-            final_content = []
-        if final_reasoning is None:
-            final_reasoning = []
-
-        assistant_message = {
-            "role": "assistant",
-            "content": "".join(final_content)
-        }
-
-        if final_reasoning:
-            assistant_message["reasoning_content"] = "".join(final_reasoning)
-
-        return assistant_message
 
     async def format_stream_for_text(self, stream, chunk_size=None, use_markdown=True, strings: dict = None, show_indicators=True):
         """

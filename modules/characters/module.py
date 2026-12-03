@@ -69,14 +69,14 @@ class Characters(core.module.Module):
             return "Character"
         return char.get("mode") or "Character"
 
-    def _apply_tool_mode(self, char):
+    def _apply_tool_mode(self, chat, char):
         """sets the channel's tool availability for the active character's mode.
         char is the resolved character dict, or None when no character is active.
         Assistant characters (and no character at all) keep everything; Character
         mode keeps only the enabled modules' tools"""
         if char is None or char.get("mode") == "Assistant":
-            self.channel.force_disable_tools = False
-            self.channel.override_tools = None
+            chat.force_disable_tools = False
+            chat.override_tools = None
             return
 
         enabled = [
@@ -95,11 +95,11 @@ class Characters(core.module.Module):
             # nothing enabled (or no enabled name matched a loaded tool): full
             # tool blackout. this has to go through force_disable_tools, because
             # an empty override list is falsy and would fall back to the full set.
-            self.channel.force_disable_tools = True
-            self.channel.override_tools = None
+            chat.force_disable_tools = True
+            chat.override_tools = None
         else:
-            self.channel.force_disable_tools = False
-            self.channel.override_tools = tools
+            chat.force_disable_tools = False
+            chat.override_tools = tools
 
     # -- AI GENERATED CODE (Qwen3.8-Flash-Next-Q4) :: (2026-10-03)
     # Migration from the old single-file characters.json to folder storage, following the same safety protocol as core/chat.py:
@@ -407,17 +407,17 @@ class Characters(core.module.Module):
         "<name>": "switch to character <name>",
         "reset": "switch to default AI assistant character"
     })
-    async def cmd_switch(self, args: list):
+    async def cmd_switch(self, args: list, chat):
         name = " ".join(args)
         if not name:
-            char = self.channel.context.chat.get("metadata").get("character")
+            char = chat.get("metadata").get("character")
             if char:
                 return f"currently active character: {char}"
             else:
                 return "please provide a character name."
         elif name in("reset", "default"):
-                self.channel.context.chat.get("metadata")["character"] = ""
-                self._apply_tool_mode(None)
+                chat.get("metadata")["character"] = ""
+                self._apply_tool_mode(chat, None)
                 return "character has been reset to default"
 
         character = self._find_character(name)
@@ -426,7 +426,7 @@ class Characters(core.module.Module):
 
         char_name = self._find_char_name(name)
 
-        await self.switch(char_name)
+        await self.switch(chat, char_name)
 
         first_msg = character.get("first_message", "")
         if first_msg and self.config.get("use_first_messages"):
@@ -435,17 +435,17 @@ class Characters(core.module.Module):
 
         return f"character switched to {char_name}"
 
-    async def on_system_prompt(self):
-        curr_char = self.channel.context.chat.get("metadata").get("character")
+    async def on_system_prompt(self, chat=None):
+        curr_char = chat.get("metadata").get("character")
         char = self._find_character(curr_char) if curr_char else None
 
         # if the character was deleted (or the metadata holds a stale/invalid
         # value), clean it up so the rest of the prompt isn't broken
         if curr_char and not char:
-            self.channel.context.chat.get("metadata")["character"] = ""
+            chat.get("metadata")["character"] = ""
             curr_char = ""
 
-        self._apply_tool_mode(char if curr_char else None)
+        self._apply_tool_mode(chat, char if curr_char else None)
 
         tool_text = f"Characters available to switch yourself to:\n{await self._list_characters()}" if (
             core.config.get("model", {}).get("use_tools") and
@@ -490,16 +490,16 @@ class Characters(core.module.Module):
         # if this is an empty chat, insert the first message into history by sending it as a push
         first_msg = char.get("first_message", "")
         if self.config.get("use_first_messages") and first_msg:
-            if len(await self.channel.context.chat.messages.get()) == 0:
+            if len(await chat.messages.get()) == 0:
                 first_msg = self._replace_tags(char_name, first_msg)
-                await self.channel.push({"role": "assistant", "content": first_msg})
+                await chat.push({"role": "assistant", "content": first_msg})
 
         system_prompt = self.config.get("system_prompt", "")
         if system_prompt: system_prompt = system_prompt+"\n\n"
         return system_prompt+char_text
 
-    async def on_message_inject(self, user_message: str):
-        curr_char_name = self.channel.context.chat.get("metadata").get("character")
+    async def on_message_inject(self, user_message: str, chat=None):
+        curr_char_name = chat.get("metadata").get("character")
         if not curr_char_name:
             return None
 
@@ -517,7 +517,7 @@ class Characters(core.module.Module):
         return output or None
 
     @core.module.tool
-    async def switch(self, name: str):
+    async def switch(self, name: str, chat=None):
         """Switches you to a different character. This will change your personality! Use this if user requests it."""
         char = self._find_character(name)
         if not char:
@@ -527,12 +527,12 @@ class Characters(core.module.Module):
         # resolve the character reliably, regardless of how it was invoked
         char_name = self._find_char_name(name) or char.get("name")
 
-        self.channel.context.chat.get("metadata")["character"] = char_name
+        chat.get("metadata")["character"] = char_name
 
         # allow system prompt to be regenerated
-        self.channel.context.chat._cached_system_prompt = None
+        chat._cached_system_prompt = None
 
-        self._apply_tool_mode(char)
+        self._apply_tool_mode(chat, char)
 
         first_msg = char.get("first_message", "")
         if first_msg and self.config.get("use_first_messages"):
@@ -549,14 +549,14 @@ class Characters(core.module.Module):
         return self.result(f"Switch successful. Write your response as the character's first message.")
 
     @core.module.tool
-    async def switch_to_default(self):
+    async def switch_to_default(self, chat):
         """Switches you back to your default identity."""
-        self.channel.context.chat.get("metadata")["character"] = ""
+        chat.get("metadata")["character"] = ""
 
         # allow system prompt to be regenerated
-        self.channel.context.chat._cached_system_prompt = None
+        chat._cached_system_prompt = None
 
-        self._apply_tool_mode(None)
+        self._apply_tool_mode(chat, None)
 
         return "success"
 
@@ -786,7 +786,8 @@ class Characters(core.module.Module):
         name = (body or {}).get("name", "")
         if not name:
             return self.result("error: no character name given", success=False)
-        return await self.switch(name)
+        chat = await self.channel.chats.get_focused()
+        return await self.switch(name, chat=chat)
 
     @webui.route("switch_default", method="POST")
     async def _route_switch_default(self, body=None, query=None):

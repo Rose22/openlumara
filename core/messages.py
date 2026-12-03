@@ -1,9 +1,10 @@
 import core
 import os
 import time
+import inspect
 
 class Messages:
-    def __init__(self, channel, chat):
+    def __init__(self, channel, chat, temporary=False):
         self.channel = channel
         self.chat = chat
 
@@ -12,10 +13,12 @@ class Messages:
             raise Exception("Could not load chat messages: Chat ID must be a string")
 
         self.path = os.path.join(self.channel.chats.path, "history", self.chat.get("id"))
-        self.data = core.storage.StorageList(self.path, "json")
+        self.data = core.storage.StorageList(self.path, "json", temporary=temporary)
 
         # whether to use indentation in the json or not (saves disk space)
         self.data.pretty = False
+
+        self.temporary = temporary
 
         # for index in range(len(self.data) - 1, -1, -1):
         #     chat = self.data[index]
@@ -35,6 +38,8 @@ class Messages:
 
     async def save(self):
         """saves data and updates the chat's timestamp"""
+        if self.temporary:
+            return False
 
         await self.chat.update_timestamp()
         # history dump on a worker thread: a big chat's serialization must
@@ -91,7 +96,12 @@ class Messages:
             for module_name, module in self.channel.manager.modules.items():
                 if hasattr(module, 'on_message_inject'):
                     try:
-                        injection = await module.on_message_inject(new_message.get("content"))
+                        # this hook only rarely needs the chat object, so we make it optional
+                        if "chat" in inspect.signature(module.on_message_inject).parameters:
+                            injection = await module.on_message_inject(new_message.get("content"), chat=self.chat)
+                        else:
+                            injection = await module.on_message_inject(new_message.get("content"))
+
                         if injection:
                             injections.append(injection)
                     except Exception as e:

@@ -85,7 +85,7 @@ class Context:
                 # that name is ridiculous
 
                 # strip reasoning from tool calls prior to the current agentic loop
-                loop_idx = self.channel.agentic_loop_start
+                loop_idx = self.chat.agentic_loop_start
                 messages[:loop_idx] = [
                     {k: v for k, v in m.items() if k != "reasoning_content"}
                     if "tool_calls" in m else m

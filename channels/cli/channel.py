@@ -649,7 +649,7 @@ class Cli(core.channel.Channel):
         # install rich's traceback handler
         rich.traceback.install(show_locals=True)
 
-        chat = await self.chats.get_last_used()
+        chat = await self.chats.get_focused()
         self._token_usage = await chat.context.get_total_tokens()
 
     async def on_system_prompt(self):
@@ -1316,8 +1316,9 @@ class Cli(core.channel.Channel):
             if not user_input:
                 continue
 
-            # CLI channel just uses the last channel
-            chat = await self.chats.get_last_used()
+            # CLI channel just uses the chat focusing system
+            # since we only have one chat active at a time
+            chat = await self.chats.get_focused()
             self.chat = chat
 
             _, cmd, _ = await self.commands._extract_cmd(user_input)

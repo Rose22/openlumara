@@ -1094,7 +1094,7 @@ def load(file_path=None):
     _registry_cache = None
 
     # file_mode 0o600, in other words chmod 600... readable only by the user, no other groups or other users
-    config = core.storage.StorageDict(filename, "yaml", path=dirname, override_temporary=True, file_mode=0o600)
+    config = core.storage.StorageDict(filename, "yaml", path=dirname, temporary=False, file_mode=0o600)
     if not config:
         new_config = True
 
