@@ -311,7 +311,7 @@ class ToolcallManager:
             return
 
         if self.channel.queued_message is not None:
-            flushed = await self.channel.drain_queued_message()
+            flushed = await self.channel.drain_queued_message(chat)
             if flushed:
                 # let channels know that the steering message was sent
                 # mid-chain. content is a list of {"content": str,

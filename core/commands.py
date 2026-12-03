@@ -286,7 +286,7 @@ class Commands:
         return "Failed to start new session"
     
     async def cmd_clear(self, args: list):
-        chat = await self.channel.chats.get_last_used()
+        chat = await self.channel.chats.get_focused()
         if not chat:
             return "Somehow couldn't fetch the current chat"
 

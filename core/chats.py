@@ -1,9 +1,7 @@
 import core
 import os
-import msgpack
 import ulid
 import datetime
-import rich
 
 class Chats:
     """holds data pertaining to the chats index"""
@@ -14,13 +12,15 @@ class Chats:
 
         self.data = core.storage.StorageList(os.path.join(self.path, "index"), "msgpack")
 
+        self._instance_cache = {}
+
     def _find_index(self, id: str):
         """find index of the chat with that ID"""
         for index, chat in enumerate(self.data):
-            if chat.get("id", "").upper() == id.upper():
+            if chat.get("id", "") == id.upper():
                 return index
 
-        return None
+        return -1
 
     async def new(self, title: str = 'New chat', category: str = 'general', metadata: dict = None):
         # generate a random ID
@@ -46,25 +46,47 @@ class Chats:
         self.data.append(new_chat)
         self.data.save()
 
-        self.channel.last_used_chat_id.set(new_id)
-
-        return True
+        self._instance_cache[new_id] = core.chat.Chat(self.channel, new_chat)
+        return self._instance_cache[new_id]
 
     # -----------
     # Getters/Setters
     async def get(self, chat_id: str):
         """returns a chat instance holding the data of the target chat ID"""
+        # try cache first
+        if chat_id in self._instance_cache.keys():
+            return self._instance_cache[chat_id]
+
+        # otherwise use a new chat object
         index = self._find_index(chat_id)
         if index < 0:
             return None
 
-        chat = core.chat.Chat(self.channel, self.data[index])
-        return chat
-    async def get_last_used(self):
-        if not self.channel.last_used_chat_id.get():
-            await self.new()
-
-        return await self.get(self.channel.last_used_chat_id.get())
-    async def get_all(self):
+        self._instance_cache[chat_id] = core.chat.Chat(self.channel, self.data[index])
+        return self._instance_cache[chat_id]
+    def get_all(self):
         return self.data
-    # -----------
+
+    async def get_focused(self):
+        """get the chat that's currently in focus.
+        this is an optional helper for channels that use a single-chat-at-a-time approach,
+        such as the CLI channel."""
+        focus_id = self.channel.focused_chat_id.get()
+        if focus_id:
+            chat = await self.get(focus_id)
+            if chat:
+                return chat
+
+        # create one if it doesn't exist
+        return await self.new()
+    async def set_focus(self, chat_id: str):
+        """sets what chat is currently in focus"""
+        if self._find_index(chat_id) < 0:
+            return False
+
+        self.channel.focused_chat_id.set(chat_id)
+        self.channel.focused_chat_id.save()
+        return True
+
+    # ----------
+

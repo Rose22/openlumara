@@ -9,18 +9,11 @@ class Context:
     def __init__(self, chat):
         self.channel = chat.channel
         self.chat = chat
-        self.model_name = None
-        self.using_api_token_data = False
-        self.token_encoding = None
         self.compressing = False
         self._overflow_warned = False
 
         # prompt cache invalidation debugging
         self._prompt_cache_state = {}
-
-        # cached get_size() breakdown
-        self._size_cache = {"key": None, "size": None}
-
 
     async def get(self, system_prompt=True, end_prompt=True, history=True, prevent_recursion=False, trim=True):
         """
@@ -383,8 +376,6 @@ Hard rules:
             # compression (context shrank), so invalidate it until the next one lands
             self.chat.data["token_usage"] = 0
             self.chat.data["token_usage_mark"] = 0
-            self.using_api_token_data = False
-            self.invalidate_size_cache()
 
             return response
         except Exception as e:
@@ -426,25 +417,6 @@ Hard rules:
         """basically just a fancy display of current token use, used by the `/status` command, and can optionally be used by other parts of the framework"""
         max_context = int(core.config.get("api", "max_context"))
 
-        messages = self.chat.messages
-        try:
-            cache_key = (
-                self.chat.get("id"),
-                messages.revision,
-                self.model_name,
-                len(self.channel.manager.tools or []),
-                max_context,
-            )
-        except AttributeError:
-            cache_key = None
-
-        if (
-            cache_key is not None
-            and self._size_cache["key"] == cache_key
-            and self._size_cache["size"] is not None
-        ):
-            return self._size_cache["size"]
-
         full = await self.get()
         if not full:
             full = []
@@ -472,8 +444,8 @@ Hard rules:
 
         combined_size_words = tool_array_size_words + sysprompt_size_words + message_hist_size_words + histend_size_words
 
-        api_base = int(chat.data.get("token_usage", 0))
-        mark = int(chat.data.get("token_usage_mark", 0))
+        api_base = int(self.chat.data.get("token_usage", 0))
+        mark = int(self.chat.data.get("token_usage_mark", 0))
         if api_base > 0 and mark > 0:
             token_usage = await self.get_total_tokens()
         else:
@@ -505,7 +477,5 @@ Hard rules:
             "end_prompt": {"tokens": histend_size_tokens, "words": histend_size_words}
         }
 
-        if cache_key is not None:
-            self._size_cache = {"key": cache_key, "size": size}
         return size
 

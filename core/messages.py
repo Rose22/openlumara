@@ -17,13 +17,6 @@ class Messages:
         # whether to use indentation in the json or not (saves disk space)
         self.data.pretty = False
 
-        # bumped on every mutation of the history, for use with caching
-        self.revision = 0
-
-        # lowest message index touched by an edit/delete since the last
-        # grouping; None means every change since then was a pure append
-        self.mutated_below = None
-
         # for index in range(len(self.data) - 1, -1, -1):
         #     chat = self.data[index]
         #     messages = chat.get("messages", [])
@@ -39,11 +32,6 @@ class Messages:
         #         for key, default_value in self.DEFAULT_DATA.items():
         #             if key not in chat.keys():
         #                 self.data[index][key] = default_value
-
-    def note_mutation_at(self, index: int):
-        """forces the turn group cache to refresh from (index) onward"""
-        if self.mutated_below is None or index < self.mutated_below:
-            self.mutated_below = index
 
     async def save(self):
         """saves data and updates the chat's timestamp"""
@@ -119,9 +107,6 @@ class Messages:
 
         self.data.append(new_message)
 
-        # -- AI GENERATED CODE (Qwen3.8-Flash-Next-Gufo) :: (2026-11-24) harness:openlumara
-        self.revision += 1
-
         index = len(self.data) - 1
         await self.save()
         return True
@@ -132,17 +117,12 @@ class Messages:
             return False
 
         self.data[index] = message
-        self.revision += 1
 
-        self.note_mutation_at(index)
         await self.save()
 
     async def delete(self, index: int):
         """delete message from current chat"""
-        self.note_mutation_at(index)
-
         self.data.pop(index)
-        self.revision += 1
         index = len(self.data) - 1
         await self.save()
 
@@ -158,18 +138,12 @@ class Messages:
         # return all messages up to (but not including) the target message
         new_messages = self.data[:index]
 
-        self.note_mutation_at(index)
-
         self.data.load(new_messages)
-        self.revision += 1
         await self.save()
         return True
 
     async def clear(self):
-        self.note_mutation_at(0)
-
         self.data.clear()
-        self.revision += 1
         return True
 
     async def get_last_message_with_role(self, role: str, cutoff_index: int = None):
