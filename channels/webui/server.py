@@ -3,6 +3,7 @@ FastAPI creator: middleware, sessions, asset mounts and the module extension API
 """
 import os
 import hashlib
+import inspect
 import ipaddress
 
 import fastapi
@@ -279,8 +280,32 @@ async def create_fastapi(channel):
             except Exception:
                 body = None
 
+        kwargs = {"body": body, "query": dict(request.query_params)}
+
+        if "chat" in inspect.signature(handler).parameters:
+            chat = None
+            chat_id = None
+            if isinstance(body, dict):
+                chat_id = body.get("chat_id")
+            if not chat_id:
+                chat_id = request.query_params.get("chat_id")
+
+            if chat_id:
+                chat = await channel.chats.get(str(chat_id))
+            else:
+                ws_mgr = channel.websocket_manager
+                active_id = ws_mgr.resolve_chat_id()
+                if active_id:
+                    chat = await channel.chats.get(active_id)
+                if chat is None:
+                    chat = await channel.chats.get_focused()
+
+            if chat is None:
+                return utils.api_result("no chat in context", success=False)
+            kwargs["chat"] = chat
+
         try:
-            outcome = await handler(body=body, query=dict(request.query_params))
+            outcome = await handler(**kwargs)
         except Exception as e:
             channel.log("webui", f"ext api error {module_name}/{route_path}: {core.detail_error(e)}")
             return utils.api_result(core.detail_error(e), success=False)

@@ -1,5 +1,17 @@
+function currentChatId() {
+    try {
+        return Alpine.store('chat').selectedChat || null;
+    } catch (e) {
+        return null;
+    }
+}
+
 async function simpleApiFetch(url, signal = null) {
     // unwraps the {success, data} envelope; throws data on failure
+    const chatId = currentChatId();
+    if (chatId && !/[?&]chat_id=/.test(url)) {
+        url += (url.includes('?') ? '&' : '?') + 'chat_id=' + encodeURIComponent(chatId);
+    }
     raw_data = await(
         await fetch(url, signal ? { signal } : {})
     ).json()
@@ -12,6 +24,10 @@ async function simpleApiFetch(url, signal = null) {
 }
 async function simpleApiPost(url, content=null) {
     // unwraps the {success, data} envelope; throws data on failure
+    const chatId = currentChatId();
+    if (chatId && content && typeof content === 'object' && !Array.isArray(content) && content.chat_id === undefined) {
+        content = { ...content, chat_id: chatId };
+    }
     raw_data = await(
         await fetch(url, {
             method: "POST",

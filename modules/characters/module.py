@@ -769,9 +769,9 @@ class Characters(core.module.Module):
         }
 
     @webui.route("current")
-    async def _route_current(self, body=None, query=None):
+    async def _route_current(self, body=None, query=None, chat=None):
         """name of the character active in the current chat, or null"""
-        return self.channel.context.chat.get("metadata").get("character") or None
+        return (chat.get("metadata") or {}).get("character") or None
 
     @webui.route("get")
     async def _route_get(self, body=None, query=None):
@@ -782,17 +782,15 @@ class Characters(core.module.Module):
         return self.result(char)
 
     @webui.route("switch", method="POST")
-    async def _route_switch(self, body=None, query=None):
+    async def _route_switch(self, body=None, query=None, chat=None):
         name = (body or {}).get("name", "")
         if not name:
             return self.result("error: no character name given", success=False)
-        chat = await self.channel.chats.get_focused()
         return await self.switch(name, chat=chat)
 
     @webui.route("switch_default", method="POST")
-    async def _route_switch_default(self, body=None, query=None):
-        await self.switch_to_default()
-        return self.result("switched to default character")
+    async def _route_switch_default(self, body=None, query=None, chat=None):
+        return await self.switch_to_default(chat=chat)
 
     @webui.route("delete", method="POST", admin_only=True)
     async def _route_delete(self, body=None, query=None):
@@ -908,12 +906,15 @@ class Characters(core.module.Module):
             self.characters[new_name] = self.characters.pop(key)
 
             # chats reference characters by their stored key, so re-stamp
-            # any chat that used the old one (best effort: the current
-            # chat is a live object and persists on its next save)
-            for chat in self.channel.context.chat.get_all():
-                meta = chat.get("metadata") or {}
+            # any chat that used the old one. get_all() hands out the live
+            # index dicts, and cached Chat instances share those same
+            # dicts, so the rename lands everywhere; persist the index to
+            # be sure it survives a restart.
+            for entry in self.channel.chats.get_all():
+                meta = entry.get("metadata") or {}
                 if meta.get("character") == key:
                     meta["character"] = new_name
+            self.channel.chats.data.save()
 
         self.characters.save()
         return self.result("character edited")
@@ -989,17 +990,19 @@ class Characters(core.module.Module):
     # own flat chat list, no need to mirror core's day-group machinery),
     # and they referenced helpers nested inside create_fastapi() anyway.
 
-    def _chat_character(self, chat):
-        """the character key stored in a chat's metadata, '' when none"""
-        return (chat.get("metadata") or {}).get("character") or ""
+    def _chat_character(self, chat_entry):
+        """the character key stored in a chat index entry's metadata, '' when none"""
+        return (chat_entry.get("metadata") or {}).get("character") or ""
 
     def _chats_for_character(self, character, category=None):
+        # chats.get_all() returns the raw index dicts (updated-desc), not
+        # Chat instances, since the concurrent-chats refactor
         chats = [
-            c for c in self.channel.context.chat.get_all()
-            if self._chat_character(c) == character
+            entry for entry in self.channel.chats.get_all()
+            if self._chat_character(entry) == character
         ]
         if category:
-            chats = [c for c in chats if c.get("category") == category]
+            chats = [entry for entry in chats if entry.get("category") == category]
         return chats
 
     @webui.route("names")
@@ -1020,20 +1023,22 @@ class Characters(core.module.Module):
     async def _route_chats_count(self, body=None, query=None):
         """how many chats each character has, keyed by the stored character value"""
         counts = {}
-        for chat in self.channel.context.chat.get_all():
-            char = self._chat_character(chat)
+        for entry in self.channel.chats.get_all():
+            char = self._chat_character(entry)
             if char:
                 counts[char] = counts.get(char, 0) + 1
         return counts
 
     @webui.route("apply", method="POST", admin_only=True)
-    async def _route_apply(self, body=None, query=None):
+    async def _route_apply(self, body=None, query=None, chat=None):
         """sets (or clears, with an empty name) the character on the current
         chat without any switch side effects - meant for tagging freshly
         created chats from the sidebar"""
         name = str((body or {}).get("name", "")).strip()
         if not name:
-            self.channel.context.chat.get("metadata")["character"] = ""
+            chat.get("metadata")["character"] = ""
+            chat._cached_system_prompt = None
+            await chat.save()
             return self.result("character cleared")
 
         char = self._find_character(name)
@@ -1041,7 +1046,9 @@ class Characters(core.module.Module):
             return self.result("character not found", success=False)
 
         char_name = self._find_char_name(name) or char.get("name")
-        self.channel.context.chat.get("metadata")["character"] = char_name
+        chat.get("metadata")["character"] = char_name
+        chat._cached_system_prompt = None
+        await chat.save()
         return self.result(char_name)
 
     @webui.route("chats")
@@ -1066,7 +1073,10 @@ class Characters(core.module.Module):
         """create a fresh chat already stamped with the character (passed
         straight into chat.new()'s metadata, so there's no window where
         the chat exists untagged). returns the new id; the panel then
-        loads it via the core loadChat()."""
+        loads it via the core loadChat(), which makes it current on the
+        frontend. focus/broadcast is deliberately left to the core chat
+        ops - an extension route shouldn't switch chats behind the UI's
+        back."""
         name = str((body or {}).get("name", "")).strip()
         char = self._find_character(name)
         if not char:
