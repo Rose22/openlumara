@@ -13,11 +13,6 @@ async def op_chat_switch(channel, chat_id, set_focus=True):
         await channel.chats.set_focus(chat_id)
 
     ws_mgr.set_active_chat(chat_id)
-    await ws_mgr.broadcast({
-        "type": "chat_switched",
-        "id": chat_id,
-        "streaming_chat_ids": list(ws_mgr.streaming_chat_ids),
-    })
 
     return True
 
