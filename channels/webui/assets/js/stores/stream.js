@@ -1,6 +1,7 @@
 let STREAM_STORE = {
     state: 'idle',
     streamingChatIds: [],
+    chatTitles: {},
     turn: [],
     processing: {},
 

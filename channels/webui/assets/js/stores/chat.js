@@ -45,6 +45,37 @@ function parseStoredTags() {
     }
 }
 
+let _peekCanvas = null;
+let _peekCtx = null;
+let _peekMetrics = null;
+
+function peekMeasureContext(font) {
+    if (!_peekCanvas) {
+        _peekCanvas = document.createElement('canvas');
+        _peekCtx = _peekCanvas.getContext('2d');
+    }
+    if (_peekCtx.font !== font) _peekCtx.font = font;
+    return _peekCtx;
+}
+
+function peekFitLine(line, ctx, maxWidth, ellipsisWidth) {
+    if (ctx.measureText(line).width <= maxWidth) return line;
+
+    const budget = maxWidth - ellipsisWidth * 2;
+    if (budget <= 0) return '...';
+
+    let lo = 0;
+    let hi = line.length;
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(line.slice(-mid)).width <= budget) lo = mid;
+        else hi = mid - 1;
+    }
+    if (lo === 0) return '...';
+
+    return '...' + line.slice(-lo).trimStart().trimEnd() + '...';
+}
+
 CHAT_STORE = {
     dayGroups: [],
     chatLimit: 10,
@@ -74,6 +105,7 @@ CHAT_STORE = {
         this.flagChatActivity(chatId);
         if (chatId === this.selectedChat) return;
 
+        this.clearChatPeek(chatId);
         if (typeof AudioManager !== 'undefined') AudioManager.play('notification_ping');
 
         const el = document.getElementById(`chat-${chatId}`);
@@ -87,6 +119,61 @@ CHAT_STORE = {
 
     clearChatActivity(chatId) {
         if (chatId && chatId in this.activityChats) delete this.activityChats[chatId];
+        this.clearChatPeek(chatId);
+    },
+
+    chatPeeks: {},
+
+    peekPreview(chatId) {
+        const raw = this.chatPeeks[chatId]?.text;
+        if (!raw) return '';
+
+        const lines = raw.trimEnd().split('\n').slice(-2);
+
+        const el = document.querySelector('.stream-jump-peek');
+        const width = el ? el.clientWidth : 0;
+        if (!el || width === 0) return lines.join('\n');
+
+        const now = Date.now();
+        if (!_peekMetrics || now - _peekMetrics.at > 300 || _peekMetrics.elWidth !== width) {
+            const cs = getComputedStyle(el);
+            const inner = width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+            if (inner > 0) {
+                const ctx = peekMeasureContext(`${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`.trim());
+                _peekMetrics = {
+                    at: now,
+                    elWidth: width,
+                    width: inner,
+                    ellipsis: ctx.measureText('...').width,
+                    caret: ctx.measureText('▌').width,
+                    ctx,
+                };
+            }
+        }
+
+        if (!_peekMetrics) return lines.join('\n');
+
+        const last = lines.length - 1;
+        return lines.map((line, i) =>
+            peekFitLine(line, _peekMetrics.ctx,
+                        _peekMetrics.width - (i === last ? _peekMetrics.caret : 0),
+                        _peekMetrics.ellipsis)
+        ).join('\n');
+    },
+
+    setChatPeek(chatId, text) {
+        if (!text) return;
+        this.chatPeeks[chatId] = { text: text.slice(-600), at: Date.now() };
+    },
+
+    appendChatPeek(chatId, chunk) {
+        if (!chunk) return;
+        const current = this.chatPeeks[chatId];
+        this.chatPeeks[chatId] = { text: ((current ? current.text : '') + chunk).slice(-600), at: Date.now() };
+    },
+
+    clearChatPeek(chatId) {
+        if (chatId && chatId in this.chatPeeks) delete this.chatPeeks[chatId];
     },
 
     async jumpToStreamingChat() {

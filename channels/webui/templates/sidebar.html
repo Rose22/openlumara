@@ -338,18 +338,6 @@
     </button>
     </div><!-- /search-row -->
 
-    <button type="button" class="stream-jump"
-        x-data="{ streamingOthers() { return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat); } }"
-        x-show="streamingOthers().length > 0"
-        x-cloak
-        @click="$store.chat.jumpToStreamingChat()"
-    >
-        <span class="stream-jump-icon">{% include 'svg/streaming.svg' %}</span>
-        <span class="stream-jump-label"
-            x-text="streamingOthers().length > 1 ? 'streaming in other chats..' : 'generating in another chat..'"></span>
-        <span class="stream-jump-count" x-show="streamingOthers().length > 1" x-text="streamingOthers().length"></span>
-    </button>
-
     {{ extension_slot("above_chat_list") }}
 
     <div class="chats">
@@ -525,6 +513,30 @@
         </template>
 
     </div>
+
+    <button type="button" class="stream-jump"
+        x-data="{
+            otherStreams() { return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat); },
+            targetId() { return this.otherStreams()[0] ?? null; },
+            targetTitle() { const t = this.targetId(); return t ? ($store.stream.chatTitles[t] || '') : ''; },
+            peek() { const t = this.targetId(); return t ? $store.chat.peekPreview(t) : ''; }
+        }"
+        x-show="otherStreams().length > 0"
+        x-cloak
+        @click="$store.chat.jumpToStreamingChat()"
+    >
+        <span class="stream-jump-top">
+            <span class="stream-jump-icon">{% include 'svg/streaming.svg' %}</span>
+            <span class="stream-jump-label"
+                x-text="targetTitle() || (otherStreams().length > 1 ? 'streaming in other chats..' : 'generating in another chat..')"></span>
+            <span class="stream-jump-count" x-show="otherStreams().length > 1" x-text="otherStreams().length"></span>
+        </span>
+        <span class="stream-jump-peek" x-show="peek()" x-text="peek()"></span>
+        <span class="stream-jump-bars" x-show="!peek()">
+            <span class="bar"></span>
+            <span class="bar short"></span>
+        </span>
+    </button>
 
 </div>
 

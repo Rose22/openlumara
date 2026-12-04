@@ -241,6 +241,21 @@ function belongsToActiveChat(data) {
     return data.chat_id == null || data.chat_id === Alpine.store('chat').selectedChat;
 }
 
+function updateChatPeek(data) {
+    if (data.chat_id == null || data.parent_id != null) return;
+    const chat = Alpine.store('chat');
+    if (data.chat_id === chat.selectedChat) return;
+
+    if (data.type === 'turn_step' && data.step && typeof data.step.content === 'string' && data.step.content) {
+        chat.setChatPeek(data.chat_id, data.step.content);
+    } else if (data.type === 'turn_final' && Array.isArray(data.messages)) {
+        const withContent = data.messages.filter(m => m && typeof m.content === 'string' && m.content.trim());
+        if (withContent.length > 0) chat.setChatPeek(data.chat_id, withContent[withContent.length - 1].content);
+    } else if (data.type === 'turn_final_delta' && data.delta && data.delta.text) {
+        chat.appendChatPeek(data.chat_id, data.delta.text);
+    }
+}
+
 async function handleWebSocketMessage(data) {
     // we store all the stream-related data in an Alpine store
     const stream = Alpine.store("stream");
@@ -259,6 +274,7 @@ async function handleWebSocketMessage(data) {
         case "stream_status": {
             const previousStreaming = stream.streamingChatIds ?? [];
             stream.streamingChatIds = data.streaming_chat_ids ?? [];
+            Object.assign(stream.chatTitles, data.chat_titles ?? {});
             for (const id of stream.streamingChatIds) {
                 if (!previousStreaming.includes(id)) chat.pulseChatActivity(id);
             }
@@ -344,7 +360,10 @@ async function handleWebSocketMessage(data) {
 
         case "turn_step":
         case "turn_final": {
-            if (!belongsToActiveChat(data)) break;
+            if (!belongsToActiveChat(data)) {
+                updateChatPeek(data);
+                break;
+            }
 
             const { turn, nested } = ensureLaneTurn(stream, chat, data);
 
@@ -455,7 +474,10 @@ async function handleWebSocketMessage(data) {
         }
 
         case "turn_final_delta": {
-            if (!belongsToActiveChat(data)) break;
+            if (!belongsToActiveChat(data)) {
+                updateChatPeek(data);
+                break;
+            }
 
             const delta = data.delta;
             // resolve the delta's lane (nested chain vs root turn) before folding

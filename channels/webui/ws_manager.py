@@ -51,10 +51,19 @@ class WebSocketManager:
         self.active_chat_id = chat_id
         self.stream_state = self.get_stream_state(chat_id)
 
+    async def resolve_chat_titles(self):
+        titles = {}
+        for chat_id in list(self.streaming_chat_ids):
+            chat = await self.channel.chats.get(chat_id)
+            if chat is not None:
+                titles[chat_id] = chat.get("title")
+        return titles
+
     async def broadcast_stream_status(self):
         await self.broadcast({
             "type": "stream_status",
             "streaming_chat_ids": list(self.streaming_chat_ids),
+            "chat_titles": await self.resolve_chat_titles(),
         })
 
     async def register_stream(self, chat_id):
@@ -251,6 +260,7 @@ class WebSocketManager:
         await websocket.send_json({
             "type": "stream_status",
             "streaming_chat_ids": list(self.streaming_chat_ids),
+            "chat_titles": await self.resolve_chat_titles(),
         })
         await self.send_chat_snapshot(websocket, chat_id or self.resolve_chat_id())
 
