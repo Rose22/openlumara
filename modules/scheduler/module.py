@@ -856,7 +856,7 @@ Use tools if needed. For simple reminders, do not use tools.
         return core.channel.get_available_channels()
 
     @webui.route("create", method="POST", admin_only=True)
-    async def _route_create(self, body=None, query=None):
+    async def _route_create(self, body=None, query=None, chat=None):
         body = body or {}
 
         action = str(body.get("action", "")).strip()
@@ -884,10 +884,9 @@ Use tools if needed. For simple reminders, do not use tools.
             return self.result("no channel available", success=False)
 
         job_id = str(ulid.ULID())
-        focused_chat = await self.channel.chats.get_focused()
         self.schedule.append({
             "id": job_id,
-            "chat_id": focused_chat.get("id"),
+            "chat_id": chat.get("id"),
             "action": action,
             "channel": str(resolved_channel).lower().strip(),
             "trigger_time": trigger_time.isoformat(),
@@ -940,7 +939,6 @@ Use tools if needed. For simple reminders, do not use tools.
         if not resolved_channel:
             return self.result("no channel available", success=False)
 
-        focused_chat = self.channel.chats.get_focused()
         self.schedule[index] = {
             "id": job_id,
             "chat_id": existing.get("chat_id"),

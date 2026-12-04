@@ -256,15 +256,22 @@ async function handleWebSocketMessage(data) {
 
     // process based on broadcast type
     switch (data_type) {
-        case "stream_status":
+        case "stream_status": {
+            const previousStreaming = stream.streamingChatIds ?? [];
             stream.streamingChatIds = data.streaming_chat_ids ?? [];
+            for (const id of stream.streamingChatIds) {
+                if (!previousStreaming.includes(id)) chat.pulseChatActivity(id);
+            }
             break;
+        }
 
         case "stream_state":
             if (!belongsToActiveChat(data)) {
                 if (data.chat_id != null) {
                     if (data.state !== 'idle') {
+                        const wasStreaming = stream.isStreamingChat(data.chat_id);
                         stream.streamingChatIds = [...new Set([...stream.streamingChatIds, data.chat_id])];
+                        if (!wasStreaming) chat.pulseChatActivity(data.chat_id);
                     } else {
                         stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
                     }
@@ -482,6 +489,7 @@ async function handleWebSocketMessage(data) {
         case "push":
             if (!belongsToActiveChat(data)) {
                 await chat.reloadChats();
+                if (data.chat_id) chat.pulseChatActivity(data.chat_id);
                 break;
             }
 

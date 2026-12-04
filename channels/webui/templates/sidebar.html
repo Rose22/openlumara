@@ -338,6 +338,18 @@
     </button>
     </div><!-- /search-row -->
 
+    <button type="button" class="stream-jump"
+        x-data="{ streamingOthers() { return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat); } }"
+        x-show="streamingOthers().length > 0"
+        x-cloak
+        @click="$store.chat.jumpToStreamingChat()"
+    >
+        <span class="stream-jump-icon">{% include 'svg/streaming.svg' %}</span>
+        <span class="stream-jump-label"
+            x-text="streamingOthers().length > 1 ? 'streaming in other chats..' : 'generating in another chat..'"></span>
+        <span class="stream-jump-count" x-show="streamingOthers().length > 1" x-text="streamingOthers().length"></span>
+    </button>
+
     {{ extension_slot("above_chat_list") }}
 
     <div class="chats">
@@ -414,6 +426,10 @@
                     >
                         <div>
                             <div class="title-row">
+                                <template x-if="$store.chat.activityChats[chat.id] && chat.id !== $store.chat.selectedChat && !renaming">
+                                    <span class="activity-dot" title="Activity in this chat" aria-label="New activity"></span>
+                                </template>
+
                                 <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
                                     <span class="sidebar-streaming-icon" title="Generating.." aria-label="Generating">{% include 'svg/streaming.svg' %}</span>
                                 </template>

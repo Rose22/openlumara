@@ -63,6 +63,40 @@ CHAT_STORE = {
     _switchingTo: null,
     selectedCategory: 'general',
 
+    activityChats: {},
+
+    flagChatActivity(chatId) {
+        if (!chatId || chatId === this.selectedChat) return;
+        this.activityChats[chatId] = true;
+    },
+
+    pulseChatActivity(chatId) {
+        this.flagChatActivity(chatId);
+        if (chatId === this.selectedChat) return;
+
+        if (typeof AudioManager !== 'undefined') AudioManager.play('notification_ping');
+
+        const el = document.getElementById(`chat-${chatId}`);
+        if (!el) return;
+
+        el.classList.remove('activity-pulse');
+        void el.offsetWidth;
+        el.classList.add('activity-pulse');
+        el.addEventListener('animationend', () => el.classList.remove('activity-pulse'), { once: true });
+    },
+
+    clearChatActivity(chatId) {
+        if (chatId && chatId in this.activityChats) delete this.activityChats[chatId];
+    },
+
+    async jumpToStreamingChat() {
+        const target = (Alpine.store('stream').streamingChatIds ?? []).find(id => id !== this.selectedChat);
+        if (!target) return;
+        await this.loadChat(target);
+        await this.reloadChats();
+        if (Alpine.store('ui').isMobile) { Alpine.store('ui').showSidebar = false; }
+    },
+
     turnHistory: [],
     turnStart: 0,
     totalTurns: 0,
@@ -611,9 +645,11 @@ CHAT_STORE = {
 
         const stream = Alpine.store('stream');
         const previous = this.selectedChat;
+        const previousCategory = this.selectedCategory;
 
         this._switchingTo = chatId;
         this.selectedChat = chatId;
+        this.clearChatActivity(chatId);
         await stream.clear();
 
         try {
@@ -641,6 +677,11 @@ CHAT_STORE = {
             if (typeof result.revision === 'number') this.serverRevision = result.revision;
             this.applyTurnPage(result, false);
             this.currentTokenUsage = result.token_usage;
+
+            if (result.category !== previousCategory) {
+                await this.reloadCategories();
+                await this.reloadChats(true);
+            }
 
             await this.anchorToBottom();
             await this.ensureChatVisible(chatId);

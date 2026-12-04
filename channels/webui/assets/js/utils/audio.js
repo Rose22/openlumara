@@ -10,7 +10,8 @@ const AudioManager = {
         typing: null,
         token: null,
         completion: null,
-        reasoning_end: null
+        reasoning_end: null,
+        notification_ping: null
     },
     volume: 1.0, // Default volume (0.0 to 1.0)
     tokenVolume: 0.7,
@@ -82,7 +83,8 @@ const AudioManager = {
         typing: true,
         reasoning_end: false,
         completion: true,
-        typewriter: false
+        typewriter: false,
+        notification_ping: true
     },
 
     init: function() {
@@ -128,7 +130,7 @@ const AudioManager = {
 
     loadFromStorage: async function() {
         const ids = ['send_message', 'response_start', 'processing', 'typewriter',
-                     'typing', 'token', 'completion', 'reasoning_end'];
+                     'typing', 'token', 'completion', 'reasoning_end', 'notification_ping'];
 
         const decodeInto = async (id, arrayBuffer) => {
             try {
@@ -291,6 +293,9 @@ const AudioManager = {
             note(220, t, 0.25, 1);
             note(330, t + 0.11, 0.28, 0.9);
             note(440, t + 0.22, 0.35, 0.8);
+        } else if (id === 'notification_ping') {
+            note(880, t, 0.18, 1);
+            note(1318.5, t + 0.09, 0.30, 0.7);
         } else if (id === 'processing') {
             note(196, t, 0.6, 1);
         } else {
@@ -479,6 +484,12 @@ const AudioManager = {
                 playTone(330, t, 0.008, 0.20, 0.7);
 
                 playTone(440, t + 0.08, 0.008, 0.20, 0.6);
+                return; // ⚠️ CRITICAL
+            }
+
+            if (id === 'notification_ping') {
+                playTone(880, t, 0.004, 0.18, 0.75);
+                playTone(1318.5, t + 0.09, 0.004, 0.28, 0.6);
                 return; // ⚠️ CRITICAL
             }
 

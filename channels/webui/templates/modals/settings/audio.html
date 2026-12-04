@@ -75,7 +75,7 @@
         </h4>
 
         <!-- Sound Files -->
-        <template x-for="soundId in ['send_message', 'response_start', 'token', 'completion', 'reasoning_end', 'processing', 'typing']" :key="soundId">
+        <template x-for="soundId in ['send_message', 'response_start', 'token', 'completion', 'reasoning_end', 'notification_ping', 'processing', 'typing']" :key="soundId">
             <div class="audio-sound-card"
                  x-data="{ playing: false, flash() { this.playing = true; setTimeout(() => this.playing = false, 460); } }">
                 <span class="audio-sound-name" x-text="$store.audio.soundLabel(soundId)"></span>

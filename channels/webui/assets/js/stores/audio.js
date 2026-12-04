@@ -1,4 +1,4 @@
-const SOUND_IDS = ['send_message', 'response_start', 'processing', 'typewriter', 'typing', 'token', 'completion', 'reasoning_end'];
+const SOUND_IDS = ['send_message', 'response_start', 'processing', 'typewriter', 'typing', 'token', 'completion', 'reasoning_end', 'notification_ping'];
 
 AUDIO_STORE = {
     volume: 1.0,
