@@ -275,6 +275,7 @@ async function handleWebSocketMessage(data) {
             const previousStreaming = stream.streamingChatIds ?? [];
             stream.streamingChatIds = data.streaming_chat_ids ?? [];
             Object.assign(stream.chatTitles, data.chat_titles ?? {});
+            stream.chatStates = data.chat_states ?? {};
             for (const id of stream.streamingChatIds) {
                 if (!previousStreaming.includes(id)) chat.pulseChatActivity(id);
             }
@@ -288,8 +289,20 @@ async function handleWebSocketMessage(data) {
                         const wasStreaming = stream.isStreamingChat(data.chat_id);
                         stream.streamingChatIds = [...new Set([...stream.streamingChatIds, data.chat_id])];
                         if (!wasStreaming) chat.pulseChatActivity(data.chat_id);
+                        stream.chatStates = { ...stream.chatStates, [data.chat_id]: data.state };
+                        if (data.state !== 'processing' && stream.chatProgress[data.chat_id] != null) {
+                            const cp = { ...stream.chatProgress };
+                            delete cp[data.chat_id];
+                            stream.chatProgress = cp;
+                        }
                     } else {
                         stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
+                        const cs = { ...stream.chatStates };
+                        delete cs[data.chat_id];
+                        stream.chatStates = cs;
+                        const cp = { ...stream.chatProgress };
+                        delete cp[data.chat_id];
+                        stream.chatProgress = cp;
                     }
                 }
                 break;
@@ -555,7 +568,12 @@ async function handleWebSocketMessage(data) {
             break;
 
         case "token":
-            if (!belongsToActiveChat(data)) break;
+            if (!belongsToActiveChat(data)) {
+                if (data.chat_id != null && data.parent_id == null && data_content && data_content.type === "prompt_progress") {
+                    stream.chatProgress = { ...stream.chatProgress, [data.chat_id]: data_content.content };
+                }
+                break;
+            }
 
             token = data_content;
             token_type = token.type;
@@ -680,6 +698,12 @@ async function handleWebSocketMessage(data) {
             if (!belongsToActiveChat(data)) {
                 if (data.chat_id != null) {
                     stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
+                    const cs = { ...stream.chatStates };
+                    delete cs[data.chat_id];
+                    stream.chatStates = cs;
+                    const cp = { ...stream.chatProgress };
+                    delete cp[data.chat_id];
+                    stream.chatProgress = cp;
                 }
                 await chat.reloadChats();
                 break;

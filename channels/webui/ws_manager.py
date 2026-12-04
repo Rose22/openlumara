@@ -48,6 +48,7 @@ class WebSocketManager:
             "type": "stream_status",
             "streaming_chat_ids": list(self.streaming_chat_ids),
             "chat_titles": await self.resolve_chat_titles(),
+            "chat_states": dict(self.stream_states),
         })
 
     async def register_stream(self, chat_id):
@@ -244,6 +245,7 @@ class WebSocketManager:
             "type": "stream_status",
             "streaming_chat_ids": list(self.streaming_chat_ids),
             "chat_titles": await self.resolve_chat_titles(),
+            "chat_states": dict(self.stream_states),
         })
         await self.send_chat_snapshot(websocket, chat_id)
 

@@ -789,6 +789,7 @@ body:has(.sidebar-resizer:active) {
     }
 
     .stream-jump {
+        position: relative;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
@@ -897,6 +898,60 @@ body:has(.sidebar-resizer:active) {
                 }
             }
         }
+
+        .stream-jump-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding-left: 20px;
+            font-size: 0.7rem;
+            line-height: 1.35;
+            color: var(--accent);
+
+            .stream-jump-status-icon {
+                display: inline-flex;
+                flex-shrink: 0;
+                color: var(--accent);
+                animation: streamJumpStatusPulse 1.1s ease-in-out infinite;
+
+                svg {
+                    width: 12px;
+                    height: 12px;
+                }
+            }
+
+            .stream-jump-status-text {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+
+        .stream-jump-progress {
+            position: absolute;
+            left: 1px;
+            right: 1px;
+            bottom: 1px;
+            height: 3px;
+            overflow: hidden;
+            border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+            background: color-mix(in srgb, var(--accent) 10%, transparent);
+
+            .stream-jump-progress-fill {
+                display: block;
+                height: 100%;
+                border-radius: inherit;
+                background: linear-gradient(90deg,
+                    color-mix(in srgb, var(--accent) 45%, transparent),
+                    var(--accent));
+                transition: width 0.35s ease;
+            }
+        }
+    }
+
+    @keyframes streamJumpStatusPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.45; }
     }
 
     @keyframes streamJumpCaretBlink {
@@ -1589,7 +1644,8 @@ body:has(.sidebar-resizer:active) {
     #chat-list .sidebar-streaming-icon svg,
     #chat-list .stream-jump .stream-jump-icon svg,
     #chat-list .stream-jump .stream-jump-peek::after,
-    #chat-list .stream-jump .stream-jump-bars .bar {
+    #chat-list .stream-jump .stream-jump-bars .bar,
+    #chat-list .stream-jump .stream-jump-status .stream-jump-status-icon {
         animation: none;
     }
 }

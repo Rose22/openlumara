@@ -519,7 +519,16 @@
             otherStreams() { return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat); },
             targetId() { return this.otherStreams()[0] ?? null; },
             targetTitle() { const t = this.targetId(); return t ? ($store.stream.chatTitles[t] || '') : ''; },
-            peek() { const t = this.targetId(); return t ? $store.chat.peekPreview(t) : ''; }
+            peek() { const t = this.targetId(); return t ? $store.chat.peekPreview(t) : ''; },
+            targetState() { const t = this.targetId(); return t ? (($store.stream.chatStates ?? {})[t] || '') : ''; },
+            toolBusy() { const s = this.targetState(); return s === 'calling_tools' || s === 'processing_tools'; },
+            thinking() { return this.targetState() === 'thinking'; },
+            targetPct() {
+                const t = this.targetId();
+                if (!t || this.targetState() !== 'processing') return null;
+                const p = ($store.stream.chatProgress ?? {})[t];
+                return p && p.percent > 0 ? Math.min(p.percent, 100) : null;
+            }
         }"
         x-show="otherStreams().length > 0"
         x-cloak
@@ -531,10 +540,21 @@
                 x-text="targetTitle() || (otherStreams().length > 1 ? 'streaming in other chats..' : 'generating in another chat..')"></span>
             <span class="stream-jump-count" x-show="otherStreams().length > 1" x-text="otherStreams().length"></span>
         </span>
-        <span class="stream-jump-peek" x-show="peek()" x-text="peek()"></span>
-        <span class="stream-jump-bars" x-show="!peek()">
+        <span class="stream-jump-status" x-show="thinking()">
+            <span class="stream-jump-status-icon">{% include 'svg/thought_bubble.svg' %}</span>
+            <span class="stream-jump-status-text">thinking…</span>
+        </span>
+        <span class="stream-jump-status" x-show="toolBusy()">
+            <span class="stream-jump-status-icon">{% include 'svg/wrench.svg' %}</span>
+            <span class="stream-jump-status-text">calling tool…</span>
+        </span>
+        <span class="stream-jump-peek" x-show="peek() && !thinking() && !toolBusy()" x-text="peek()"></span>
+        <span class="stream-jump-bars" x-show="!peek() && !thinking() && !toolBusy()">
             <span class="bar"></span>
             <span class="bar short"></span>
+        </span>
+        <span class="stream-jump-progress" x-show="targetPct() !== null">
+            <span class="stream-jump-progress-fill" :style="`width: ${targetPct()}%`"></span>
         </span>
     </button>
 
