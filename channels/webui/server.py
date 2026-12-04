@@ -293,8 +293,9 @@ async def create_fastapi(channel):
             if chat_id:
                 chat = await channel.chats.get(str(chat_id))
 
-            if chat is None:
-                return utils.api_result("no chat in context", success=False)
+            # no chat_id (or an unknown one) means the handler gets
+            # chat=None, never a guessed chat: chat-aware routes are
+            # expected to guard for it themselves
             kwargs["chat"] = chat
 
         try:
