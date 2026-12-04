@@ -509,7 +509,7 @@ class ToolLoader:
             )
         return coerced, None
 
-    async def tools_call(self, name: str, params=None, arguments=None):
+    async def tools_call(self, name: str, params=None, arguments=None, chat=None):
         """Calls a cataloged tool directly by name without loading it into your toolset.
 
         Args:
@@ -553,12 +553,28 @@ class ToolLoader:
             return {"status": "error", "content": f"Module '{entry['module']}' is not enabled."}
 
         func = getattr(module, entry["method"])
+
+        # chat is a reserved param: the model can never fill it in (it is
+        # stripped from every schema), so whatever arrives in params is junk.
+        params.pop("chat", None)
+
         params, preflight_error = self._preflight_args(func, name, params)
         if preflight_error:
             self.channel.log("toolcall", f"bridge rejected '{name}': {preflight_error}")
             return {"status": "error", "content": preflight_error}
 
-        result = func(**params)
+        # chat-aware tools need the live chat object injected here, just like
+        # the direct (non-bridge) execution path in core/toolcalls.py does.
+        wants_chat = False
+        try:
+            wants_chat = "chat" in inspect.signature(func).parameters
+        except (TypeError, ValueError):
+            wants_chat = False
+
+        if wants_chat:
+            result = func(chat=chat, **params)
+        else:
+            result = func(**params)
         if inspect.isawaitable(result):
             result = await result
         return result
