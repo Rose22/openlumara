@@ -25,11 +25,15 @@ def register(app, channel):
         return utils.api_result(data)
 
     @app.get("/api/system/context_size")
-    async def get_context_size():
-        """returns a detailed breakdown of the current context window usage"""
+    async def get_context_size(request):
+        """returns a detailed breakdown of the context window usage of a chat"""
+        chat_id = request.query_params.get("chat_id")
+        chat_obj = await channel.chats.get(str(chat_id)) if chat_id else None
+        if chat_obj is None:
+            return utils.api_result("a valid chat_id query param is required", success=False)
+
         try:
-            active_chat = await channel.websocket_manager.get_streamable_chat()
-            size = await active_chat.context.get_size()
+            size = await chat_obj.context.get_size()
         except Exception as e:
             return utils.api_result(core.detail_error(e), success=False)
 

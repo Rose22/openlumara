@@ -634,11 +634,38 @@ async function handleWebSocketMessage(data) {
             window.location.reload();
             break;
 
-        case "chat_switched":
+        // a chat got created somewhere else: refresh the sidebar,
+        // but the tab keeps viewing whatever it's viewing
+        case "chat_created":
+            await chat.reloadChats();
+            break;
+
+        // a chat got deleted somewhere else: only the tab that was
+        // showing it switches, and it picks its own replacement
+        case "chat_deleted": {
             if (data.streaming_chat_ids != null) {
                 stream.streamingChatIds = data.streaming_chat_ids;
             }
-            await chat.loadChat(data.id);
+
+            await chat.reloadChats();
+
+            if (data.id !== chat.selectedChat) break;
+
+            chat.selectedChat = null;
+            chat._switchingTo = null;
+
+            const next = chat.pickFallbackChat();
+            if (next) {
+                await chat.loadChat(next);
+            } else {
+                await chat.newChat();
+            }
+            break;
+        }
+
+        // targeted errors: the backend refuses a command from this socket
+        case "error":
+            await ui.toast(data.error || data.content || 'An error occurred');
             break;
 
         case "message_blocked":

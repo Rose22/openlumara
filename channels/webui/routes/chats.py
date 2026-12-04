@@ -33,22 +33,18 @@ def _page_info(turns, start, total):
     }
 
 
-async def _active_chat(channel):
-    ws_mgr = channel.websocket_manager
-    chat_id = ws_mgr.resolve_chat_id()
-    if chat_id:
-        chat_obj = await channel.chats.get(chat_id)
-        if chat_obj is not None:
-            ws_mgr.set_active_chat(chat_obj.get("id"))
-            return chat_obj
+async def _requested_chat(channel, request):
+    """resolves the chat a request explicitly names via the chat_id query
+    param; every chat-scoped endpoint requires one - the server never
+    guesses which chat a caller means"""
+    chat_id = request.query_params.get("chat_id")
+    if not chat_id:
+        return None
 
-    chat_obj = await channel.chats.get_focused()
-    ws_mgr.set_active_chat(chat_obj.get("id"))
-    return chat_obj
+    return await channel.chats.get(str(chat_id))
 
 
-async def _turns_page(channel, before, limit, chat=None):
-    chat = chat or await _active_chat(channel)
+async def _turns_page(channel, before, limit, chat):
     history = await chat.group_history()
     total = len(history)
 
@@ -75,10 +71,6 @@ def register(app, channel):
 
         Only the newest `limit` turns are returned, plus the turn_page
         descriptor (start index, total turn count, whether older turns exist)"""
-        success = await chat_ops.op_chat_switch(channel, chat_id, set_focus=False)
-        if not success:
-            return utils.api_result("error while loading chat", success=False)
-
         chat_obj = await channel.chats.get(chat_id)
         if chat_obj is None:
             return utils.api_result("chat not found", success=False)
@@ -92,12 +84,14 @@ def register(app, channel):
         chat["revision"] = getattr(chat_obj.messages, "revision", None)
         chat["streaming_chat_ids"] = list(channel.websocket_manager.streaming_chat_ids)
 
-        await channel.websocket_manager.push_context_update()
+        await channel.websocket_manager.push_context_update(chat_obj.get("id"))
         return utils.api_result(chat, success=True)
 
     @app.get("/api/chat/current")
     async def chat_get_current(request: fastapi.Request):
-        chat_obj = await _active_chat(channel)
+        chat_obj = await _requested_chat(channel, request)
+        if chat_obj is None:
+            return utils.api_result("a valid chat_id query param is required", success=False)
 
         page, start, total = await _turns_page(channel, None, _page_limit(request), chat=chat_obj)
 
@@ -112,13 +106,17 @@ def register(app, channel):
 
     @app.get("/api/chat/turns")
     async def chat_turns(request: fastapi.Request):
-        """One page of the currently loaded chat's turns, oldest first."""
+        """One page of a chat's turns (chat_id query param), oldest first."""
         try:
             before = int(request.query_params.get("before"))
         except (TypeError, ValueError):
             before = None
 
-        page, start, total = await _turns_page(channel, before, _page_limit(request))
+        chat_obj = await _requested_chat(channel, request)
+        if chat_obj is None:
+            return utils.api_result("a valid chat_id query param is required", success=False)
+
+        page, start, total = await _turns_page(channel, before, _page_limit(request), chat=chat_obj)
 
         return utils.api_result({
             "turns": page,
@@ -137,10 +135,13 @@ def register(app, channel):
         })
 
     @app.get("/api/chat/export")
-    async def chat_export():
-        focused = await _active_chat(channel)
-        content = await focused.export()
-        title = focused.get("title") or ""
+    async def chat_export(request: fastapi.Request):
+        chat_obj = await _requested_chat(channel, request)
+        if chat_obj is None:
+            return utils.api_result("a valid chat_id query param is required", success=False)
+
+        content = await chat_obj.export()
+        title = chat_obj.get("title") or ""
         safe_title = re.sub(r'[\\/:*?"<>|]', "_", title).strip() or "chat-export"
         return utils.api_result({"content": content, "filename": f"{safe_title}.txt"})
 
@@ -330,9 +331,12 @@ def register(app, channel):
         return utils.api_result(projected)
 
     @app.get("/api/chat/prompt")
-    async def get_prompt():
+    async def get_prompt(request: fastapi.Request):
         try:
-            active = await _active_chat(channel)
+            active = await _requested_chat(channel, request)
+            if active is None:
+                return utils.api_result("a valid chat_id query param is required", success=False)
+
             sysprompt = await active.context.get(system_prompt=True, end_prompt=False, history=False)
         except Exception as e:
             return utils.api_result(str(e), success=False)
@@ -380,7 +384,7 @@ def register(app, channel):
             channel, category=category, title=title or None, tags=tags or None
         )
 
-        await channel.websocket_manager.push_context_update()
+        await channel.websocket_manager.push_context_update(new_id)
         return utils.api_result({"id": new_id})
 
     @app.post("/api/chat/rename/{chat_id}")

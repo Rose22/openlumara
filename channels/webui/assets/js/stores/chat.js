@@ -678,25 +678,19 @@ CHAT_STORE = {
         await this.reloadCategories();
         this.loadInputHistory();
 
-        const result = await simpleApiFetch(`/api/chat/current?limit=${this.windowSize()}`);
-        if (!result) { return }
-
-        Alpine.store('stream').streamingChatIds = result.streaming_chat_ids ?? [];
-
-        document.getElementById('messages')?.classList.add('anchor-hidden');
-
-        this.chat = result;
-        this.selectedChat = result.id;
-        this.selectedCategory = result.category;
-        this.applyTurnPage(result, true);
-        this.currentTokenUsage = result.token_usage;
-
+        // on boot this tab has no chat selected, and the server no longer
+        // hands out one: pick the most recently updated chat ourselves,
+        // or open a fresh one when there are none
         await this.reloadChats(true);
 
-        // ensure the chat exists in the visible sidebar list before scrolling
-        await this.ensureChatVisible(this.selectedChat);
+        const first = await simpleApiFetch('/api/chats?limit=1');
+        const firstId = first?.messages?.[0]?.id;
 
-        await simpleSocketSend({ type: 'attach_stream', chat_id: this.selectedChat });
+        if (firstId) {
+            await this.loadChat(firstId);
+        } else {
+            await this.newChat();
+        }
     },
 
     /* ----------------------
@@ -1192,6 +1186,14 @@ CHAT_STORE = {
 
         await simpleApiPost(`/api/chat/delete/${chat_id}`);
 
+        // if the viewed chat was the one deleted, the chat_deleted socket
+        // event performs the actual switch; until it lands, make sure no
+        // request can accidentally target the deleted chat
+        if (this.selectedChat === chat_id) {
+            this.selectedChat = null;
+            this._switchingTo = null;
+        }
+
         await this.reloadCategories();
 
         const cats = this.categories ?? [];
@@ -1202,6 +1204,19 @@ CHAT_STORE = {
         }
 
         await this.reloadChats(true);
+    },
+
+    // used when the viewed chat got deleted: picks the next chat from the
+    // sidebar's day groups (newest first), or null when nothing is left
+    pickFallbackChat() {
+        for (const group of this.dayGroups ?? []) {
+            for (const entry of group.chats ?? []) {
+                const id = entry?.id ?? entry;
+                if (id && id !== this.selectedChat) { return id; }
+            }
+        }
+
+        return null;
     },
 
     async deleteCategory(name) {

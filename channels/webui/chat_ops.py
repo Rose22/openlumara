@@ -3,16 +3,12 @@ functions/operations that affect chats
 """
 
 async def op_chat_switch(channel, chat_id, set_focus=True):
-    ws_mgr = channel.websocket_manager
-
     chat = await channel.chats.get(chat_id)
     if chat is None:
         return False
 
     if set_focus:
         await channel.chats.set_focus(chat_id)
-
-    ws_mgr.set_active_chat(chat_id)
 
     return True
 
@@ -32,29 +28,36 @@ async def op_chat_new(channel, category="general", title=None, tags=None):
 
     await channel.chats.set_focus(new_id)
 
-    ws_mgr.set_active_chat(new_id)
-
+    # refreshes other tabs' sidebars without forcing them to switch
     await ws_mgr.broadcast({
-        "type": "chat_switched",
+        "type": "chat_created",
         "id": new_id,
-        "streaming_chat_ids": list(ws_mgr.streaming_chat_ids),
     })
     return new_id
 
 async def op_chat_delete(channel, chat_id):
+    ws_mgr = channel.websocket_manager
+
     await channel.chats.delete(chat_id)
-    await channel.websocket_manager.unregister_stream(chat_id)
-    channel.websocket_manager.reset_streams(chat_id)
-    channel.websocket_manager.stream_states.pop(chat_id, None)
+    await ws_mgr.unregister_stream(chat_id)
+    ws_mgr.reset_streams(chat_id)
+    ws_mgr.stream_states.pop(chat_id, None)
 
-    focused = await channel.chats.get_focused()
-    new_id = focused.get("id")
-    channel.websocket_manager.set_active_chat(new_id)
+    if ws_mgr.active_stream_chat_id == chat_id:
+        ws_mgr.active_stream_chat_id = None
 
-    await channel.websocket_manager.broadcast({
-        "type": "chat_switched",
-        "id": new_id,
-        "streaming_chat_ids": list(channel.websocket_manager.streaming_chat_ids),
+    # don't leave the focus pointer (used by single-chat channels and
+    # module pushes) dangling at a chat that no longer exists
+    if channel.focused_chat_id.get() == chat_id:
+        recent = channel.chats.get_all()
+        if recent:
+            await channel.chats.set_focus(recent[0].get("id"))
+
+    # every tab decides for itself whether it was showing this chat
+    await ws_mgr.broadcast({
+        "type": "chat_deleted",
+        "id": chat_id,
+        "streaming_chat_ids": list(ws_mgr.streaming_chat_ids),
     })
     return True
 
@@ -83,14 +86,11 @@ def validate_category_name(name, chat_store):
 
     return None, name
 
-async def op_chat_rename(channel, title, chat_id=None):
-    """renames a chat (current chat when no id given), saves, notifies"""
-    if chat_id:
-        chat = await channel.chats.get(chat_id)
-        if chat is None:
-            return False
-    else:
-        chat = await channel.chats.get_focused()
+async def op_chat_rename(channel, title, chat_id):
+    """renames a chat by its id, saves, notifies"""
+    chat = await channel.chats.get(chat_id) if chat_id else None
+    if chat is None:
+        return False
 
     chat.data["title"] = title
     await chat.save()
@@ -98,6 +98,7 @@ async def op_chat_rename(channel, title, chat_id=None):
 
     await channel.websocket_manager.broadcast({
         "type": "chat_metadata_updated",
+        "chat_id": chat.get("id"),
         "title": title,
         "tags": tags,
     })

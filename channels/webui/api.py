@@ -44,12 +44,13 @@ CONTRACT:
 - Chat-aware routes: chat is a reserved parameter, same convention as
   on_system_prompt() and the tool loader. Declare chat=None in the handler
   signature and the dispatcher resolves a core.chat.Chat instance and
-  passes it in automatically - no flag needed. Resolution order: chat_id
-  in the POST body -> chat_id query param -> the webui's active chat ->
-  the focused chat. When nothing resolves, the handler is not called: the
-  route returns success: false with "no chat in context". The frontend
-  helpers (simpleApiFetch/simpleApiPost) attach the selected chat
-  automatically.
+  passes it in automatically - no flag needed. The caller MUST name its
+  chat explicitly: chat_id in the POST body, or a chat_id query param -
+  there is no server-side guessing, since the webui serves many chats at
+  once. No chat_id (or one that names no existing chat) means the handler
+  is not called: the route returns success: false with "no chat in
+  context". The frontend helpers (simpleApiFetch/simpleApiPost/
+  simpleSocketSend) attach the selected chat automatically.
 """
 
 def route(path: str, method: str = "GET", admin_only: bool = False):

@@ -50,6 +50,23 @@ def register(app, channel):
         ws_mgr = channel.websocket_manager
         await ws_mgr.connect(websocket)
 
+        async def send_error(text):
+            await ws_mgr.send_to(websocket, {"type": "error", "error": text})
+
+        async def chat_from_payload(data):
+            """every state-changing command must name its chat explicitly"""
+            chat_id = data.get("chat_id")
+            if not chat_id:
+                await send_error("this command needs a chat_id")
+                return None
+
+            chat = await channel.chats.get(str(chat_id))
+            if chat is None:
+                await send_error(f"chat '{chat_id}' no longer exists")
+                return None
+
+            return chat
+
         try:
             while True:
                 data_text = await websocket.receive_text()
@@ -65,47 +82,65 @@ def register(app, channel):
                         case "stop":
                             if channel:
                                 await channel.manager.API.cancel()
+
                         case "reload_messages":
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
                             await ws_mgr.broadcast({
                                 "type": "sync",
-                                "chat_id": ws_mgr.resolve_chat_id(),
+                                "chat_id": chat.get("id"),
                             })
-                            
+
                         case "rename":
                             new_title = data.get("title")
-                            if channel and new_title:
-                                await chat_ops.op_chat_rename(channel, new_title)
+                            if not new_title:
+                                continue
+
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
+                            await chat_ops.op_chat_rename(channel, new_title, chat_id=chat.get("id"))
+
                         case "switch_chat":
-                            new_chat_id = data.get("chat_id")
-                            if new_chat_id:
-                                success = await chat_ops.op_chat_switch(channel, new_chat_id)
-                                if not success:
-                                    await ws_mgr.broadcast({"type": "error", "content": "Failed to load chat"})
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
+                            success = await chat_ops.op_chat_switch(channel, chat.get("id"))
+                            if not success:
+                                await send_error("Failed to load chat")
+
                         case "attach_stream":
-                            await ws_mgr.send_stream_snapshot(websocket, data.get("chat_id"))
+                            chat_id = data.get("chat_id")
+                            await ws_mgr.send_stream_snapshot(websocket, chat_id)
+                            await ws_mgr.push_context_update(chat_id, connection=websocket)
+
                         case "new_chat":
                             await chat_ops.op_chat_new(channel)
+
                         case "chat_delete":
                             chat_id = data.get("chat_id")
                             if not chat_id:
-                                return False
+                                await send_error("chat_delete needs a chat_id")
+                                continue
 
                             await chat_ops.op_chat_delete(channel, chat_id)
-                            
+
                         case "user_message":
                             text = data.get("content")
                             files_data = data.get("files")
 
                             if not text and not files_data:
-                                break
+                                continue
+
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
 
                             files_dict = None
                             if files_data:
                                 if not channel.config.get("enable_file_upload", True):
-                                    await ws_mgr.broadcast({
-                                        "type": "error",
-                                        "error": "File uploads are disabled"
-                                    })
+                                    await send_error("File uploads are disabled")
                                     continue
 
                                 files_dict = {
@@ -113,61 +148,79 @@ def register(app, channel):
                                     for f in files_data
                                 }
 
-                            chat_id = ws_mgr.resolve_chat_id()
-                            await ws_mgr.start_stream(channel, chat_id, message=text, files=files_dict)
+                            await ws_mgr.start_stream(channel, websocket, chat.get("id"), message=text, files=files_dict)
+
                         case "message_edit":
                             index = data.get("index")
-                            if index < 0:
-                                return False
+                            if not isinstance(index, int) or index < 0:
+                                await send_error("invalid message index")
+                                continue
 
-                            active_chat = await ws_mgr.get_streamable_chat()
-                            message = await active_chat.messages.get(index)
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
+
+                            message = await chat.messages.get(index)
+                            if message is None:
+                                await send_error("message not found")
+                                continue
+
                             message["content"] = data.get("content")
-                            await active_chat.messages.edit(index, message)
+                            await chat.messages.edit(index, message)
 
                             await ws_mgr.broadcast({
                                 "type": "sync",
-                                "chat_id": active_chat.get("id"),
+                                "chat_id": chat.get("id"),
                             })
+
                         case "message_delete":
                             index = data.get("index")
-                            if index < 0:
-                                return False
+                            if not isinstance(index, int) or index < 0:
+                                await send_error("invalid message index")
+                                continue
 
-                            active_chat = await ws_mgr.get_streamable_chat()
-                            await active_chat.messages.delete_from(index)
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
+
+                            await chat.messages.delete_from(index)
                             await ws_mgr.broadcast({
                                 "type": "sync",
-                                "chat_id": active_chat.get("id"),
+                                "chat_id": chat.get("id"),
                             })
+
                         case "ask_answer":
                             ask = ws_mgr.pending_asks.get(data.get("id"))
                             if ask and not ask["future"].done():
                                 ask["future"].set_result(data.get("answer") or "")
                                 await ws_mgr.broadcast({"type": "ask_answered", "id": data.get("id")})
+
                         case "message_regenerate":
                             index = data.get("index")
+                            if not isinstance(index, int):
+                                await send_error("invalid message index")
+                                continue
 
-                            if index is not None and channel:
-                                active_chat = await ws_mgr.get_streamable_chat()
-                                last_user_message_index = await active_chat.messages.get_last_message_with_role("user", cutoff_index=index)
+                            chat = await chat_from_payload(data)
+                            if chat is None:
+                                continue
 
-                                if last_user_message_index == -1:
-                                    await ws_mgr.broadcast({
-                                        "type": "error",
-                                        "error": "Could not regenerate message (no preceding user message found)"
-                                    })
-                                    return
+                            chat_id = chat.get("id")
+                            last_user_message_index = await chat.messages.get_last_message_with_role("user", cutoff_index=index)
 
-                                user_message = await active_chat.messages.get(last_user_message_index)
+                            if last_user_message_index == -1:
+                                await send_error("Could not regenerate message (no preceding user message found)")
+                                continue
 
-                                # delete_from deletes all messages after the target, so we need to do index-1
-                                # max(0, index) clamps it so that it never goes below 0
-                                await active_chat.messages.delete_from(max(0, last_user_message_index))
+                            user_message = await chat.messages.get(last_user_message_index)
 
-                                chat_id = active_chat.get("id")
-                                await ws_mgr.broadcast({"type": "sync", "chat_id": chat_id})
-                                await ws_mgr.start_stream(channel, chat_id, user_message.get("content"))
+                            # delete_from deletes all messages after the target, so we need to do index-1
+                            # max(0, index) clamps it so that it never goes below 0
+                            await chat.messages.delete_from(max(0, last_user_message_index))
+
+                            await ws_mgr.broadcast({"type": "sync", "chat_id": chat_id})
+                            await ws_mgr.start_stream(channel, websocket, chat_id, user_message.get("content"))
+
                         case _:
                             channel.log(channel.name, f"Unknown websocket command received: {msg_type}")
 

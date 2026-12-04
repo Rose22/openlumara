@@ -17,10 +17,9 @@ class WebSocketManager:
         self.channel = channel
         self.active_connections = []
         self.active_stream_task = None
-        self.active_chat_id = None
+        self.active_stream_chat_id = None
         self.streaming_chat_ids = []
         self.webui_ready = False
-        self.stream_state = "idle"
         self.stream_states = {}
         self.streams = {}
         self.stream_order = []
@@ -28,28 +27,13 @@ class WebSocketManager:
         self.stacks = {}
         self.pending_asks = {}
 
-    def resolve_chat_id(self):
-        return self.active_chat_id or self.channel.focused_chat_id.get()
-
-    async def get_streamable_chat(self):
-        chat_id = self.resolve_chat_id()
-        if chat_id:
-            chat = await self.channel.chats.get(chat_id)
-            if chat is not None:
-                return chat
-        return await self.channel.chats.get_focused()
-
     def is_streaming_chat(self, chat_id):
         return chat_id is not None and chat_id in self.streaming_chat_ids
 
     def get_stream_state(self, chat_id):
         if chat_id is None:
-            return self.stream_state
+            return "idle"
         return self.stream_states.get(chat_id, "idle")
-
-    def set_active_chat(self, chat_id):
-        self.active_chat_id = chat_id
-        self.stream_state = self.get_stream_state(chat_id)
 
     async def resolve_chat_titles(self):
         titles = {}
@@ -117,14 +101,7 @@ class WebSocketManager:
         if stack and stream_id in stack:
             stack.remove(stream_id)
 
-    def reset_streams(self, chat_id=None):
-        if chat_id is None:
-            self.streams = {}
-            self.stream_order = []
-            self._next_stream_id = 0
-            self.stacks = {}
-            return
-
+    def reset_streams(self, chat_id):
         for stream_id in list(self.stream_order):
             if self.streams.get(stream_id, {}).get("chat_id") != chat_id:
                 continue
@@ -170,16 +147,21 @@ class WebSocketManager:
         last = final[-1]
         last["content"] = (last.get("content") or "") + delta["text"]
 
-    async def push_context_update(self, connection=None):
+    async def push_context_update(self, chat_id, connection=None):
+        if chat_id is None:
+            return
+
         try:
-            chat = await self.get_streamable_chat()
-            chat_id = chat.get("id")
+            chat = await self.channel.chats.get(chat_id)
+            if chat is None:
+                return
+
             size = utils.serialize_for_json(await chat.context.get_size())
             messages = [
                 {"type": "token_usage", "content": size["total_tokens"], "source": "estimation", "chat_id": chat_id},
                 {"type": "context_size", "content": size, "chat_id": chat_id},
             ]
-            
+
             for message in messages:
                 if connection is not None:
                     await connection.send_json(message)
@@ -188,22 +170,22 @@ class WebSocketManager:
         except Exception as e:
             self.channel.log(self.channel.name, f"error pushing context update: {core.detail_error(e)}")
 
-    async def set_stream_state(self, state: str, chat_id=None):
-        key = chat_id or self.resolve_chat_id() or "__global__"
-        previous = self.stream_states.get(key)
+    async def set_stream_state(self, state: str, chat_id):
+        if chat_id is None:
+            return
+
+        previous = self.stream_states.get(chat_id)
 
         if previous == state:
             return
 
-        self.stream_states[key] = state
-        if key == "__global__" or key == self.active_chat_id:
-            self.stream_state = state
+        self.stream_states[chat_id] = state
 
         if state == "idle":
-            self.stream_states.pop(key, None)
+            self.stream_states.pop(chat_id, None)
 
         if state in ("message_sending", "idle"):
-            self.reset_streams(key if key != "__global__" else None)
+            self.reset_streams(chat_id)
 
         await self.broadcast({
             "type": "stream_state",
@@ -232,7 +214,8 @@ class WebSocketManager:
         })
 
         for ask in list(self.pending_asks.values()):
-            if ask.get("chat_id") == chat_id:
+            # chat-less prompts are answerable by any tab
+            if ask.get("chat_id") is None or ask.get("chat_id") == chat_id:
                 await websocket.send_json(ask["event"])
 
         if not self.is_streaming_chat(chat_id):
@@ -262,25 +245,14 @@ class WebSocketManager:
             "streaming_chat_ids": list(self.streaming_chat_ids),
             "chat_titles": await self.resolve_chat_titles(),
         })
-        await self.send_chat_snapshot(websocket, chat_id or self.resolve_chat_id())
+        await self.send_chat_snapshot(websocket, chat_id)
 
     async def connect(self, websocket: fastapi.WebSocket):
         await websocket.accept()
         self.active_connections.append(websocket)
 
-        active_chat_id = self.resolve_chat_id()
-        self.set_active_chat(active_chat_id)
-
-        if active_chat_id:
-            await websocket.send_json({
-                "type": "ready"
-            })
-
-        await self.send_stream_snapshot(websocket, active_chat_id)
-
-        await self.push_context_update(connection=websocket)
-
-        asyncio.create_task(self.queue_ready_signal())
+        await websocket.send_json({"type": "ready"})
+        await self.send_stream_snapshot(websocket)
 
         asyncio.create_task(self.queue_ready_signal())
 
@@ -295,6 +267,13 @@ class WebSocketManager:
 
     def send_ready_signal(self):
         self.webui_ready = True
+
+    async def send_to(self, websocket, message: dict):
+        try:
+            if websocket.client_state == starlette.websockets.WebSocketState.CONNECTED:
+                await websocket.send_json(message)
+        except Exception:
+            pass
 
     async def broadcast(self, message: dict):
         """broadcast a websocket event to all connected clients.
@@ -339,6 +318,9 @@ class WebSocketManager:
                 )
             )
         finally:
+            if self.active_stream_chat_id == chat_id:
+                self.active_stream_chat_id = None
+
             await self.broadcast({
                 "type": "stream_complete",
                 "chat_id": chat_id,
@@ -347,29 +329,31 @@ class WebSocketManager:
             await self.set_stream_state("idle", chat_id)
             await self.unregister_stream(chat_id)
 
-    async def start_stream(self, channel, chat_id: str, message: str, files: list = None):
-        if chat_id:
-            chat = await channel.chats.get(chat_id)
-        else:
-            chat = None
+    async def start_stream(self, channel, websocket, chat_id: str, message: str, files: list = None):
+        chat = await channel.chats.get(chat_id) if chat_id else None
         if chat is None:
-            chat = await self.get_streamable_chat()
-            chat_id = chat.get("id")
+            await self.send_to(websocket, {
+                "type": "error",
+                "error": "the send targeted no valid chat - nothing was sent"
+            })
+            return
 
         if self.stream_is_running():
             if self.is_streaming_chat(chat_id):
                 return
 
-            await self.broadcast({
+            busy_titles = [t for t in (await self.resolve_chat_titles()).values() if t]
+            busy = " / ".join(busy_titles) if busy_titles else "another chat"
+            await self.send_to(websocket, {
                 "type": "message_blocked",
                 "streaming_chat_ids": list(self.streaming_chat_ids),
                 "content": message,
-                "error": "a stream is running - switch to the streaming chat to send"
+                "error": f"a stream is running in '{busy}' - wait for it or switch to it"
             })
             return
 
         await channel.chats.set_focus(chat_id)
-        self.set_active_chat(chat_id)
+        self.active_stream_chat_id = chat_id
         await self.register_stream(chat_id)
 
         await self.set_stream_state("message_sending", chat_id)
@@ -379,9 +363,11 @@ class WebSocketManager:
         try:
             self.active_stream_task = asyncio.create_task(self._stream_task(chat, message, next_index, files=files))
         except asyncio.CancelledError:
+            self.active_stream_chat_id = None
             await self.set_stream_state("idle", chat_id)
             await self.unregister_stream(chat_id)
         except Exception as e:
+            self.active_stream_chat_id = None
             await self.set_stream_state("idle", chat_id)
             await self.unregister_stream(chat_id)
             channel.log(channel.name, f"Background stream error: {core.detail_error(e)}")

@@ -418,7 +418,9 @@ Edit the config file for this, or use /config
 
     async def _resolve_prompt(self, event: dict):
         ws_mgr = self.websocket_manager
-        chat_id = ws_mgr.streaming_chat_ids[0] if ws_mgr.streaming_chat_ids else ws_mgr.active_chat_id
+        # prompts arise from a running stream: route them to its chat.
+        # without one, the event stays chat-less and any tab may answer
+        chat_id = ws_mgr.active_stream_chat_id
         event["chat_id"] = chat_id
 
         future = asyncio.get_running_loop().create_future()

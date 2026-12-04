@@ -44,8 +44,17 @@ async function simpleApiPost(url, content=null) {
 }
 
 async function simpleSocketSend(data) {
+    // every command names its chat explicitly (mirrors what the HTTP
+    // helpers do): inject the chat this tab is viewing unless the caller
+    // already set one. commands that ignore chat_id simply ignore the field
+    let payload = data;
+    if (data && typeof data === 'object' && !Array.isArray(data) && data.chat_id === undefined) {
+        const chatId = currentChatId();
+        if (chatId) payload = { ...data, chat_id: chatId };
+    }
+
     try {
-        return window.socket.send(JSON.stringify(data));
+        return window.socket.send(JSON.stringify(payload));
     } catch (e) {
         return false
     }

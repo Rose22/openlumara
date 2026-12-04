@@ -292,13 +292,6 @@ async def create_fastapi(channel):
 
             if chat_id:
                 chat = await channel.chats.get(str(chat_id))
-            else:
-                ws_mgr = channel.websocket_manager
-                active_id = ws_mgr.resolve_chat_id()
-                if active_id:
-                    chat = await channel.chats.get(active_id)
-                if chat is None:
-                    chat = await channel.chats.get_focused()
 
             if chat is None:
                 return utils.api_result("no chat in context", success=False)
