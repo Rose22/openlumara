@@ -157,7 +157,7 @@ class Chat:
                 try:
                     cmd_response = await self.channel.commands.process_input(self, user_message, authorized=commands_authorized)
                 except Exception as e:
-                    self.log(self.channel.name, f"Error while executing command: {core.detail_error(e)}")
+                    self.channel.log(self.channel.name, f"Error while executing command: {core.detail_error(e)}")
                     # no need to add a message to context here, as process_input() already does that
                     return {"type": "error", "content": str(core.detail_error(e))}
 
@@ -176,7 +176,7 @@ class Chat:
                         else:
                             usr_msg_result = module.on_user_message(user_message)
                     except Exception as e:
-                        self.log("module error", f"{module_name}: in on_user_message(): {core.detail_error(e)}")
+                        self.channel.log("module error", f"{module_name}: in on_user_message(): {core.detail_error(e)}")
 
                     if usr_msg_result is False:
                         await self.messages.add({"role": "user", "content": user_message})
@@ -220,7 +220,7 @@ class Chat:
                     else:
                         module.on_assistant_message(assistant_message.get("content", ""))
                 except Exception as e:
-                    self.log("module error", f"{module_name}: in on_assistant_message(): {core.detail_error(e)}")
+                    self.channel.log("module error", f"{module_name}: in on_assistant_message(): {core.detail_error(e)}")
 
     async def send(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, **kwargs):
         """sends a message to the AI from within the current channel"""
@@ -256,7 +256,7 @@ class Chat:
             response = await self.channel.manager.API.send(processed["context"], use_tools=(not self.force_disable_tools), tools=self.override_tools, **kwargs)
         # handle any errors
         except core.api.APIError as e:
-            self.log("api", e)
+            self.channel.log("api", e)
             return {"role": "assistant", "content": str(e)}
 
         # make a copy of the response message and edit it
@@ -341,7 +341,7 @@ class Chat:
         try:
             user_message_token_estimation = await self.context.get_total_tokens()
         except Exception as e:
-            self.log_error("Error while trying to estimate token use", e)
+            self.channel.log_error("Error while trying to estimate token use", e)
             yield await self.throw_stream_error(f"Error while trying to estimate token use: {core.detail_error(e)}")
             return
 
@@ -367,7 +367,7 @@ class Chat:
 
                 # handle any errors
                 if token_type == "error":
-                    self.log(self.channel.name, f"Error: {token.get('content')}")
+                    self.channel.log(self.channel.name, f"Error: {token.get('content')}")
 
                     # add the content that has been accumulated so far, so that we don't lose incomplete messages
                     assistant_message = self._build_final_assistant_message(final_content, final_reasoning)
@@ -465,8 +465,8 @@ class Chat:
                 break
             except Exception as e:
                 # Always log full traceback for easier debugging
-                self.log(self.name, traceback.format_exc())
-                self.log(self.name, f"error in message consumer: {str(e)}")
+                self.channel.log(self.name, traceback.format_exc())
+                self.channel.log(self.name, f"error in message consumer: {str(e)}")
                 await asyncio.sleep(0.5)
 
     # Pushing / announcements / notifications
