@@ -28,6 +28,9 @@ async function simpleApiPost(url, content=null) {
     if (chatId && content && typeof content === 'object' && !Array.isArray(content) && content.chat_id === undefined) {
         content = { ...content, chat_id: chatId };
     }
+    if (chatId && content?.chat_id === undefined && !/[?&]chat_id=/.test(url)) {
+        url += (url.includes('?') ? '&' : '?') + 'chat_id=' + encodeURIComponent(chatId);
+    }
     raw_data = await(
         await fetch(url, {
             method: "POST",

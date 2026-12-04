@@ -675,16 +675,18 @@ CHAT_STORE = {
     },
 
     async load() {
-        await this.reloadCategories();
-        this.loadInputHistory();
-
         // on boot this tab has no chat selected, and the server no longer
         // hands out one: pick the most recently updated chat ourselves,
         // or open a fresh one when there are none. this selection has to
         // stay on the boot fast path: module panels poll selectedChat with
         // a capped retry budget and give up when it lands too late
+        const categoriesReady = this.reloadCategories();
+        this.loadInputHistory();
+
         const first = await simpleApiFetch('/api/chats?limit=1');
         const firstId = first?.messages?.[0]?.id;
+
+        await categoriesReady;
 
         if (firstId) {
             await this.loadChat(firstId);
