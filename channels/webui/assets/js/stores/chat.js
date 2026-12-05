@@ -1326,8 +1326,8 @@ CHAT_STORE = {
     async send(text) {
         stream = Alpine.store('stream');
 
-        if (stream.isStreaming()) {
-            await Alpine.store('ui').toast('A stream is already running.');
+        if (stream.isStreamingChat(this.selectedChat)) {
+            await Alpine.store('ui').toast('This chat is already streaming.');
             return;
         }
 
@@ -1409,8 +1409,8 @@ CHAT_STORE = {
         const turn = this.turnAt(turnIndex);
         if (!turn) return;
 
-        if (stream.isStreaming()) {
-            await Alpine.store('ui').toast('A stream is already running.');
+        if (stream.isStreamingChat(this.selectedChat)) {
+            await Alpine.store('ui').toast('This chat is already streaming.');
             return;
         }
 

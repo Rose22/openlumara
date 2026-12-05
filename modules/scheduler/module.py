@@ -323,7 +323,8 @@ Use tools if needed. For simple reminders, do not use tools.
                 stream = self.manager.API.send_stream(
                     final_messages,
                     use_tools=True,
-                    tools=tools
+                    tools=tools,
+                    owner=chat
                 )
 
                 if stream:

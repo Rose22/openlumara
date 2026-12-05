@@ -43,8 +43,8 @@ async def op_chat_delete(channel, chat_id):
     ws_mgr.reset_streams(chat_id)
     ws_mgr.stream_states.pop(chat_id, None)
 
-    if ws_mgr.active_stream_chat_id == chat_id:
-        ws_mgr.active_stream_chat_id = None
+    ws_mgr.stream_tasks.pop(chat_id, None)
+    ws_mgr.stream_indexes.pop(chat_id, None)
 
     # don't leave the focus pointer (used by single-chat channels and
     # module pushes) dangling at a chat that no longer exists

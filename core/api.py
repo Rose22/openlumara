@@ -813,8 +813,10 @@ class APIClient():
                 return True
         return False
 
-    async def cancel(self):
+    async def cancel(self, owner=None):
         active = list(self._active_requests)
+        if owner is not None:
+            active = [r for r in active if r.owner is owner]
         if not active:
             return False
 

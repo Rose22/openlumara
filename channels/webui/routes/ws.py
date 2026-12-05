@@ -80,7 +80,11 @@ def register(app, channel):
                             # keepalive ping
                             await websocket.send_json({"type": "pong"})
                         case "stop":
-                            if channel:
+                            chat_id = data.get("chat_id")
+                            chat = await channel.chats.get(str(chat_id)) if chat_id else None
+                            if chat is not None:
+                                await channel.manager.API.cancel(owner=chat)
+                            else:
                                 await channel.manager.API.cancel()
 
                         case "reload_messages":

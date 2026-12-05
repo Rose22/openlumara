@@ -16,8 +16,8 @@ class WebSocketManager:
     def __init__(self, channel):
         self.channel = channel
         self.active_connections = []
-        self.active_stream_task = None
-        self.active_stream_chat_id = None
+        self.stream_tasks = {}
+        self.stream_indexes = {}
         self.streaming_chat_ids = []
         self.webui_ready = False
         self.stream_states = {}
@@ -65,13 +65,6 @@ class WebSocketManager:
         if chat_id in self.streaming_chat_ids:
             self.streaming_chat_ids.remove(chat_id)
             await self.broadcast_stream_status()
-
-    def stream_is_running(self):
-        if self.active_stream_task is not None and not self.active_stream_task.done():
-            return True
-        if self.streaming_chat_ids:
-            return True
-        return any(state != "idle" for state in self.stream_states.values())
 
     def begin_stream(self, chat_id=None):
         self._next_stream_id += 1
@@ -309,7 +302,6 @@ class WebSocketManager:
 
     async def _stream_task(self, chat, message: str, index, files: list = None):
         chat_id = chat.get("id")
-        self.channel._ws_stream_index = index
 
         try:
             await chat.push_stream(
@@ -320,8 +312,8 @@ class WebSocketManager:
                 )
             )
         finally:
-            if self.active_stream_chat_id == chat_id:
-                self.active_stream_chat_id = None
+            self.stream_tasks.pop(chat_id, None)
+            self.stream_indexes.pop(chat_id, None)
 
             await self.broadcast({
                 "type": "stream_complete",
@@ -340,36 +332,27 @@ class WebSocketManager:
             })
             return
 
-        if self.stream_is_running():
-            if self.is_streaming_chat(chat_id):
-                return
-
-            busy_titles = [t for t in (await self.resolve_chat_titles()).values() if t]
-            busy = " / ".join(busy_titles) if busy_titles else "another chat"
-            await self.send_to(websocket, {
-                "type": "message_blocked",
-                "streaming_chat_ids": list(self.streaming_chat_ids),
-                "content": message,
-                "error": f"a stream is running in '{busy}' - wait for it or switch to it"
-            })
+        if self.is_streaming_chat(chat_id):
             return
 
         await channel.chats.set_focus(chat_id)
-        self.active_stream_chat_id = chat_id
         await self.register_stream(chat_id)
 
         await self.set_stream_state("message_sending", chat_id)
 
         next_index = len(await chat.messages.get())
+        self.stream_indexes[chat_id] = next_index
 
         try:
-            self.active_stream_task = asyncio.create_task(self._stream_task(chat, message, next_index, files=files))
+            self.stream_tasks[chat_id] = asyncio.create_task(self._stream_task(chat, message, next_index, files=files))
         except asyncio.CancelledError:
-            self.active_stream_chat_id = None
+            self.stream_tasks.pop(chat_id, None)
+            self.stream_indexes.pop(chat_id, None)
             await self.set_stream_state("idle", chat_id)
             await self.unregister_stream(chat_id)
         except Exception as e:
-            self.active_stream_chat_id = None
+            self.stream_tasks.pop(chat_id, None)
+            self.stream_indexes.pop(chat_id, None)
             await self.set_stream_state("idle", chat_id)
             await self.unregister_stream(chat_id)
             channel.log(channel.name, f"Background stream error: {core.detail_error(e)}")

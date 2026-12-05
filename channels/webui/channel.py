@@ -55,9 +55,6 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
     """A full-featured, modern webUI for OpenLumara, providing you with a privacy-friendly option that doesn't depend on any external chat providers"""
     version = 2.0
 
-    # stream index registered by the ws stream-start handler; -1 = none
-    _ws_stream_index = -1
-
     dependencies = [
         "fastapi==0.162.0",
         "starlette==1.10.0",
@@ -421,9 +418,12 @@ Edit the config file for this, or use /config
 
     async def _resolve_prompt(self, event: dict):
         ws_mgr = self.websocket_manager
-        # prompts arise from a running stream: route them to its chat.
-        # without one, the event stays chat-less and any tab may answer
-        chat_id = ws_mgr.active_stream_chat_id
+        # prompts arise from a running stream: route them to the most
+        # recently started stream's chat. without one, the event stays
+        # chat-less and any tab may answer
+        chat_id = None
+        if ws_mgr.stream_tasks:
+            chat_id = list(ws_mgr.stream_tasks)[-1]
         event["chat_id"] = chat_id
 
         future = asyncio.get_running_loop().create_future()
@@ -483,7 +483,7 @@ Edit the config file for this, or use /config
             lane["attach_step"] = attach_step
 
         user_message_confirmed = False
-        index = self._ws_stream_index
+        index = self.websocket_manager.stream_indexes.get(chat_id, -1)
 
         async def grouped_events():
             async for event in self.turncollector.group_stream(stream):

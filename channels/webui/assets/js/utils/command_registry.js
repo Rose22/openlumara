@@ -37,7 +37,7 @@ function coreCommands() {
     const S = () => Alpine.store('settings');
     const U = () => Alpine.store('ui');
     const C = () => Alpine.store('chat');
-    const noStream = () => !Alpine.store('stream').isStreaming();
+    const noStream = () => !Alpine.store('stream').isStreamingChat(Alpine.store('chat').selectedChat);
 
     const openSettings = async (cat) => {
         if (window.ADMIN_SETTINGS_DISABLED) { U().toast('Admin settings are disabled'); return; }
@@ -98,7 +98,7 @@ function coreCommands() {
         },
         {
             id: 'stop_generation', label: 'Stop generation', group: 'Chat', icon: 'stop',
-            enabled: () => Alpine.store('stream').isStreaming(),
+            enabled: () => Alpine.store('stream').isStreamingChat(Alpine.store('chat').selectedChat),
             run: () => stopActiveStream()
         },
         {
