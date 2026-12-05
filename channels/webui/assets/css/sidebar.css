@@ -394,6 +394,7 @@ body:has(.sidebar-resizer:active) {
         width: 100%;
         overflow-x: hidden;
         overflow-y: auto;
+        overflow-anchor: none;
         gap: 4px;
 
         .day-group {
@@ -789,7 +790,6 @@ body:has(.sidebar-resizer:active) {
     }
 
     .stream-jump {
-        position: relative;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
@@ -797,9 +797,6 @@ body:has(.sidebar-resizer:active) {
         gap: 5px;
         margin: 0;
         box-sizing: border-box;
-        height: 4.3rem;
-        min-height: 4.3rem;
-        max-height: 4.3rem;
         padding: 6px 12px 7px 12px;
         background: color-mix(in srgb, var(--accent) 8%, transparent);
         border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border-color));
@@ -847,116 +844,58 @@ body:has(.sidebar-resizer:active) {
             font-weight: 500;
         }
 
-        .stream-jump-count {
-            flex-shrink: 0;
-            padding: 1px 6px;
-            border-radius: 999px;
-            background: color-mix(in srgb, var(--accent) 20%, transparent);
-            color: var(--accent);
-            font-size: 0.7rem;
-        }
-
-        .stream-jump-peek {
-            padding-left: 20px;
-            font-size: 0.7rem;
-            line-height: 1.35;
-            color: color-mix(in srgb, var(--text-secondary) 75%, transparent);
-            white-space: pre-line;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            overflow-wrap: break-word;
-
-            &::after {
-                content: '▌';
-                color: var(--accent);
-                animation: streamJumpCaretBlink 0.9s steps(2, start) infinite;
-            }
-        }
-
-        .stream-jump-bars {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            padding-left: 20px;
-            padding-bottom: 2px;
-
-            .bar {
-                height: 6px;
-                border-radius: 3px;
-                background: linear-gradient(90deg,
-                    color-mix(in srgb, var(--accent) 5%, transparent),
-                    color-mix(in srgb, var(--accent) 30%, transparent),
-                    color-mix(in srgb, var(--accent) 5%, transparent));
-                background-size: 300px 100%;
-                animation: streamJumpShimmer 1.4s linear infinite;
-
-                &.short {
-                    width: 60%;
-                    animation-duration: 1.7s;
-                }
-            }
-        }
-
-        .stream-jump-status {
+        .stream-jump-oneline {
             display: flex;
             align-items: center;
             gap: 6px;
             padding-left: 20px;
+            min-width: 0;
             font-size: 0.7rem;
-            line-height: 1.35;
+            line-height: 1.3;
+            color: color-mix(in srgb, var(--text-secondary) 75%, transparent);
+        }
+
+        .stream-jump-text {
+            flex: 1;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .stream-jump-text.stream-accent {
             color: var(--accent);
+        }
 
-            .stream-jump-status-icon {
-                display: inline-flex;
-                flex-shrink: 0;
-                color: var(--accent);
-                animation: streamJumpStatusPulse 1.1s ease-in-out infinite;
-
-                svg {
-                    width: 12px;
-                    height: 12px;
-                }
-            }
-
-            .stream-jump-status-text {
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
+        .stream-jump-line {
+            flex: 1;
+            min-width: 0;
+            height: 5px;
+            border-radius: 3px;
+            background: linear-gradient(90deg,
+                color-mix(in srgb, var(--accent) 5%, transparent),
+                color-mix(in srgb, var(--accent) 30%, transparent),
+                color-mix(in srgb, var(--accent) 5%, transparent));
+            background-size: 300px 100%;
+            animation: streamJumpShimmer 1.4s linear infinite;
         }
 
         .stream-jump-progress {
-            position: absolute;
-            left: 1px;
-            right: 1px;
-            bottom: 1px;
             height: 3px;
+            border-radius: 2px;
             overflow: hidden;
-            border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-            background: color-mix(in srgb, var(--accent) 10%, transparent);
-
-            .stream-jump-progress-fill {
-                display: block;
-                height: 100%;
-                border-radius: inherit;
-                background: linear-gradient(90deg,
-                    color-mix(in srgb, var(--accent) 45%, transparent),
-                    var(--accent));
-                transition: width 0.35s ease;
-            }
+            background: color-mix(in srgb, var(--accent) 12%, transparent);
         }
-    }
 
-    @keyframes streamJumpStatusPulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.45; }
-    }
-
-    @keyframes streamJumpCaretBlink {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0; }
+        .stream-jump-progress-fill {
+            display: block;
+            height: 100%;
+            border-radius: inherit;
+            background: linear-gradient(90deg,
+                color-mix(in srgb, var(--accent) 45%, transparent),
+                var(--accent));
+            transition: width 0.35s ease;
+        }
     }
 
     @keyframes streamJumpShimmer {
@@ -1642,10 +1581,90 @@ body:has(.sidebar-resizer:active) {
     #chat-list .item.is-streaming,
     #chat-list .item.activity-pulse,
     #chat-list .sidebar-streaming-icon svg,
+    #chat-list .item .item-stream-peek .item-stream-line,
     #chat-list .stream-jump .stream-jump-icon svg,
-    #chat-list .stream-jump .stream-jump-peek::after,
-    #chat-list .stream-jump .stream-jump-bars .bar,
-    #chat-list .stream-jump .stream-jump-status .stream-jump-status-icon {
+    #chat-list .stream-jump .stream-jump-line {
         animation: none;
     }
+}
+
+#chat-list .stream-jump-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+    max-height: 45vh;
+    overflow-y: auto;
+}
+
+#chat-list .special-area {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex-shrink: 0;
+    margin-bottom: 4px;
+}
+
+#chat-list .special-label {
+    color: var(--accent);
+}
+
+#chat-list .custom-count {
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    font-size: 0.65rem;
+    flex-shrink: 0;
+}
+
+#chat-list .chats .custom-entry .item-actions {
+    flex: 0 0 auto;
+}
+
+#chat-list .chats .item.special-card {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-left: 3px solid var(--accent);
+    box-shadow: 0 1px 8px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+#chat-list .chats .item.special-card:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+#chat-list .item .item-stream-peek {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    min-width: 0;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    color: color-mix(in srgb, var(--text-secondary) 75%, transparent);
+}
+
+#chat-list .item .item-stream-peek .item-stream-text {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#chat-list .item .item-stream-peek .item-stream-text.stream-accent {
+    color: var(--accent);
+}
+
+#chat-list .item .item-stream-peek .item-stream-line {
+    flex: 1;
+    min-width: 0;
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--accent) 5%, transparent),
+        color-mix(in srgb, var(--accent) 30%, transparent),
+        color-mix(in srgb, var(--accent) 5%, transparent));
+    background-size: 300px 100%;
+    animation: streamJumpShimmer 1.4s linear infinite;
 }

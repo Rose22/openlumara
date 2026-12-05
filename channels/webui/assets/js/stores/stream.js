@@ -17,6 +17,20 @@ let STREAM_STORE = {
         return Boolean(chatId) && (this.streamingChatIds ?? []).includes(chatId);
     },
 
+    entryVisible: {},
+
+    setEntryVisible(chatId, visible) {
+        if (visible) {
+            this.entryVisible[chatId] = true;
+        } else {
+            delete this.entryVisible[chatId];
+        }
+    },
+
+    isEntryVisible(chatId) {
+        return Boolean(this.entryVisible[chatId]);
+    },
+
     // attach_step 0 == spawned before the parent's first step
     nestedChildren(parentStreamId, attachStep) {
         if (parentStreamId == null) return [];
@@ -51,4 +65,64 @@ let STREAM_STORE = {
         this.pendingConfirm = null;
         this.pendingWizard = null;
     }
+}
+
+function streamCardData(chatId) {
+    return {
+        sid: chatId,
+        title() {
+            const t = Alpine.store('stream').chatTitles[this.sid];
+            return t || 'generating..';
+        },
+        peek() {
+            return Alpine.store('chat').peekPreview(this.sid);
+        },
+        peekLine() {
+            const raw = this.peek();
+            if (!raw) return '';
+            const lines = raw.trimEnd().split('\n');
+            return lines[lines.length - 1] || '';
+        },
+        state() {
+            return (Alpine.store('stream').chatStates ?? {})[this.sid] || '';
+        },
+        toolBusy() {
+            const s = this.state();
+            return s === 'calling_tools' || s === 'processing_tools';
+        },
+        thinking() {
+            return this.state() === 'thinking';
+        },
+        pct() {
+            if (this.state() !== 'processing') return null;
+            const p = (Alpine.store('stream').chatProgress ?? {})[this.sid];
+            return p && p.percent > 0 ? Math.min(p.percent, 100) : null;
+        }
+    };
+}
+
+function peekVisibilityData(chatId) {
+    return {
+        peekObserver: null,
+        initPeek(el) {
+            let peekVisible = false;
+            const observer = new IntersectionObserver((obs) => {
+                const ratio = obs[0].intersectionRatio;
+                const next = peekVisible ? ratio > 0.15 : ratio > 0.5;
+                if (next !== peekVisible) {
+                    peekVisible = next;
+                    Alpine.store('stream').setEntryVisible(chatId, next);
+                }
+            }, { root: el.closest('.chats'), threshold: [0, 0.15, 0.5, 1] });
+            observer.observe(el);
+            this.peekObserver = observer;
+        },
+        destroy() {
+            if (this.peekObserver) {
+                this.peekObserver.disconnect();
+                this.peekObserver = null;
+            }
+            Alpine.store('stream').setEntryVisible(chatId, false);
+        }
+    };
 }

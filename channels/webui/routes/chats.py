@@ -176,6 +176,8 @@ def register(app, channel):
         counts = {}
         newest = {}
         for chat in listing.chats_for_category(channel, category, tags):
+            if listing.is_custom_chat(chat):
+                continue
             updated = chat.get("updated", "")
             key = listing.group_key(updated, tz_offset)
             day = listing.local_day(updated, tz_offset)
@@ -204,6 +206,7 @@ def register(app, channel):
         day_chats = [
             c for c in listing.chats_for_category(channel, category, tags)
             if listing.group_key(c.get("updated", ""), tz_offset) == day
+            and not listing.is_custom_chat(c)
         ]
 
         paginated = day_chats[offset:offset + limit]
@@ -214,6 +217,22 @@ def register(app, channel):
             "has_more": has_more,
             "count": len(day_chats)
         }, success=True)
+
+    @app.get("/api/chats/custom")
+    async def get_custom_chats(request: fastapi.Request):
+        """all custom-id chats for the sidebar's custom shelf, newest first"""
+        category = request.query_params.get("category", None)
+        tags = request.query_params.getlist("tags")
+
+        custom_chats = [
+            c for c in listing.chats_for_category(channel, category, tags)
+            if listing.is_custom_chat(c)
+        ]
+        custom_chats.sort(key=lambda c: c.get("updated", ""), reverse=True)
+
+        return utils.api_result(
+            [listing.project_chat(c) for c in custom_chats], success=True
+        )
 
     @app.get("/api/chats/categories")
     async def get_chat_categories():

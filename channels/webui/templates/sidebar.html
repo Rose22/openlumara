@@ -343,8 +343,97 @@
     <div class="chats">
         {{ extension_slot("top_of_chat_list") }}
 
+        <div class="special-area" x-cloak
+            x-show="!$store.chat.searching && ($store.chat.customChats ?? []).length > 0">
+            <template x-for="chat in $store.chat.unreadSpecialChats()" :key="'unread-' + chat.id">
+                <div class="item special-card"
+                    :id="`chat-${chat.id}`"
+                    x-data="Object.assign({}, peekVisibilityData(chat.id))"
+                    x-init="initPeek($el)"
+                    :class="{
+                        'active': chat.id === $store.chat.selectedChat,
+                        'is-streaming': $store.stream.isStreamingChat(chat.id)
+                    }"
+                    @click="$store.chat.loadChat(chat.id); if ($store.ui.isMobile) { $store.ui.showSidebar = false; }">
+                    <span class="activity-dot" title="Activity in this chat" aria-label="New activity"></span>
+                    <div>
+                        <span class="title" x-text="chat.title || chat.id"></span>
+                        <div class="item-stream-peek" x-cloak
+                            x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && $store.stream.isEntryVisible(chat.id)"
+                            x-collapse
+                            x-data="streamCardData(chat.id)">
+                            <span class="item-stream-text stream-accent" x-show="thinking()">thinking…</span>
+                            <span class="item-stream-text stream-accent" x-show="toolBusy()">calling tool…</span>
+                            <span class="item-stream-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+                            <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            <div class="day-group">
+                <button type="button" class="day-header"
+                    :class="{ 'expanded': $store.chat.customSectionOpen }"
+                    @click="$store.chat.toggleCustomSection()">
+                    <svg class="day-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="10" height="10"><path fill="currentColor" d="M4 1l5 5-5 5z"/></svg>
+                    <span class="day-label special-label">★ special</span>
+                    <span class="custom-count" x-cloak
+                        x-show="$store.chat.unreadSpecialChats().length > 0"
+                        x-text="$store.chat.unreadSpecialChats().length"></span>
+                </button>
+                <div class="day-chats" x-cloak x-show="$store.chat.customSectionOpen" x-collapse>
+                    <template x-for="chat in $store.chat.groupedSpecialChats()" :key="'grouped-' + chat.id">
+                        <div class="item custom-entry"
+                            :id="`chat-${chat.id}`"
+                            x-data="Object.assign({ menuOpen: false, menuTop: 0, menuLeft: 0 }, peekVisibilityData(chat.id))"
+                            x-init="initPeek($el)"
+                            :class="{
+                                'active': chat.id === $store.chat.selectedChat,
+                                'is-streaming': $store.stream.isStreamingChat(chat.id)
+                            }"
+                            @click="
+                                $store.chat.loadChat(chat.id);
+                                if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
+                            "
+                            @contextmenu.prevent="menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true">
+                            <span class="sidebar-streaming-icon" x-cloak
+                                x-show="$store.stream.isStreamingChat(chat.id)"
+                                title="Generating.." aria-label="Generating">{% include 'svg/streaming.svg' %}</span>
+                            <div>
+                                <span class="title" x-text="chat.title || chat.id"></span>
+                                <div class="item-stream-peek" x-cloak
+                                    x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && $store.stream.isEntryVisible(chat.id)"
+                                    x-collapse
+                                    x-data="streamCardData(chat.id)">
+                                    <span class="item-stream-text stream-accent" x-show="thinking()">thinking…</span>
+                                    <span class="item-stream-text stream-accent" x-show="toolBusy()">calling tool…</span>
+                                    <span class="item-stream-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+                                    <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+                                </div>
+                            </div>
+                            <div class="item-actions" @click.stop :class="{ 'menu-open': menuOpen }">
+                                <button class="action-btn" :class="{ active: menuOpen }" title="Actions"
+                                    @click.stop="const r = $el.getBoundingClientRect(); menuTop = r.bottom + 4; menuLeft = Math.max(8, r.right - 176); menuOpen = !menuOpen">
+                                    {% include 'svg/more_vertical.svg' %}
+                                </button>
+                                <template x-teleport="body">
+                                    <div class="chat-action-menu" x-show="menuOpen"
+                                        :style="`top: ${menuTop}px; left: ${menuLeft}px`"
+                                        @click.stop @click.away="menuOpen = false">
+                                        <button class="danger" @click="$store.chat.deleteChat(chat.id); menuOpen = false">
+                                            {% include 'svg/trash.svg' %}
+                                            Delete
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
         <!-- per-tab empty state (search has its own, above) -->
-        <template x-if="!$store.chat.searching && $store.chat.visibleGroups().length === 0">
+        <template x-if="!$store.chat.searching && $store.chat.visibleGroups().length === 0 && ($store.chat.customChats ?? []).length === 0">
             <div class="item time-tab-empty" x-text="
                 $store.chat.timeTab === 'today' ? 'no chats today yet'
                 : $store.chat.timeTab === 'week' ? 'nothing this week'
@@ -381,14 +470,14 @@
                         <template x-for="chat in group.chats" :key="chat.id">
                     <!-- give selected chats a nice border via the CSS class -->
                     <div
-                        x-data="{
+                        x-data="Object.assign({
                             active: false,
                             renaming: false,
                             renameValue: '',
                             menuOpen: false,
                             menuTop: 0,
                             menuLeft: 0
-                        }"
+                        }, peekVisibilityData(chat.id))"
                         @contextmenu.prevent="menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
                         :id="`chat-${chat.id}`"
                         class="item"
@@ -404,13 +493,7 @@
                                 if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
                             }
                         "
-                        x-init="
-                            $nextTick(() => {
-                                if (chat.id === $store.chat.selectedChat) {
-                                    $el.scrollIntoView({ behavior: 'smooth' });
-                                }
-                            })
-                        "
+                        x-init="initPeek($el)"
                     >
                         <div>
                             <div class="title-row">
@@ -498,6 +581,16 @@
                             <template x-if="$store.chat.searching && $store.chat.searchInContent && (chat.snippets_highlighted ?? []).length > 0">
                                 <div class="snippet snippet-3" x-html="chat.snippets_highlighted[0]"></div>
                             </template>
+
+                            <div class="item-stream-peek" x-cloak
+                                x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && !renaming && $store.stream.isEntryVisible(chat.id)"
+                                x-collapse
+                                x-data="streamCardData(chat.id)">
+                                <span class="item-stream-text stream-accent" x-show="thinking()">thinking…</span>
+                                <span class="item-stream-text stream-accent" x-show="toolBusy()">calling tool…</span>
+                                <span class="item-stream-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+                                <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+                            </div>
                         </div>
                     </div>
                         </template>
@@ -514,49 +607,22 @@
 
     </div>
 
-    <button type="button" class="stream-jump"
-        x-data="{
-            otherStreams() { return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat); },
-            targetId() { return this.otherStreams()[0] ?? null; },
-            targetTitle() { const t = this.targetId(); return t ? ($store.stream.chatTitles[t] || '') : ''; },
-            peek() { const t = this.targetId(); return t ? $store.chat.peekPreview(t) : ''; },
-            targetState() { const t = this.targetId(); return t ? (($store.stream.chatStates ?? {})[t] || '') : ''; },
-            toolBusy() { const s = this.targetState(); return s === 'calling_tools' || s === 'processing_tools'; },
-            thinking() { return this.targetState() === 'thinking'; },
-            targetPct() {
-                const t = this.targetId();
-                if (!t || this.targetState() !== 'processing') return null;
-                const p = ($store.stream.chatProgress ?? {})[t];
-                return p && p.percent > 0 ? Math.min(p.percent, 100) : null;
+    <div class="stream-jump-stack" x-data="{
+            fallbackChats() {
+                return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat && !$store.stream.isEntryVisible(id));
             }
         }"
-        x-show="otherStreams().length > 0"
+        x-show="fallbackChats().length > 0"
         x-cloak
-        @click="$store.chat.jumpToStreamingChat()"
     >
-        <span class="stream-jump-top">
-            <span class="stream-jump-icon">{% include 'svg/streaming.svg' %}</span>
-            <span class="stream-jump-label"
-                x-text="targetTitle() || (otherStreams().length > 1 ? 'streaming in other chats..' : 'generating in another chat..')"></span>
-            <span class="stream-jump-count" x-show="otherStreams().length > 1" x-text="otherStreams().length"></span>
-        </span>
-        <span class="stream-jump-status" x-show="thinking()">
-            <span class="stream-jump-status-icon">{% include 'svg/thought_bubble.svg' %}</span>
-            <span class="stream-jump-status-text">thinking…</span>
-        </span>
-        <span class="stream-jump-status" x-show="toolBusy()">
-            <span class="stream-jump-status-icon">{% include 'svg/wrench.svg' %}</span>
-            <span class="stream-jump-status-text">calling tool…</span>
-        </span>
-        <span class="stream-jump-peek" x-show="peek() && !thinking() && !toolBusy()" x-text="peek()"></span>
-        <span class="stream-jump-bars" x-show="!peek() && !thinking() && !toolBusy()">
-            <span class="bar"></span>
-            <span class="bar short"></span>
-        </span>
-        <span class="stream-jump-progress" x-show="targetPct() !== null">
-            <span class="stream-jump-progress-fill" :style="`width: ${targetPct()}%`"></span>
-        </span>
-    </button>
+        <template x-for="streamId in fallbackChats()" :key="'sj-' + streamId">
+            <button type="button" class="stream-jump"
+                x-data="streamCardData(streamId)"
+                @click="$store.chat.loadChat(streamId)">
+                {% include 'sidebar/stream_card.html' %}
+            </button>
+        </template>
+    </div>
 
 </div>
 

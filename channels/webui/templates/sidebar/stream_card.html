@@ -1,0 +1,13 @@
+<span class="stream-jump-top">
+    <span class="stream-jump-icon">{% include 'svg/streaming.svg' %}</span>
+    <span class="stream-jump-label" x-text="title()"></span>
+</span>
+<span class="stream-jump-oneline">
+    <span class="stream-jump-text stream-accent" x-show="thinking()">thinking…</span>
+    <span class="stream-jump-text stream-accent" x-show="toolBusy()">calling tool…</span>
+    <span class="stream-jump-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+    <span class="stream-jump-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+</span>
+<span class="stream-jump-progress" x-show="pct() !== null">
+    <span class="stream-jump-progress-fill" :style="`width: ${pct()}%`"></span>
+</span>

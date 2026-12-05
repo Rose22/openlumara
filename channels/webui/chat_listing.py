@@ -12,8 +12,16 @@ CHAT_LIST_FIELDS = (
     "messages_found", "message_snippets",
 )
 
+GENERATED_CHAT_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{8}$")
+
+def is_custom_chat(chat):
+    if (chat.get("metadata") or {}).get("custom_chat"):
+        return True
+    return not GENERATED_CHAT_ID_RE.match(str(chat.get("id") or ""))
+
 def project_chat(chat, extra_fields=()):
     projected = {key: chat.get(key) for key in CHAT_LIST_FIELDS if key in chat}
+    projected["custom"] = is_custom_chat(chat)
     for key in extra_fields:
         if key in chat:
             projected[key] = chat[key]

@@ -958,6 +958,9 @@ CHAT_STORE = {
     async reloadDayGroups() {
         const gen = ++this.dayFetchGen;
 
+        const scroller = document.querySelector('.chats');
+        const keepScroll = scroller ? scroller.scrollTop : 0;
+
         // tagParam() narrows day counts to the active tag filter
         const groupList = await simpleApiFetch(
             `/api/chats/days?tz_offset=${this.tzOffset()}${this.catParam()}${this.tagParam()}`
@@ -978,7 +981,7 @@ CHAT_STORE = {
                     g.chats.some(c => c.id === this.selectedChat);
                 if (!touched) continue;
 
-                g.chats = [];
+                g.swapNext = true;
                 g.offset = 0;
                 g.hasMore = g.count > 0;
                 g.loaded = false;
@@ -1007,6 +1010,43 @@ CHAT_STORE = {
         await Promise.all(
             this.dayGroups.filter(needsFetch).map(g => this.ensureDayChatsFilled(g))
         );
+
+        await this.loadCustomChats();
+
+        if (scroller) {
+            scroller.scrollTop = keepScroll;
+        }
+    },
+
+    customChats: [],
+    customSectionOpen: localStorage.getItem('sidebarCustomOpen') !== 'false',
+
+    toggleCustomSection() {
+        this.customSectionOpen = !this.customSectionOpen;
+        localStorage.setItem('sidebarCustomOpen', String(this.customSectionOpen));
+    },
+
+    isSpecialUnread(chat) {
+        return Boolean(chat && this.activityChats[chat.id] && chat.id !== this.selectedChat);
+    },
+
+    unreadSpecialChats() {
+        return (this.customChats ?? []).filter(c => this.isSpecialUnread(c));
+    },
+
+    groupedSpecialChats() {
+        return (this.customChats ?? []).filter(c => !this.isSpecialUnread(c));
+    },
+
+    async loadCustomChats() {
+        try {
+            const result = await simpleApiFetch(
+                `/api/chats/custom?tz_offset=${this.tzOffset()}${this.catParam()}${this.tagParam()}`
+            );
+            this.customChats = result ?? [];
+        } catch (err) {
+            this.customChats = [];
+        }
     },
 
     // one page for a day group; true = progress, false = nothing more can load
@@ -1034,7 +1074,12 @@ CHAT_STORE = {
 
         if (!result) { group.hasMore = false; return false; }
 
-        group.chats.push(...result.messages);
+        if (group.swapNext) {
+            group.swapNext = false;
+            group.chats = result.messages;
+        } else {
+            group.chats.push(...result.messages);
+        }
         group.offset += result.messages.length;
         group.hasMore = result.has_more;
         group.loaded = true;
@@ -1093,6 +1138,16 @@ CHAT_STORE = {
     },
 
     async ensureChatVisible(chatId) {
+        const found = await this._revealChatGroup(chatId);
+        if (found) {
+            await this.scrollEntryIntoView(chatId);
+        }
+        return found;
+    },
+
+    async _revealChatGroup(chatId) {
+        if ((this.customChats ?? []).some(c => c.id === chatId)) { return true; }
+
         for (const group of this.dayGroups) {
             if (group.chats.some(c => c.id === chatId)) {
                 this.collapsedDays[group.key] = false;
@@ -1118,6 +1173,14 @@ CHAT_STORE = {
         }
 
         return false;
+    },
+
+    async scrollEntryIntoView(chatId) {
+        await Alpine.nextTick();
+        const el = document.getElementById(`chat-${chatId}`);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     },
 
     async newChat(category = null, title = null, tags = []) {
