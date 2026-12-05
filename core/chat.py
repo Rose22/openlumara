@@ -371,7 +371,7 @@ class Chat:
 
         # and stream the response to the caller of this method
         try:
-            stream = self.channel.manager.API.send_stream(processed.get("context"), **kwargs)
+            stream = self.channel.manager.API.send_stream(processed.get("context"), owner=self, **kwargs)
         except Exception as e:
             yield await self.throw_stream_error(f"Error while starting stream: {core.detail_error(e)}")
             return

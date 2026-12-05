@@ -349,7 +349,8 @@ Hard rules:
 
             # request the stream
             stream = self.channel.manager.API.send_stream(
-                compress_context + [{"role": "user", "content": compress_prompt}]
+                compress_context + [{"role": "user", "content": compress_prompt}],
+                owner=self.chat
             )
 
             # send the stream into the current channel

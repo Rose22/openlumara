@@ -141,7 +141,7 @@ class ToolcallManager:
         for tool_call_dict in repaired_tool_calls:
             # a cancel that arrives mid-batch must not
             # fire the remaining tools first.
-            if self.channel.manager.API.cancel_request:
+            if self.channel.manager.API.is_cancelled(chat):
                 return
 
             tool_name = tool_call_dict['function']['name']
@@ -315,7 +315,7 @@ class ToolcallManager:
             yield {"type": "tool", "tool_call_id": tool_call_dict['id'], "content": func_response_str}
             await ctx_add(tool_response)
 
-        if self.channel.manager.API.cancel_request:
+        if self.channel.manager.API.is_cancelled(chat):
             await chat.push("toolcalling chain cancelled", defer=False)
             return
 
@@ -333,9 +333,10 @@ class ToolcallManager:
             async for token in self.channel.manager.API.send_stream(
                 (context if context else await chat.context.get(system_prompt=True, end_prompt=False)),
                 use_tools=(not chat.force_disable_tools),
-                tools=chat.override_tools
                 # override_tools is None if there are no overrides, which triggers
                 # the fallback which just uses the global tools list in manager
+                tools=chat.override_tools,
+                owner=chat
             ):
                 token_type = token.get("type")
 

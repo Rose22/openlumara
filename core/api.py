@@ -8,6 +8,36 @@ import ssl
 import time
 import urllib.parse
 
+class APIHandle:
+    """
+    a handle for streams and API responses, used to handle concurrent requests
+    the design is:
+        - if concurrency is off, only one stream should run at a time, and if any further requests are made, they get queued.
+        - if concurrency is on, then up to the configured amount of concurrent streams may run at once, but if that amount is exceeded, the request gets queued
+    """
+
+    def __init__(self, request_obj=None, owner=None):
+        # owner = an object that owns this handle, can be anything
+        # usually a chat or channel
+        self.owner = owner
+        self.request = request_obj
+
+        self.cancelled = False
+        self.is_streaming = False
+        self.task = None
+
+    async def cancel(self):
+        self.cancelled = True
+
+        if self.task and not self.task.done():
+            self.task.cancel()
+
+        if self.request is not None:
+            try:
+                self.request.close()
+            except Exception:
+                pass
+
 class APIError(Exception):
     """Holds an error message, used for passing on to channels as a value, and raisable as an exception"""
     def __init__(self, message: str = None, exc = None):
@@ -46,24 +76,18 @@ class APIClient():
     RETRYABLE_STATUS_CODES = (408, 409, 425, 429, 500, 502, 503, 504)
 
     def __init__(self, manager):
-        # store a reference to the manager
+        # store a reference to the object Karens like to talk to
         self.manager = manager
 
+        self._active_requests = []
+        self._request_gate = None
+        self._request_gate_limit = None
         self.connected = False
-        self.is_streaming = False
 
         self._messages = []
 
-        self.cancel_request = False
-
-        # active low-level HTTP request task, used for reliable cancellation
-        self._request_task = None
-
         # guards session lifecycle against concurrent connect/disconnect calls
         self._connect_lock = asyncio.Lock()
-
-        # active streamed HTTP response, so cancel() can sever the SSE connection immediately
-        self._stream_response = None
 
         # the aiohttp session is the one HTTP client for everything
         self._session = None
@@ -399,6 +423,26 @@ class APIClient():
         return True
 
     # -------------------
+    # Helpers that gate concurrency
+    # -------------------
+    def _get_request_gate(self):
+        limit = 1 # 1 = no concurrency
+        if core.config.get("core", "enable_concurrency", default=False):
+            limit = core.config.get("core", "concurrent_streams", default=2)
+            if limit < 1:
+                limit = 1
+
+        # create the stream gate if it doesn't exist
+        # or if the limit setting changed
+        if self._request_gate is None or (
+                self._request_gate_limit != limit and not self._active_requests
+        ):
+            self._request_gate = asyncio.Semaphore(limit)
+            self._request_gate_limit = limit
+
+        return self._request_gate
+
+    # -------------------
     # Requests
     # -------------------
     async def _post_chat_completion(self, payload, stream=False):
@@ -445,7 +489,7 @@ class APIClient():
             return True
         return False
 
-    async def _request(self, context, tools=None, stream=False, use_thinking=True, **kwargs):
+    async def _request(self, handle, context, tools=None, stream=False, use_thinking=True, **kwargs):
         """send a request to the LLM and return the response (dict, or an open SSE response when streaming)"""
 
         if not context:
@@ -553,19 +597,19 @@ class APIClient():
                 try:
                     # if at this point a cancel was already requested,
                     # it was likely from a toolcalling chain, so abort EVERYTHING
-                    if self.cancel_request:
+                    if handle.cancelled:
                         raise asyncio.CancelledError("Request cancelled")
 
                     request_task = asyncio.create_task(self._post_chat_completion(req, stream=stream))
                     # keep a reference so cancel() can abort a request that
                     # is still in-flight (before streaming started)
-                    self._request_task = request_task
+                    handle.task = request_task
 
                     # wrap the request in a task that we can poll for cancellation,
                     # so a cancel aborts no matter what
                     try:
                         while not request_task.done():
-                            if self.cancel_request:
+                            if handle.cancelled:
                                 request_task.cancel()
                             await asyncio.sleep(0.1)
 
@@ -575,7 +619,7 @@ class APIClient():
                             request_task.cancel()
                         raise
                     finally:
-                        self._request_task = None
+                        handle.task = None
 
                     break
 
@@ -588,7 +632,7 @@ class APIClient():
                         self._extras_rejected = True
                         continue
 
-                    if attempt >= self.MAX_API_ATTEMPTS or not self._is_retryable_error(e) or self.cancel_request:
+                    if attempt >= self.MAX_API_ATTEMPTS or not self._is_retryable_error(e) or handle.cancelled:
                         raise
 
                     delay = self.RETRY_BASE_DELAY * attempt
@@ -601,15 +645,13 @@ class APIClient():
                     # wait with backoff, while staying responsive to cancellation
                     waited = 0.0
                     while waited < delay:
-                        if self.cancel_request:
+                        if handle.cancelled:
                             raise asyncio.CancelledError("Request cancelled")
                         await asyncio.sleep(0.1)
                         waited += 0.1
                     attempt += 1
 
-        except asyncio.CancelledError as e:
-            self.cancel_request = False
-
+        except asyncio.CancelledError:
             # and propagate it up for any other stuff to handle
             raise
 
@@ -623,156 +665,168 @@ class APIClient():
             return APIError(None, e)
 
         finally:
-            self.cancel_request = False
-            self._request_task = None
-
-#         if core.debug:
-#             self.manager.log("debug:response", str(response))
+            pass
+#           if core.debug:
+#               self.manager.log("debug:response", str(response))
 
         return response
 
-    async def send(self, context: list, system_prompt=True, use_tools=True, tools=None, use_thinking=True, **kwargs):
+    async def send(self, context: list, system_prompt=True, use_tools=True, tools=None, use_thinking=True, owner=None, **kwargs):
         """send a message to the LLM."""
 
-        self.cancel_request = False
+        # concurrency n stuff
+        handle = APIHandle(owner=owner)
+        self._active_requests.append(handle)
 
-        # attempt auto-reconnect once
-        await self.attempt_connect()
-
-        # use default tools if not specified. allow overrides
-        if not tools:
-            tools = self.manager.tools
+        gate = self._get_request_gate()
+        await gate.acquire()
 
         try:
-            response = await self._request(context, tools=(tools if use_tools else None), use_thinking=use_thinking, **kwargs)
-        except Exception as e:
-            raise APIError("While sending request to AI", e) from e
+            # attempt auto-reconnect once
+            await self.attempt_connect()
 
-        if isinstance(response, APIError):
-            raise response
+            # use default tools if not specified. allow overrides
+            if not tools:
+                tools = self.manager.tools
 
-        try:
-            result = await self._recv(response)
-            return result
-        except Exception as e:
-            raise APIError("While processing response from AI", e) from e
+            try:
+                response = await self._request(handle, context, tools=(tools if use_tools else None), use_thinking=use_thinking, **kwargs)
+            except Exception as e:
+                raise APIError("While sending request to AI", e) from e
 
-    async def send_stream(self, context: list, use_tools=True, tools=None, use_thinking=True, **kwargs):
+            if isinstance(response, APIError):
+                raise response
+
+            try:
+                result = await self._recv(response)
+                return result
+            except Exception as e:
+                raise APIError("While processing response from AI", e) from e
+        finally:
+            gate.release()
+            if handle in self._active_requests:
+                self._active_requests.remove(handle)
+
+    async def send_stream(self, context: list, use_tools=True, tools=None, use_thinking=True, owner=None, **kwargs):
         """send a message to the LLM. is an iterable async generator"""
 
-        self.cancel_request = False
+        # concurrency n stuff
+        handle = APIHandle(owner=owner)
+        self._active_requests.append(handle)
 
-        # attempt auto-reconnect once
-        try:
-            await self.attempt_connect()
-        except APIError as e:
-            yield {"type": "error", "content": str(e)}
-            return
-
-        # use default tools if not specified. allow overrides
-        if not tools:
-            tools = self.manager.tools
-
-        # against a llama.cpp router, the request below blocks while a model
-        # is swapped in. run the SSE load watcher alongside it and yield
-        # model_load_progress tokens until the request resolves.
-        load_task = None
-        load_queue = None
-
-        if self._router_origin:
-            load_queue = asyncio.Queue()
-            load_task = asyncio.create_task(self._watch_model_load(core.config.get("model", "name"), load_queue))
-
-        request_task = asyncio.create_task(self._request(context, tools=(tools if use_tools else None), stream=True, use_thinking=use_thinking, **kwargs))
-
-        response = None
-        try:
-            while True:
-                while load_queue and not load_queue.empty():
-                    yield {"type": "model_load_progress", "content": load_queue.get_nowait()}
-
-                if request_task.done():
-                    break
-
-                await asyncio.wait([request_task], timeout=0.25)
-
-            response = await request_task
-
-        finally:
-            if load_task and not load_task.done():
-                load_task.cancel()
-
-            # if we bailed out before the request resolved (cancel, generator
-            # closed early, etc.), make sure the request itself is aborted too
-            if response is None and not request_task.done():
-                request_task.cancel()
-
-        # return errors if applicable
-        if isinstance(response, APIError):
-            yield {"type": "error", "content": str(response)}
-            return
+        gate = self._get_request_gate()
+        await gate.acquire()
 
         try:
-            self.is_streaming = True
-            # expose the live SSE response so cancel() can abort the blocked read
-            self._stream_response = response
+            # attempt auto-reconnect once
+            try:
+                await self.attempt_connect()
+            except APIError as e:
+                yield {"type": "error", "content": str(e)}
+                return
 
-            async for token in self._recv_stream(response):
-                if self.cancel_request:
-                    # cancel the entire stream
+            # use default tools if not specified. allow overrides
+            if not tools:
+                tools = self.manager.tools
+
+            # against a llama.cpp router, the request below blocks while a model
+            # is swapped in. run the SSE load watcher alongside it and yield
+            # model_load_progress tokens until the request resolves.
+            load_task = None
+            load_queue = None
+
+            if self._router_origin:
+                load_queue = asyncio.Queue()
+                load_task = asyncio.create_task(self._watch_model_load(core.config.get("model", "name"), load_queue))
+
+            request_task = asyncio.create_task(self._request(handle, context, tools=(tools if use_tools else None), stream=True, use_thinking=use_thinking, **kwargs))
+            handle.task = request_task
+
+            response = None
+            try:
+                while True:
+                    while load_queue and not load_queue.empty():
+                        yield {"type": "model_load_progress", "content": load_queue.get_nowait()}
+
+                    if request_task.done():
+                        break
+
+                    await asyncio.wait([request_task], timeout=0.25)
+
+                response = await request_task
+
+            finally:
+                if load_task and not load_task.done():
+                    load_task.cancel()
+
+                # if we bailed out before the request resolved (cancel, generator
+                # closed early, etc.), make sure the request itself is aborted too
+                if response is None and not request_task.done():
+                    request_task.cancel()
+
+            # return errors if applicable
+            if isinstance(response, APIError):
+                yield {"type": "error", "content": str(response)}
+                return
+
+            handle.request = response
+            handle.is_streaming = True
+            gate_released = False
+
+            try:
+                async for token in self._recv_stream(handle, response):
+                    if handle.cancelled:
+                        # cancel the entire stream
+                        raise asyncio.CancelledError("Request cancelled")
+
+                    if core.debug_stream:
+                        self.manager.log("debug:stream", json.dumps(token, ensure_ascii=True))
+
+                    if token.get("type") == "tool_calls" and not gate_released:
+                        gate.release()
+                        gate_released = True
+
+                    # let the channel calling send_stream() handle token processing
+                    yield token
+            except asyncio.CancelledError:
+                raise  # let callers handle cancellation
+            except Exception as e:
+                if handle.cancelled:
                     raise asyncio.CancelledError("Request cancelled")
+                yield {"type": "error", "content": f"While sending request to AI: {core.detail_error(e)}"}
+            finally:
+                handle.is_streaming = False
 
-                if core.debug_stream:
-                    self.manager.log("debug:stream", json.dumps(token, ensure_ascii=True))
-
-                # let the channel calling send_stream() handle token processing
-                yield token
-        except asyncio.CancelledError:
-            self.cancel_request = False
-            raise  # let callers handle cancellation
-        except Exception as e:
-            if self.cancel_request:
-                self.cancel_request = False
-                raise asyncio.CancelledError("Request cancelled")
-            yield {"type": "error", "content": f"While sending request to AI: {core.detail_error(e)}"}
+                # make sure the SSE connection is always released
+                if response is not None and not isinstance(response, APIError) and hasattr(response, "close"):
+                    response.close()
         finally:
-            self.is_streaming = False
-            self._stream_response = None
+            if not gate_released:
+                gate.release()
+            if handle in self._active_requests:
+                self._active_requests.remove(handle)
 
-            # make sure the SSE connection is always released
-            if response is not None and not isinstance(response, APIError) and hasattr(response, "close"):
-                response.close()
+    def is_cancelled(self, owner=None):
+        """check if any requests owned by [OWNER] are cancelled"""
+        for req in self._active_requests:
+            if req.cancelled and (owner is None or req.owner is owner):
+                return True
+        return False
 
     async def cancel(self):
-        """
-        cancel a request that's been sent to the AI.
-        safe to call at any time, also when nothing is active.
-        """
-        self.cancel_request = True
-
-        request_task = self._request_task
-        if request_task and not request_task.done():
-            # request is in-flight but not streaming yet
-            request_task.cancel()
-
-        if self._stream_response is not None:
-            try:
-                self._stream_response.close()
-            except Exception:
-                pass
-
-        if not self.is_streaming and not (request_task and not request_task.done()):
-            # nothing was active, so clear the flag
-            self.cancel_request = False
+        active = list(self._active_requests)
+        if not active:
             return False
 
-        # wait for the cancellation to complete
+        for request in active:
+            await request.cancel()
+
         waited = 0.0
-        while self.cancel_request and waited < 2.0:
+        while any(r in self._active_requests for r in active) and waited < 2.0:
             await asyncio.sleep(0.05)
             waited += 0.05
 
-        return not self.cancel_request
+        return not any(r in self._active_requests for r in active)
 
     async def _recv(self, response, use_tools=True):
         """takes a response dict and extracts the message from it, handling tool calls if needed"""
@@ -812,7 +866,7 @@ class APIClient():
 
         return result
 
-    async def _recv_stream(self, response, use_tools=True):
+    async def _recv_stream(self, handle, response, use_tools=True):
         """
         Takes a HTTP SSE response object and yields tokens from it,
         handling tool calls if needed. Streaming version.
@@ -836,7 +890,7 @@ class APIClient():
                     # (for example due to an error the inference server, i.e. llamacpp, failed to send)
                     response_started = True
 
-                if self.cancel_request:
+                if handle.cancelled:
                     # closing the response severs the HTTP connection immediately
                     response.close()
                     raise asyncio.CancelledError("Request cancelled")
