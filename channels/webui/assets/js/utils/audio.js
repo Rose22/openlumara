@@ -294,8 +294,8 @@ const AudioManager = {
             note(330, t + 0.11, 0.28, 0.9);
             note(440, t + 0.22, 0.35, 0.8);
         } else if (id === 'notification_ping') {
-            note(880, t, 0.18, 1);
-            note(1318.5, t + 0.09, 0.30, 0.7);
+            note(880, t, 0.28, 0.45);
+            note(1318.5, t + 0.08, 0.38, 0.32);
         } else if (id === 'processing') {
             note(196, t, 0.6, 1);
         } else {
@@ -488,8 +488,8 @@ const AudioManager = {
             }
 
             if (id === 'notification_ping') {
-                playTone(880, t, 0.004, 0.18, 0.75);
-                playTone(1318.5, t + 0.09, 0.004, 0.28, 0.6);
+                playTone(880, t, 0.004, 0.28, 0.32);
+                playTone(1318.5, t + 0.08, 0.004, 0.38, 0.24);
                 return; // ⚠️ CRITICAL
             }
 
