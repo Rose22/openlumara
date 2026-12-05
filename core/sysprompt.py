@@ -109,7 +109,7 @@ async def get_end_prompt(self, prevent_recursion=False):
     # don't return endprompt if characters module is active
     active_character = None
     if self.channel:
-        active_character = self.get("metadata").get("character")
+        active_character = (self.get("metadata") or {}).get("character")
 
     # automatically insert system prompts returned by modules (such as memory)
     histend_prompt = []

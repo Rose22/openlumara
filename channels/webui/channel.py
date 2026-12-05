@@ -305,6 +305,9 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
 """.strip()
 
     async def on_ready(self):
+        self.supports_notifications = True
+        self.supports_custom_chats = True
+
         # ---- security stuff
         self.session_secret_value = ""
         secret_file = core.get_data_path("webui_session_secret")

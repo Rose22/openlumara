@@ -63,6 +63,8 @@ class Channel:
 
         # flags
         self._last_cmd_was_temporary = False
+        self.supports_notifications = False
+        self.supports_custom_chats = False
 
         # load channel config
         self.config = core.config.ConfigManager(core.config.config, ["channels" if not is_user_channel else "user_channels", "settings", self.name])
@@ -168,16 +170,6 @@ class Channel:
         pass
     async def on_confirm(self, message: str):
         pass
-
-    async def accumulate_stream(self, stream, content, reasoning):
-        """this is used to collect the tokens from a stream so they can be returned as a final message object"""
-        async for token in stream:
-            token_type = token.get("type")
-            if token_type == "content":
-                content.append(token.get("content"))
-            elif token_type == "reasoning":
-                reasoning.append(token.get("content"))
-            yield token
 
     async def on_stream(self, chat, stream):
         """

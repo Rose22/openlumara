@@ -78,7 +78,7 @@ class Calendar(core.module.Module):
         except Exception as e:
             self.log("calendar", f"failed to schedule notification: {core.detail_error(e)}")
 
-    async def _notify_user(self, chat, event: dict):
+    async def _notify_user(self, event: dict):
         if not event.get("notify"):
             return False
 
@@ -87,32 +87,31 @@ class Calendar(core.module.Module):
             channel_name = self.config.get("notification_channel")
 
         channel = self.manager.channels.get(channel_name)
+        if not channel:
+            return False
 
-        # TODO: create a special chat for calendar events,
-        # or some other way to separate it from the currently focused chat
-        chat = await channel.chats.get_focused()
+        chat = await channel.chats.custom_chat("calendar", title="Calendar")
 
-        if channel:
-            event_time = datetime.datetime.fromisoformat(event["date"])
-            now = datetime.datetime.now()
-            diff_seconds = (event_time - now).total_seconds()
-            minutes_left = int(diff_seconds / 60)
+        event_time = datetime.datetime.fromisoformat(event["date"])
+        now = datetime.datetime.now()
+        diff_seconds = (event_time - now).total_seconds()
+        minutes_left = int(diff_seconds / 60)
 
-            if minutes_left <= 0:
-                notify_window_str = "now!"
-            elif minutes_left == 1:
-                notify_window_str = "in 1 minute"
-            else:
-                notify_window_str = f"in {minutes_left} minutes"
+        if minutes_left <= 0:
+            notify_window_str = "now!"
+        elif minutes_left == 1:
+            notify_window_str = "in 1 minute"
+        else:
+            notify_window_str = f"in {minutes_left} minutes"
 
-            message = f"🔔 **Calendar**: {event['title']} is starting {notify_window_str}"
-            await chat.push(message)
+        message = f"🔔 **Calendar**: {event['title']} is starting {notify_window_str}"
+        await chat.push(message, add_to_chat=False)
 
-            # disable notification
-            index = await self._get_event_by_id(event['id'])
-            if index != -1:
-                self.events[index]["notify"] = False
-                self.events.save()
+        # disable notification
+        index = await self._get_event_by_id(event['id'])
+        if index != -1:
+            self.events[index]["notify"] = False
+            self.events.save()
 
     async def _get_events_in_range(self):
         # display appointments between certain range

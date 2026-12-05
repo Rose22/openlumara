@@ -285,6 +285,21 @@ class Chat:
         await self._send_postprocess(assistant_message, add_to_context=add_to_context)
         return self.channel.format_message(assistant_message)
 
+    async def _handle_streaming_toolcalls(self, token):
+        final_content = []
+        final_reasoning = []
+
+        toolcall_request = await self.channel.tc_manager._build_recursive_request(token, final_content, final_reasoning)
+
+        # the AI has decided to call a tool, so now we start the recursive toolcall loop (aka agentic loop)
+        # AI calls tool -> gets response -> decides whether it needs to call more tools -> does so if needed -> gets response -> rinse and repeat
+        async for sub_token in self.channel.tc_manager.process(toolcall_request, chat=self):
+            if sub_token.get("type") == "final":
+                # this is the final message in the recursive toolcalling loop, so we add it to context
+                await self.messages.add(sub_token.get("content"))
+
+            yield sub_token
+
     async def send_stream(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, **kwargs):
         """sends a message to the AI from within the current channel, streaming version"""
 
@@ -389,16 +404,8 @@ class Chat:
                     pass
                 elif token_type == "tool_calls":
                     tool_calls_occurred = True
-                    toolcall_request = await self.channel.tc_manager._build_recursive_request(token, final_content, final_reasoning)
-
-                    # the AI has decided to call a tool, so now we start the recursive toolcall loop (aka agentic loop)
-                    # AI calls tool -> gets response -> decides whether it needs to call more tools -> does so if needed -> gets response -> rinse and repeat
-                    async for sub_token in self.channel.tc_manager.process(toolcall_request, chat=self):
-                        if sub_token.get("type") == "final":
-                            # this is the final message in the recursive toolcalling loop, so we add it to context
-                            await self.messages.add(sub_token.get("content"))
-
-                        yield sub_token
+                    async for subtoken in self._handle_streaming_toolcalls(token):
+                        yield subtoken
                 elif token_type == "tool":
                     # this is a toolcall response.. we only need to yield it
                     pass
@@ -452,8 +459,8 @@ class Chat:
         while not getattr(self, "_shutting_down", False):
             try:
                 # wait with pushing messages into the channel until the turn is complete
-                message, defer = await self.push_queue.get()
-                if defer:
+                message, defer, add_to_chat = await self.push_queue.get()
+                if defer and add_to_chat:
                     await self._chain_idle.wait()
                     # add to context only after the gate opens, so the message
                     # lands strictly after the assistant's final message
@@ -470,8 +477,13 @@ class Chat:
                 await asyncio.sleep(0.5)
 
     # Pushing / announcements / notifications
-    async def push(self, message, defer=True):
+    async def push(self, message, add_to_chat=True, defer=True):
         """push a message to the push queue, which will instantly display it in the current chat"""
+
+        # if a channel explicitely states it does not support notifications, 
+        # override add_to_chat
+        if not self.channel.supports_notifications:
+            add_to_chat = bool(True)
 
         # message can be either a str or a dict.
         # if dict, just use it as-is
@@ -486,11 +498,43 @@ class Chat:
         # deferred messages are added to context by _push_consumer() once the
         # turn is done, so they can't end up between the toolcall chain and
         # the final message
-        if not defer:
+        if not defer and add_to_chat:
             await self.messages.add(message)
 
-        await self.push_queue.put((message, defer))
-    async def push_stream(self, stream):
+        await self.push_queue.put((message, defer, add_to_chat))
+
+    async def accumulate_stream(self, stream, content, reasoning, use_tools=True):
+        """this is used to collect the tokens from a stream so they can be returned as a final message object"""
+        toolcall_final = None
+
+        async for token in stream:
+            token_type = token.get("type")
+            if token_type == "content":
+                content.append(token.get("content"))
+            elif token_type == "reasoning":
+                reasoning.append(token.get("content"))
+            elif token_type == "tool_call_delta":
+                pass
+            elif token_type == "tool_calls":
+                if not use_tools:
+                    continue
+
+                yield token
+                async for subtoken in self._handle_streaming_toolcalls(token):
+                    if subtoken.get("type") == "final":
+                        toolcall_final = subtoken.get("content")
+                    yield subtoken
+            elif token_type == "tool":
+                pass
+            yield token
+
+        if toolcall_final:
+            if toolcall_final.get("reasoning_content"):
+                reasoning.append(toolcall_final["reasoning_content"])
+            if toolcall_final.get("content"):
+                content.append(toolcall_final["content"])
+
+    async def push_stream(self, stream, use_tools=False):
         """
         call this from any channel in order to send a stream into the channel without needing the user's input
         for example: self.push_stream(self.send_stream('blah'))
@@ -506,7 +550,7 @@ class Chat:
 
         # this is just a wrapper that accumulates the tokens,
         # so call the real event callback
-        await self.channel.on_stream(self, self.channel.accumulate_stream(stream, content, reasoning))
+        await self.channel.on_stream(self, self.accumulate_stream(stream, content, reasoning, use_tools=use_tools))
 
         msg = {"role": "assistant"}
         if reasoning:

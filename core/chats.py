@@ -24,9 +24,12 @@ class Chats:
 
         return -1
 
-    async def new(self, title: str = 'New chat', category: str = 'general', metadata: dict = None, temporary=False):
-        # generate a random ID
-        new_id = str(ulid.ULID())[-8:] # so it turns out truncating the ULID from the front can lead to identical id's.. yikes
+    async def new(self, title: str = 'New chat', category: str = 'general', metadata: dict = None, temporary=False, custom_id: str = None):
+        if custom_id:
+            new_id = custom_id
+        else:
+            # generate a random ID
+            new_id = str(ulid.ULID())[-8:] # so it turns out truncating the ULID from the front can lead to identical id's.. yikes
 
         if metadata is None:
             metadata = {}
@@ -59,9 +62,31 @@ class Chats:
         await self._instance_cache[new_id].set("token_usage", await self._instance_cache[new_id].context.get_total_tokens())
         return self._instance_cache[new_id]
 
+    async def custom_chat(self, chat_id: str, title: str, category: str = 'general', metadata: dict = {}, temporary: bool = False):
+        """creates a new chat with a custom ID, or returns the chat with that ID if it already exists"""
+        if not self.channel.supports_custom_chats:
+            return await self.get_focused()
+
+        # check if it exists already
+        index = self._find_index(chat_id)
+        if index >= 0:
+            # return it if it's in the cache
+            if chat_id in self._instance_cache:
+                return self._instance_cache[chat_id]
+
+            # otherwise return a handler to the existing chat
+            chat = core.chat.Chat(self.channel, self.data[index])
+            self._instance_cache[chat_id] = chat
+            return chat
+
+        metadata['custom_chat'] = True
+
+        # otherwise create
+        return await self.new(title=title, category=category, metadata=metadata, temporary=temporary, custom_id=chat_id)
+
     # -----------
     # Getters/Setters
-    async def get(self, chat_id: str):
+    async def get(self, chat_id: str, custom: bool = False):
         """returns a chat instance holding the data of the target chat ID"""
         # try cache first
         if chat_id in self._instance_cache.keys():
@@ -70,6 +95,8 @@ class Chats:
         # otherwise use a new chat object
         index = self._find_index(chat_id)
         if index < 0:
+            if custom:
+                return await self.new(custom_id=chat_id)
             return None
 
         self._instance_cache[chat_id] = core.chat.Chat(self.channel, self.data[index])

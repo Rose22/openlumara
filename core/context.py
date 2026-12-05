@@ -353,7 +353,7 @@ Hard rules:
             )
 
             # send the stream into the current channel
-            response = await self.chat.push_stream(stream)
+            response = await self.chat.push_stream(stream, use_tools=False)
 
             # validate the result
             if not response or not isinstance(response.get("content"), str) or not response.get("content").strip():
