@@ -134,11 +134,12 @@ async function answerAsk(answer) {
 }
 
 async function answerConfirm(confirmed) {
-    const prompt = Alpine.store('stream').pendingConfirm;
+    const queue = Alpine.store('stream').confirmQueue;
+    const prompt = queue[0];
     if (!prompt) return;
 
     await simpleSocketSend({ type: 'ask_answer', id: prompt.id, answer: confirmed ? "yes" : "no" });
-    Alpine.store('stream').pendingConfirm = null;
+    if (queue[0] && queue[0].id === prompt.id) queue.shift();
 }
 
 async function stopActiveStream() {
@@ -319,7 +320,7 @@ async function handleWebSocketMessage(data) {
 
         case "confirm":
             if (!belongsToActiveChat(data)) break;
-            stream.pendingConfirm = data;
+            if (!stream.confirmQueue.some(p => p.id === data.id)) stream.confirmQueue.push(data);
             await ui.forceScrollToBottom();
             break;
 
@@ -333,9 +334,7 @@ async function handleWebSocketMessage(data) {
             if (stream.pendingAsk && stream.pendingAsk.id === data.id) {
                 stream.pendingAsk = null;
             }
-            if (stream.pendingConfirm && stream.pendingConfirm.id === data.id) {
-                stream.pendingConfirm = null;
-            }
+            stream.confirmQueue = stream.confirmQueue.filter(p => p.id !== data.id);
             if (stream.pendingWizard && stream.pendingWizard.id === data.id) {
                 stream.pendingWizard = null;
                 pfClearDraft(data.id);

@@ -48,8 +48,8 @@ let STREAM_STORE = {
     // pending ui.ask question ({id, question, options}), set by the ask ws event
     pendingAsk: null,
 
-    // pending confirmation prompt ({id, prompt}), set by the confirm ws event
-    pendingConfirm: null,
+    // queue of pending confirmation prompts ({id, prompt}), appended by the confirm ws event
+    confirmQueue: [],
 
     // pending ui.wizard flow ({id, title, description, steps}), set by the wizard ws event
     pendingWizard: null,
@@ -63,7 +63,7 @@ let STREAM_STORE = {
         this.processing = {};
         this.modelLoad = null;
         this.pendingAsk = null;
-        this.pendingConfirm = null;
+        this.confirmQueue = [];
         this.pendingWizard = null;
     }
 }
