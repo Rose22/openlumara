@@ -66,8 +66,17 @@ class Subagents(core.module.Module):
             chat = await self._spawn_chat(title, parent_chat)
             job["chat"] = chat
 
-            await chat.send(prompt)
+            try:
+                await chat.send(prompt)
+            except asyncio.CancelledError:
+                if job.get("stopped") or not job.get("pending_message"):
+                    raise
+                job["pending_message"] = False
+                while chat.sending_message:
+                    await asyncio.sleep(0.1)
+
             result = self._last_assistant_content(await chat.messages.get())
+            job["pending_message"] = False
 
             if job.get("stopped"):
                 job["error"] = f"Subagent {job_id} was stopped."
@@ -140,7 +149,8 @@ class Subagents(core.module.Module):
                 "chat": None,
                 "done": False,
                 "result": None,
-                "error": None
+                "error": None,
+                "pending_message": False
             }
             self.subagent_jobs[job_id] = job
             job["task"] = asyncio.create_task(self._run_job(job_id, title, prompt, chat))
@@ -198,10 +208,14 @@ class Subagents(core.module.Module):
         if job is None:
             return self.result(f"no subagent job with id {job_id}", success=False)
 
+        if job.get("done"):
+            return self.result(f"subagent job {job_id} already finished", success=False)
+
         chat = job.get("chat")
         if chat is None:
             return self.result(f"subagent job {job_id} has no chat yet", success=False)
 
+        job["pending_message"] = True
         await chat.send(message, interrupt=True)
         return self.result({"job_id": job_id, "title": job["title"], "status": "message sent"})
 
