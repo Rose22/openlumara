@@ -470,7 +470,7 @@ class Chat:
             await asyncio.wait_for(self._chain_idle.wait(), timeout=timeout)
             return True
         except asyncio.TimeoutError:
-            self.channel.log(self.name, "abort: chat did not drain in time")
+            self.channel.log(self.channel.name, "abort: chat did not drain in time")
             return False
     # -----------------
 
