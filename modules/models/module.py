@@ -67,6 +67,9 @@ class Models(core.module.Module):
         """Returns a list of AI/LLM models available to switch to"""
         await self._load_models()
 
+        if not self.models:
+            return self.result("could not load the model list - is the API reachable?", success=False)
+
         output = []
 
         for model in self.models:
@@ -83,25 +86,23 @@ class Models(core.module.Module):
          if not args:
             return f"Current model: {self.manager.API.get_model()}"
 
-         return await self.switch(" ".join(args).strip())
-
+         result = await self.switch(" ".join(args).strip())
+         return result.get("content") or self.result(success=False)
     @core.module.command("models")
     async def models(self, args: list):
         """Lists available models."""
         await self._load_models()
+        if not self.models:
+            return "could not load the model list - is the API reachable?"
+
         return "\n".join(self.models)+"\n\nUse `/model <name>` to switch to your model of choice"
 
     @core.module.tool
     async def switch(self, name: str):
         """Switches you to a different AI model"""
+        await self._load_models()
         if not self.models:
-            try:
-                models = await self.manager.API.list_models()
-            except core.api.APIError:
-                return None
-            if not models:
-                return None
-            self.models = models
+            return self.result("could not load the model list - is the API reachable?", success=False)
 
         found = False
         found_id = None
@@ -111,6 +112,8 @@ class Models(core.module.Module):
                 found_id = model_id
 
         if not found:
+            if "get_available" in self.disabled_tools:
+                return self.result("model does not exist. check the model list in your system prompt", success=False)
             return "model does not exist. use models_get_available() first"
 
         core.config.config["model"]["name"] = found_id
