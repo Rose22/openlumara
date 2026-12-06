@@ -675,23 +675,14 @@ CHAT_STORE = {
     },
 
     async load() {
-        // on boot this tab has no chat selected, and the server no longer
-        // hands out one: pick the most recently updated chat ourselves,
-        // or open a fresh one when there are none. this selection has to
-        // stay on the boot fast path: module panels poll selectedChat with
-        // a capped retry budget and give up when it lands too late
         const categoriesReady = this.reloadCategories();
         this.loadInputHistory();
 
-        const first = await simpleApiFetch('/api/chats?limit=1');
-        const firstId = first?.messages?.[0]?.id;
-
         await categoriesReady;
 
-        if (firstId) {
-            await this.loadChat(firstId);
-        } else {
-            await this.newChat();
+        const saved = localStorage.getItem('lastSelectedChat');
+        if (saved) {
+            await this.loadChat(saved);
         }
 
         await this.reloadChats(true);
@@ -740,6 +731,7 @@ CHAT_STORE = {
         try {
             const result = await simpleApiFetch(`/api/chat/load/${chatId}?limit=${this.turnPageSize}`);
             if (!result) {
+                localStorage.removeItem('lastSelectedChat');
                 if (this.selectedChat === chatId) {
                     this._switchingTo = null;
                     this.selectedChat = previous;
@@ -759,6 +751,7 @@ CHAT_STORE = {
             this.resetWindow();
             this.chat = result;
             this.selectedCategory = result.category;
+            localStorage.setItem('lastSelectedChat', chatId);
             if (typeof result.revision === 'number') this.serverRevision = result.revision;
             this.applyTurnPage(result, false);
             this.currentTokenUsage = result.token_usage;
@@ -1324,6 +1317,7 @@ CHAT_STORE = {
         this.chat = result;
         this.selectedChat = result.id;
         this.selectedCategory = result.category;
+        localStorage.setItem('lastSelectedChat', result.id);
         if (typeof result.revision === 'number') this.serverRevision = result.revision;
 
         this.applyTurnPage(result, true);

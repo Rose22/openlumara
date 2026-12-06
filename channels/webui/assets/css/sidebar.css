@@ -708,7 +708,6 @@ body:has(.sidebar-resizer:active) {
 
         .item.is-streaming {
             border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
-            animation: sidebarChatStreamPulse 1.6s ease-in-out infinite;
         }
 
         .sidebar-streaming-icon {
@@ -1553,17 +1552,6 @@ body:has(.sidebar-resizer:active) {
     }
 }
 
-@keyframes sidebarChatStreamPulse {
-    0%, 100% {
-        background: color-mix(in srgb, var(--accent) 7%, transparent);
-        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
-    }
-    50% {
-        background: color-mix(in srgb, var(--accent) 18%, transparent);
-        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
-    }
-}
-
 @keyframes sidebarChatActivityPulse {
     0% {
         background: color-mix(in srgb, var(--accent) 32%, transparent);
@@ -1578,7 +1566,6 @@ body:has(.sidebar-resizer:active) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #chat-list .item.is-streaming,
     #chat-list .item.activity-pulse,
     #chat-list .sidebar-streaming-icon svg,
     #chat-list .item .item-stream-peek .item-stream-line,
