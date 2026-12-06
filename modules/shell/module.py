@@ -280,14 +280,14 @@ class Shell(core.module.Module):
         try:
             if sys.platform == "win32":
                 process = await asyncio.create_subprocess_exec(
-                    self.runtime, 'build', '--build-arg', f"UID={uid}", '--build-arg', f"GID={uid}", '-t', full_image, '-f', dockerfile_path, '.',
+                    self.runtime, 'build', '--build-arg', f"UID={uid}", '--build-arg', f"GID={gid}", '-t', full_image, '-f', dockerfile_path, '.',
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                     env=build_env
                 )
             else:
                 process = await asyncio.create_subprocess_exec(
-                    self.runtime, 'build', '--build-arg', f"UID={uid}", '--build-arg', f"GID={uid}", '-t', full_image, '-f', dockerfile_path, '.',
+                    self.runtime, 'build', '--build-arg', f"UID={uid}", '--build-arg', f"GID={gid}", '-t', full_image, '-f', dockerfile_path, '.',
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                     preexec_fn=os.setsid,
@@ -393,7 +393,7 @@ class Shell(core.module.Module):
             '--security-opt', 'no-new-privileges:true',
             '--cpus', str(self.config.get("cpu_limit", default=0.5)),
             '--memory', self.config.get("memory_limit", default="512m"),
-            '--pids-limit', str(self.config.get("max_processes", default=10)),
+            '--pids-limit', str(self.config.get("max_processes", default=200)),
             '--network', 'bridge' if self.config.get("internet_access", default=False) else 'none',
             '--stop-timeout', '1'
         ])
