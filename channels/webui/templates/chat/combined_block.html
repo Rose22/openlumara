@@ -1,3 +1,13 @@
+{# intermediate content (the model narrating before/while it calls tools)
+   renders ABOVE the step, so it stays visible even while the step block
+   itself is collapsed #}
+<template x-if="step.content">
+    {% if combined_stream %}
+    <div class="step-content" x-md="{ message: step, live: step.is_tail === true }"></div>
+    {% else %}
+    <div class="step-content" x-md="{ message: step, live: false }"></div>
+    {% endif %}
+</template>
 <div class="combined-block" :class="{collapsed: collapsed, expanded: !collapsed}"
     {% if combined_stream %}
      x-data="{
@@ -114,15 +124,6 @@
             <div class="reasoning-row" {% if combined_stream %}x-show="step.reasoning_content && !thinkingHidden"{% else %}x-show="step.reasoning_content"{% endif %}>
                 <div class="reasoning-text" x-fade-text="step.reasoning_content" x-auto-scroll></div>
             </div>
-            <!-- intermediate content riding along with the step (the model
-                 narrating before/while it calls tools) -->
-            <template x-if="step.content">
-                {% if combined_stream %}
-                <div class="step-content" x-md="{ message: step, live: step.is_tail === true }"></div>
-                {% else %}
-                <div class="step-content" x-md="{ message: step, live: false }"></div>
-                {% endif %}
-            </template>
             {% set toolcard_in_step = True %}
             {% include 'chat/toolcalls.html' %}
         </div>

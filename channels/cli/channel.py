@@ -421,13 +421,25 @@ class StepTreeView:
         else:
             header.truncate(max(self.channel.console.width - 1, 8), overflow="ellipsis")
 
-        lines = [header]
+        reasoning = step.get("reasoning_content") or ""
+        content = step.get("content") or ""
+
+        # the step's content renders ABOVE the step itself, so it stays
+        # visible even when the step is collapsed
+        content_lines = []
+        if content.strip():
+            if live and is_tail:
+                preview = window_text(content, self.LIVE_CONTENT_LINES, self._line_cells(4))
+            else:
+                preview = content.rstrip()
+            md = self._md(("step", step.get("step")), preview)
+            content_lines.append(rich.padding.Padding(md, (0, 0, 0, 4)))
+
+        lines = content_lines + [header]
 
         if collapsed:
             return lines
 
-        reasoning = step.get("reasoning_content") or ""
-        content = step.get("content") or ""
         tool_lines = [self._tool_line(t) for t in step.get("tool_calls") or []]
 
         if live:
@@ -439,10 +451,6 @@ class StepTreeView:
                 if show_reasoning and reasoning.strip() and not has_toolcalls:
                     preview = window_text(reasoning, self.LIVE_REASONING_LINES, self._line_cells(5))
                     lines.append(self._reasoning_block(preview))
-                if content.strip():
-                    preview = window_text(content, self.LIVE_CONTENT_LINES, self._line_cells(4))
-                    md = self._md(("step", step.get("step")), preview)
-                    lines.append(rich.padding.Padding(md, (0, 0, 0, 4)))
 
                 for tool, tool_line in zip(step.get("tool_calls") or [], tool_lines):
                     lines.append(tool_line)
@@ -454,9 +462,6 @@ class StepTreeView:
 
         if show_reasoning and reasoning.strip():
             lines.append(self._reasoning_block(reasoning))
-        if content.strip():
-            md = self._md(("step", step.get("step")), content.rstrip())
-            lines.append(rich.padding.Padding(md, (0, 0, 0, 4)))
         if step.get("status") == "failed":
             lines.extend(tool_lines)
         return lines

@@ -315,3 +315,12 @@
 .agent-chain .combined-block .standalone-chevron {
     display: none;
 }
+
+/* intermediate content renders ABOVE the step block (outside it), so it
+   stays visible even while the step is collapsed: mirror the in-block
+   metrics from the nested .step-content rule */
+.chain-content > .step-content {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin-bottom: 2px;
+}
