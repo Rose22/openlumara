@@ -185,7 +185,7 @@ class Chat:
                         user_message = usr_msg_result
 
         # apply multimodal content if applicable
-        user_message_processed = await core.processors.process_multimodal(self, message=user_message, files=files)
+        user_message_processed = await core.processors.process_multimodal(self.channel, message=user_message, files=files)
 
         # and add the user's message to context
         add_success = await self.messages.add(user_message_processed)

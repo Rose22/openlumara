@@ -1,6 +1,9 @@
 """functions that help process different types of content"""
 
 import core
+import asyncio
+import base64
+import io
 
 def sniff_mime(data: bytes) -> str:
     """Guess mime type from magic bytes"""
@@ -34,7 +37,7 @@ def sniff_mime(data: bytes) -> str:
         return "audio/ogg"  # opus/vorbis/speex all share this container
     if data.startswith(b"fLaC"):
         return "audio/flac"
-    if data[4:8] == b"ID3\x0a" or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
         return "audio/mpeg"
     return "application/octet-stream"
 
@@ -86,7 +89,7 @@ async def process_multimodal(channel, message: str = None, files: list = None) -
             continue
 
         # let module hooks process files in their own way
-        blocks = await module_process_upload(filename, file_data)
+        blocks = await module_process_upload(channel, filename, file_data)
         if blocks:
             for module_name, block in blocks:
                 content_blocks.append(block)
@@ -159,6 +162,9 @@ async def module_process_upload(channel, filename: str, file_data: bytes):
 
     for module_name, module in channel.manager.modules.items():
         try:
+            if not hasattr(module, "on_upload"):
+                continue
+
             if asyncio.iscoroutinefunction(module.on_upload):
                 block = await module.on_upload(filename, file_data)
                 if block:
