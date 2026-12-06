@@ -9,10 +9,10 @@ def estimate(data, count_words=False):
     try:
         if isinstance(data, str):
             if count_words:
-                return len(text.split())
+                return len(data.split())
             else:
                 # 1 token is roughly 4 characters for most English text
-                return len(text) // 4
+                return len(data) // 4
         elif isinstance(data, list):
             # thats a list of chat completions messages
             cleaned_messages = [
