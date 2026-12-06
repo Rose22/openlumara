@@ -20,13 +20,10 @@ header {
         display: flex;
         align-items: center;
         gap: 14px;
-        // equal-grow side rails (basis 0): leftover space splits 50/50,
-        // centering the h1 between them on screen
         flex: 1 1 0;
         min-width: 0;
     }
     .right {
-        // the matching rail; controls hug its outer end
         flex: 1 1 0;
         display: flex;
         align-items: center;
