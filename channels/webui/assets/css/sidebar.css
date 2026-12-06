@@ -706,10 +706,6 @@ body:has(.sidebar-resizer:active) {
             }
         }
 
-        .item.is-streaming {
-            border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color));
-        }
-
         .sidebar-streaming-icon {
             display: inline-flex;
             align-items: center;
