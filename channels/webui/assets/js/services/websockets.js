@@ -307,6 +307,7 @@ async function handleWebSocketMessage(data) {
                 }
                 break;
             }
+            if (data.state !== 'idle') stream.generation++;
             stream.state = data.state;
             break;
 
@@ -715,6 +716,7 @@ async function handleWebSocketMessage(data) {
 
             if (typeof data.revision === 'number') chat.serverRevision = data.revision;
 
+            const gen = stream.generation;
             streamFinalizing = true;
 
             const foldEl = document.querySelector('.agent-chain.is-streaming .agent-chain-body');
@@ -742,6 +744,8 @@ async function handleWebSocketMessage(data) {
                 foldMsgs.removeEventListener('wheel', cancelFoldPin);
                 foldMsgs.removeEventListener('touchstart', cancelFoldPin);
             }
+
+            if (stream.generation !== gen) break;
 
             const hist = chat.turnHistory;
             const hasLiveTail = hist.length > 0 && hist[hist.length - 1] && hist[hist.length - 1].live === true;

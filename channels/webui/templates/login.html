@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>Login - OpenLumara</title>
     <link rel="stylesheet" href="{{ url_for('assets', path='css/base/base.css') }}">
-    <link rel="stylesheet" href="{{ url_for('assets', path='css/base/variables.css') }}">
     <link rel="stylesheet" href="{{ url_for('assets', path='css/login.css') }}">
-    
+
+    <script src="{{ url_for('assets', path='js/libs/alpine.min.js') }}" defer></script>
+
     {# css files from modules (webui extensions) #}
     {% for url in ext_css_files %}
     <link rel="stylesheet" href="{{ url }}">

@@ -1,3 +1,14 @@
+:root {
+    --bg-primary: #000000;
+    --bg-secondary: #010101;
+    --bg-input: #0a0a0a;
+    --text-primary: #ffffff;
+    --text-muted: #888888;
+    --accent: #ffffff;
+    --error: #ff5555;
+    --border: #222222;
+}
+
 .login-wrapper {
   display: flex;
   align-items: center;
@@ -10,6 +21,7 @@
   .login-card {
     background: var(--bg-secondary, #1a1a1a);
     padding: 2rem;
+    border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
     width: 100%;
