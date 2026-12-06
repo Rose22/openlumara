@@ -1200,9 +1200,17 @@ def _apply_yaml_comments(dumped, before, inline):
         inline_by_line[entry["key_line"]] = comment
     out = []
     for idx, raw in enumerate(lines):
-        for comment_text in pre_by_line.get(idx, []):
+        block_comments = pre_by_line.get(idx)
+        if block_comments:
             indent = len(raw) - len(raw.lstrip())
-            out.append((" " * indent + f"# {comment_text}").rstrip())
+            if out and idx > 0:
+                prev_line = lines[idx - 1]
+                if prev_line.strip():
+                    prev_indent = len(prev_line) - len(prev_line.lstrip())
+                    if prev_indent >= indent:
+                        out.append("")
+            for comment_text in block_comments:
+                out.append((" " * indent + f"# {comment_text}").rstrip())
         line = raw
         if idx in inline_by_line:
             line = line.rstrip() + "  " + inline_by_line[idx]
