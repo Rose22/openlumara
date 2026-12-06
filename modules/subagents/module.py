@@ -75,14 +75,14 @@ class Subagents(core.module.Module):
             if claimed is not None:
                 await parent_chat.push(
                     {"role": "assistant", "content": result or f"Subagent {job_id} found no results!"},
-                    defer=True
+                    defer=False
                 )
         except asyncio.CancelledError:
             claimed = self.subagent_jobs.pop(job_id, None)
             if claimed is not None:
                 await parent_chat.push(
                     {"role": "assistant", "content": f"Subagent {job_id} was stopped."},
-                    defer=True
+                    defer=False
                 )
             raise
         except Exception as e:
@@ -94,7 +94,7 @@ class Subagents(core.module.Module):
                 await self.channel.push(
                     {"role": "assistant", "content": f"Subagent {job_id} errored: {job['error']}"},
                     chat=parent_chat,
-                    defer=True
+                    defer=False
                 )
 
     @core.module.tool(bypass_timeout=True)
