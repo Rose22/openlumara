@@ -283,10 +283,14 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
 
     async def on_system_prompt(self):
         extra_prompt = ''
+        latex_prompt = ''
 
         webui_sys_prompt = self.config.get("extra_system_prompt")
         if webui_sys_prompt:
             extra_prompt = "\n\n"+webui_sys_prompt
+
+        if self.config.get("enable_latex"):
+            latex_prompt = "\n\nYou can render LaTeX code directly in-chat using LaTeX syntax. It is rendered with KaTeX."
 
         return f"""
 WebUI layout:
@@ -296,7 +300,7 @@ WebUI layout:
     - messages area, contains current chat's messages
     - input bar: upload button | input field | send/stop button
 
-You can render HTML and SVG directly in the user's browser by writing it raw, as plain text flowing between your paragraphs - markup written this way renders live. Reserve ``` fences exclusively for source code the user should read as text.{extra_prompt}
+You can render HTML and SVG directly in the user's browser by writing it raw, as plain text flowing between your paragraphs - markup written this way renders live. Reserve ``` fences exclusively for source code the user should read as text.{latex_prompt}{extra_prompt}
 """.strip()
 
     async def on_ready(self):
