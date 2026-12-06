@@ -33,7 +33,7 @@ class Subagents(core.module.Module):
         self._job_counter = 0
 
         if not self.config.get("run_in_background"):
-            self.disabled_tools.append("check")
+            self.disabled_tools.extend(["check", "stop", "message"])
 
     async def on_shutdown(self):
         for job in self.subagent_jobs.values():
@@ -77,6 +77,14 @@ class Subagents(core.module.Module):
                     {"role": "assistant", "content": result or f"Subagent {job_id} found no results!"},
                     defer=True
                 )
+        except asyncio.CancelledError:
+            claimed = self.subagent_jobs.pop(job_id, None)
+            if claimed is not None:
+                await parent_chat.push(
+                    {"role": "assistant", "content": f"Subagent {job_id} was stopped."},
+                    defer=True
+                )
+            raise
         except Exception as e:
             job["done"] = True
             job["error"] = core.detail_error(e)
@@ -162,4 +170,32 @@ class Subagents(core.module.Module):
         del self.subagent_jobs[job_id]
 
         return self.result({"title": job["title"], "status": "done", "result": job["result"]})
+
+    @core.module.tool(bypass_timeout=True)
+    async def message(self, job_id: str, message: str):
+        """Send a message into a backgrounded subagent's chat, interrupting its current request if it is working"""
+        job = self.subagent_jobs.get(job_id)
+        if job is None:
+            return self.result(f"no subagent job with id {job_id}", success=False)
+
+        chat = job.get("chat")
+        if chat is None:
+            return self.result(f"subagent job {job_id} has no chat yet", success=False)
+
+        await chat.send(message, interrupt=True)
+        return self.result({"job_id": job_id, "title": job["title"], "status": "message sent"})
+
+    @core.module.tool
+    async def stop(self, job_id: str):
+        """stop a backgrounded subagent by cancelling its request"""
+        job = self.subagent_jobs.get(job_id)
+        if job is None:
+            return self.result(f"no subagent job with id {job_id}", success=False)
+
+        task = job.get("task")
+        if task is None or task.done():
+            return self.result(f"subagent job {job_id} already finished", success=False)
+
+        task.cancel()
+        return self.result({"job_id": job_id, "title": job["title"], "status": "stopping"})
 
