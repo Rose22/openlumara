@@ -51,7 +51,8 @@ function _themeStyleBlock() {
         `</style>` + fontLinks;
 }
 
-const HTML_PREVIEW_GUARD = '<script>' +
+const HTML_PREVIEW_GUARD = '<base href="about:srcdoc">' +
+    '<script>' +
     'document.addEventListener("click", function (e) {' +
         'var a = e.target && e.target.closest ? e.target.closest("a") : null;' +
         'if (!a) return;' +
@@ -113,9 +114,14 @@ HTML_PREVIEW_STORE = {
     },
 
     openInTab() {
-        const url = URL.createObjectURL(new Blob([this.html], { type: 'text/html' }));
-        window.open(url, '_blank');
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        const win = window.open('', '_blank');
+        if (!win) return;
+        win.document.title = 'HTML Preview';
+        const frame = win.document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms');
+        frame.style.cssText = 'border:0;position:fixed;inset:0;width:100vw;height:100vh';
+        frame.srcdoc = this.srcdoc;
+        win.document.body.appendChild(frame);
     },
 
     startResize(e) {
