@@ -69,14 +69,24 @@ class Subagents(core.module.Module):
             await chat.send(prompt)
             result = self._last_assistant_content(await chat.messages.get())
 
-            job["result"] = result
+            if job.get("stopped"):
+                job["error"] = f"Subagent {job_id} was stopped."
+            else:
+                job["result"] = result
+
             job["done"] = True
             job["finished_at"] = time.monotonic()
 
-            await parent_chat.push(
-                {"role": "assistant", "content": result or f"Subagent {job_id} found no results!"},
-                defer=True
-            )
+            if job["error"]:
+                await parent_chat.push(
+                    {"role": "assistant", "content": job["error"]},
+                    defer=True
+                )
+            else:
+                await parent_chat.push(
+                    {"role": "assistant", "content": result or f"Subagent {job_id} found no results!"},
+                    defer=True
+                )
         except asyncio.CancelledError:
             job["done"] = True
             job["error"] = f"Subagent {job_id} was stopped."
@@ -206,6 +216,11 @@ class Subagents(core.module.Module):
         if task is None or task.done():
             return self.result(f"subagent job {job_id} already finished", success=False)
 
-        task.cancel()
+        job["stopped"] = True
+        chat = job.get("chat")
+        if chat is not None:
+            await chat.abort()
+        else:
+            task.cancel()
         return self.result({"job_id": job_id, "title": job["title"], "status": "stopping"})
 
