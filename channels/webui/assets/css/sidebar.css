@@ -1606,7 +1606,16 @@ body:has(.sidebar-resizer:active) {
 }
 
 #chat-list .special-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     color: var(--accent);
+}
+
+#chat-list .special-label svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
 }
 
 #chat-list .custom-count {

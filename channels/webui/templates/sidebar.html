@@ -375,7 +375,7 @@
                     :class="{ 'expanded': $store.chat.customSectionOpen }"
                     @click="$store.chat.toggleCustomSection()">
                     <svg class="day-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="10" height="10"><path fill="currentColor" d="M4 1l5 5-5 5z"/></svg>
-                    <span class="day-label special-label">★ special</span>
+                    <span class="day-label special-label">{% include 'svg/plug.svg' %} services</span>
                     <span class="custom-count" x-cloak
                         x-show="$store.chat.unreadSpecialChats().length > 0"
                         x-text="$store.chat.unreadSpecialChats().length"></span>
