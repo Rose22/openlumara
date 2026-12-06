@@ -95,7 +95,10 @@ class DiscordClient(discord.Client):
             if last_msg.get("role") != "user":
                 await chat.messages.add({"role": "user", "content": msg_history_str})
             else:
-                await chat.messages.edit(-1, {"role": "user", "content": self._last_user_msg+"\n\n"+msg_history_str})
+                base = last_msg.get("content") or ""
+                if not isinstance(base, str):
+                    base = ""
+                await chat.messages.edit(-1, {"role": "user", "content": base+"\n\n"+msg_history_str})
 
         # if mentions are required, only reply if mentioned
         if not mentioned:
