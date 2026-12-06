@@ -67,60 +67,86 @@ function autoScroll(el) {
     pumpRaf = requestAnimationFrame(pumpStep);
   };
 
-  // user input wins: give up the pump; onScroll resumes bottom-tracking
+  // only real upward movement gives up the pump; content-shrink clamps don't
   const giveUp = () => {
     stopPump();
-    el.removeEventListener('wheel', giveUp);
-    el.removeEventListener('touchstart', giveUp);
+    checkBottom();
   };
 
   let lastTop = el.scrollTop;
 
   const onScroll = () => {
     const top = el.scrollTop;
-    const userScrolledUp = top < lastTop - 1;
+    const wentUp = top < lastTop - 1;
     lastTop = top;
 
     if (pumpRaf !== null) {
-      if (userScrolledUp) {
-        giveUp();
-        checkBottom();
-      }
+      if (wentUp && el.scrollHeight >= lastHeight) giveUp();
       return;
     }
     checkBottom();
   };
 
+  const onWheel = (e) => {
+    if (e.deltaY < 0) giveUp();
+  };
+
+  let touchY = null;
+  const onTouchStart = (e) => {
+    touchY = e.touches.length ? e.touches[0].clientY : null;
+  };
+  const onTouchMove = (e) => {
+    if (touchY === null || !e.touches.length) return;
+    if (e.touches[0].clientY - touchY > 10) {
+      touchY = null;
+      giveUp();
+    }
+  };
+
   el.addEventListener('scroll', onScroll);
+  el.addEventListener('wheel', onWheel, { passive: true });
+  el.addEventListener('touchstart', onTouchStart, { passive: true });
+  el.addEventListener('touchmove', onTouchMove, { passive: true });
 
-  const observer = new MutationObserver(() => {
-    if (!isAtBottom) return;
-
-    const height = el.scrollHeight;
-    if (height === lastHeight && pumpRaf === null) return;
-    lastHeight = height;
-
+  const startPump = () => {
     if (reducedMotion.matches) {
       el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
       return;
     }
 
     if (pumpRaf === null) {
-      el.addEventListener('wheel', giveUp, { passive: true });
-      el.addEventListener('touchstart', giveUp, { passive: true });
       // seed with current time: the first hop must see a frame-sized dt
       pumpLast = performance.now();
       pumpRaf = requestAnimationFrame(pumpStep);
     }
+  };
+
+  const observer = new MutationObserver(() => {
+    if (!isAtBottom) return;
+    if (pumpRaf !== null) return;
+
+    const height = el.scrollHeight;
+    if (height === lastHeight) return;
+    lastHeight = height;
+
+    startPump();
   });
+
+  el.addEventListener('load', () => {
+    if (!isAtBottom) return;
+    if (pumpRaf !== null) return;
+    lastHeight = el.scrollHeight;
+    startPump();
+  }, true);
 
   observer.observe(el, { childList: true, subtree: true });
 
   return () => {
     stopPump();
-    el.removeEventListener('wheel', giveUp);
-    el.removeEventListener('touchstart', giveUp);
     el.removeEventListener('scroll', onScroll);
+    el.removeEventListener('wheel', onWheel);
+    el.removeEventListener('touchstart', onTouchStart);
+    el.removeEventListener('touchmove', onTouchMove);
     observer.disconnect();
   };
 }

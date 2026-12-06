@@ -6,7 +6,7 @@
 </template>
 
 <!-- the main message view -->
-<div id="messages" class="{{ 'chat-bubbles' if config.get('message_style') == 'chat' }}" x-ref="messages" x-cloak x-auto-scroll
+<div id="messages" class="{{ 'chat-bubbles' if config.get('message_style') == 'chat' }}" x-ref="messages" x-cloak
     @scroll.throttle.100ms="$store.ui.onScroll()"
 >
     <!--

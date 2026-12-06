@@ -33,6 +33,8 @@ UI_STORE = {
     _pumpEl: null,
     _pumpLast: 0,
     _pumpPrevTop: 0,
+    _pumpPrevHeight: 0,
+    _pumpSettleUntil: 0,
 
     _updateShouldScroll(el) {
         const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -59,10 +61,12 @@ UI_STORE = {
         if (remaining <= 1) {
             el.scrollTo({ top: bottom, behavior: 'instant' });
             this._stopPump();
+            this._pumpSettleUntil = performance.now() + 2000;
             this._updateShouldScroll(el);
             return false;
         }
 
+        this._pumpPrevHeight = el.scrollHeight;
         el.scrollTo({ top: el.scrollTop + remaining * this._lerpDamp(dt), behavior: 'instant' });
         return true;
     },
@@ -98,23 +102,57 @@ UI_STORE = {
 
         if (!_interruptBound.has(el)) {
             _interruptBound.add(el);
-            const stop = () => {
+
+            const abort = () => {
+                if (this._pumpRaf !== null) {
+                    this._stopPump();
+                    this._updateShouldScroll(el);
+                }
+                if (this._chaseStop) this._chaseStop(true);
+            };
+
+            el.addEventListener('wheel', (e) => {
+                if (e.deltaY < 0) abort();
+            }, { passive: true });
+
+            let touchY = null;
+            el.addEventListener('touchstart', (e) => {
+                touchY = e.touches.length ? e.touches[0].clientY : null;
+            }, { passive: true });
+            el.addEventListener('touchmove', (e) => {
+                if (touchY === null || !e.touches.length) return;
+                if (e.touches[0].clientY - touchY > 10) {
+                    touchY = null;
+                    abort();
+                }
+            }, { passive: true });
+
+            el.addEventListener('scroll', () => {
+                if (this._pumpRaf === null) return;
+                const top = el.scrollTop;
+                const wentUp = top < this._pumpPrevTop - 1;
+                this._pumpPrevTop = top;
+                if (!wentUp) return;
+                if (el.scrollHeight < this._pumpPrevHeight) return;
                 this._stopPump();
                 this._updateShouldScroll(el);
-            };
-            el.addEventListener('wheel', stop, { passive: true });
-            el.addEventListener('touchstart', stop, { passive: true });
-            el.addEventListener('scroll', () => {
-                const top = el.scrollTop;
-                const userScrolledUp = top < this._pumpPrevTop - 1;
-                this._pumpPrevTop = top;
-                if (this._pumpRaf !== null && userScrolledUp) stop();
             }, { passive: true });
+
+            el.addEventListener('load', () => {
+                if (this._pumpRaf !== null) return;
+                if (this._chaseStop) return;
+                if (performance.now() > this._pumpSettleUntil) return;
+                if (!this.shouldScroll) return;
+                if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) {
+                    this._pumpScrollToBottom(el);
+                }
+            }, true);
         }
 
         this._suppressScroll = true;
         this._pumpEl = el;
         this._pumpPrevTop = el.scrollTop;
+        this._pumpPrevHeight = el.scrollHeight;
 
         if (this._pumpRaf === null) {
             // seed with current time: the first hop must see a frame-sized dt
@@ -250,6 +288,24 @@ UI_STORE = {
         this._bottomAnchorObserver.observe(el);
     },
 
+    _contentGrowthObserver: null,
+
+    observeContentGrowth() {
+        const el = document.getElementById('messages');
+        if (!el || this._contentGrowthObserver) return;
+
+        this._contentGrowthObserver = new MutationObserver(() => {
+            if (!this.shouldScroll) return;
+            if (this._pumpRaf !== null) return;
+            if (this._chaseStop) return;
+            if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) {
+                this._pumpScrollToBottom(el);
+            }
+        });
+
+        this._contentGrowthObserver.observe(el, { childList: true, subtree: true });
+    },
+
     applySidebarViewport() {
         if (this.isMobile) { this.showSidebar = false; return; }
 
@@ -268,6 +324,7 @@ UI_STORE = {
 
         this.observeFloatingInput();
         this.observeBottomAnchor();
+        this.observeContentGrowth();
     },
 
     sidebarTab: localStorage.getItem('sidebarTab') || '',
@@ -376,14 +433,14 @@ UI_STORE = {
 
         let finished = false;
         const done = new Promise((resolve) => {
-            const finish = () => {
+            const finish = (aborted) => {
                 if (finished) return;
                 finished = true;
                 el.removeEventListener('load', onImg, true);
                 this._chaseStop = null;
                 this._chaseDone = null;
                 this._suppressScroll = false;
-                el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+                if (!aborted) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
                 this._updateShouldScroll(el);
                 resolve();
             };
