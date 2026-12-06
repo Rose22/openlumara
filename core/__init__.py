@@ -24,8 +24,8 @@ if not os.path.exists(user_channel_path):
 # os.makedirs(cache_dir, exist_ok=True)
 # os.environ["TIKTOKEN_CACHE_DIR"] = cache_dir
 
-import core.config
 import core.storage
+import core.config
 import core.search
 import core.module
 import core.commands

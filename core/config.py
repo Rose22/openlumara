@@ -9,6 +9,8 @@ import user_channels
 import hashlib
 import json
 import inspect
+import textwrap
+import yaml
 
 config = None
 _registry_cache = None
@@ -1083,6 +1085,208 @@ def sync_module_settings(config_dict, instances, section_key, available_names):
     # Note: If a module is in available_names but NOT in instances,
     # it is disabled and we leave its settings in 'settings' untouched.
 
+CONFIG_COMMENT_WIDTH = 90
+
+def _split_yaml_line(line):
+    in_single = False
+    in_double = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if in_single:
+            if ch == "'":
+                if i + 1 < len(line) and line[i + 1] == "'":
+                    i += 1
+                else:
+                    in_single = False
+        elif in_double:
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                in_double = False
+        elif ch == "'":
+            in_single = True
+        elif ch == '"':
+            in_double = True
+        elif ch == "#" and i > 0 and line[i - 1] in " \t":
+            return line[:i].rstrip(), line[i:].strip()
+        i += 1
+    return line.rstrip(), None
+
+def _yaml_walk(node, path, entries, spans):
+    if isinstance(node, yaml.ScalarNode):
+        spans.append((node.start_mark.line, node.end_mark.line))
+        return
+    if isinstance(node, yaml.MappingNode):
+        for key_node, value_node in node.value:
+            if not isinstance(key_node, yaml.ScalarNode):
+                continue
+            child_path = path + (str(key_node.value),)
+            entries[child_path] = {"key_line": key_node.start_mark.line, "value": value_node}
+            _yaml_walk(value_node, child_path, entries, spans)
+        return
+    if isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            _yaml_walk(item, path, entries, spans)
+        return
+
+def _yaml_document(text):
+    try:
+        root = yaml.compose(text)
+    except Exception:
+        return {}, [], []
+    entries = {}
+    spans = []
+    if root is not None:
+        _yaml_walk(root, (), entries, spans)
+    return entries, spans, root
+
+def _extract_yaml_comments(text):
+    before = {}
+    inline = {}
+    entries, spans, root = _yaml_document(text)
+    if root is None:
+        return before, inline
+    multi_spans = [span for span in spans if span[1] > span[0]]
+    line_to_path = {}
+    for path, entry in entries.items():
+        line_to_path.setdefault(entry["key_line"], path)
+    lines = text.splitlines()
+    pending = []
+    for idx, raw in enumerate(lines):
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            if any(start <= idx <= end for start, end in multi_spans):
+                continue
+            pending.append(stripped.lstrip("#").strip())
+            continue
+        path = line_to_path.get(idx)
+        if path is None:
+            pending = []
+            continue
+        if pending:
+            before[path] = pending
+            pending = []
+        _, comment = _split_yaml_line(raw)
+        if comment:
+            inline[path] = comment
+    return before, inline
+
+def _apply_yaml_comments(dumped, before, inline):
+    entries, spans, root = _yaml_document(dumped)
+    if root is None:
+        return dumped if dumped.endswith("\n") else dumped + "\n"
+    lines = dumped.splitlines()
+    pre_by_line = {}
+    for path, comments in before.items():
+        entry = entries.get(path)
+        if entry is None or not comments:
+            continue
+        pre_by_line.setdefault(entry["key_line"], []).extend(comments)
+    inline_by_line = {}
+    for path, comment in inline.items():
+        entry = entries.get(path)
+        if entry is None or not comment:
+            continue
+        value = entry["value"]
+        if isinstance(value, yaml.ScalarNode):
+            if value.style in ("|", ">") or value.end_mark.line <= value.start_mark.line:
+                inline_by_line[entry["key_line"]] = comment
+            else:
+                inline_by_line[value.end_mark.line] = comment
+            continue
+        inline_by_line[entry["key_line"]] = comment
+    out = []
+    for idx, raw in enumerate(lines):
+        for comment_text in pre_by_line.get(idx, []):
+            indent = len(raw) - len(raw.lstrip())
+            out.append((" " * indent + f"# {comment_text}").rstrip())
+        line = raw
+        if idx in inline_by_line:
+            line = line.rstrip() + "  " + inline_by_line[idx]
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+def _collect_schema_descriptions(schema, prefix, out):
+    for key, value in schema.items():
+        if not isinstance(value, dict):
+            continue
+        if "default" in value:
+            description = value.get("description")
+            if description:
+                out[prefix + (key,)] = description
+        else:
+            _collect_schema_descriptions(value, prefix + (key,), out)
+
+def _build_schema_description_map():
+    out = {}
+    _collect_schema_descriptions(core_settings_schema, (), out)
+    cache = _get_module_schema_cache()
+    for section_key in CACHE_SECTIONS:
+        for name, data in cache.get(section_key, {}).items():
+            if not isinstance(data, dict):
+                continue
+            _collect_schema_descriptions(data.get("schema", {}), (section_key, "settings", name), out)
+    return out
+
+def _description_comment_lines(description):
+    text = " ".join(str(description).split())
+    if not text:
+        return []
+    return textwrap.wrap(text, width=CONFIG_COMMENT_WIDTH)
+
+def _path_exists(config_dict, path):
+    current = config_dict
+    for key in path:
+        if not isinstance(current, dict) or key not in current:
+            return False
+        current = current[key]
+    return True
+
+def _comment_state_path(dirname):
+    return os.path.join(dirname, ".config_comment_state.json")
+
+def _load_comment_state(dirname):
+    try:
+        with open(_comment_state_path(dirname), "r", encoding="utf-8") as f:
+            state = json.load(f)
+        if isinstance(state, dict):
+            return state
+    except Exception:
+        pass
+    return {}
+
+def _save_comment_state(dirname, state):
+    try:
+        with open(_comment_state_path(dirname), "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except Exception as e:
+        core.log("error", f"could not save config comment state: {e}")
+
+class ConfigStorageDict(core.storage.StorageDict):
+    yaml_before_comments = {}
+    yaml_inline_comments = {}
+
+    def save(self):
+        if self.temporary or self.type != "yaml":
+            return super().save()
+
+        dumped = yaml.safe_dump(
+            dict(self),
+            default_flow_style=False,
+            sort_keys=False,
+            allow_unicode=True,
+            width=1000000,
+        )
+        dumped = _apply_yaml_comments(dumped, self.yaml_before_comments, self.yaml_inline_comments)
+        if self._write(dumped):
+            self._update_mtime()
+            return True
+        return False
+
+
 
 def load(file_path=None):
     """
@@ -1102,9 +1306,14 @@ def load(file_path=None):
     _registry_cache = None
 
     # file_mode 0o600, in other words chmod 600... readable only by the user, no other groups or other users
-    config = core.storage.StorageDict(filename, "yaml", path=dirname, temporary=False, file_mode=0o600)
+    config = ConfigStorageDict(filename, "yaml", path=dirname, temporary=False, file_mode=0o600)
     if not config:
         new_config = True
+
+    raw_text = config._read()
+    user_before, user_inline = ({}, {})
+    if isinstance(raw_text, str):
+        user_before, user_inline = _extract_yaml_comments(raw_text)
 
     raw_config = dict(config) if config else {}
 
@@ -1143,8 +1352,32 @@ def load(file_path=None):
         target[item['section_key']]['enabled'] = state['enabled']
         target[item['section_key']]['disabled'] = state['disabled']
 
+    state = _load_comment_state(dirname)
+    removed = set(tuple(p) for p in state.get("removed", []) if isinstance(p, list))
+    previous_auto = set(tuple(p) for p in state.get("auto", []) if isinstance(p, list))
+
+    for path in previous_auto:
+        if path in removed or path in user_before or path in user_inline:
+            continue
+        if _path_exists(target, path):
+            removed.add(path)
+
+    before_comments = dict(user_before)
+    auto_paths = []
+    for path, description in _build_schema_description_map().items():
+        if path in before_comments or path in user_inline or path in removed:
+            continue
+        lines = _description_comment_lines(description)
+        if not lines:
+            continue
+        before_comments[path] = lines
+        auto_paths.append(path)
+
+    config.yaml_before_comments = before_comments
+    config.yaml_inline_comments = user_inline
     config.load(target)
     config.save()
+    _save_comment_state(dirname, {"auto": [list(p) for p in auto_paths], "removed": [list(p) for p in removed]})
 
     if new_config:
         print(f"A new configuration file has been created at {config.path}.")
