@@ -56,6 +56,7 @@ class DiscordClient(discord.Client):
             return
 
         # check if the bot was mentioned
+        mentioned = True
         if self._chan.config.get("require_mentions"):
             mentioned = False
             # go through normal mentions first
