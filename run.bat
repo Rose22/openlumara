@@ -17,8 +17,10 @@ echo starting openlumara...
 goto :check
 
 :uv
-call tools\venv.bat :uv_sync
-if errorlevel 1 exit /b 1
+if not exist .venv\Scripts\python.exe (
+    call tools\venv.bat :uv_sync
+    if errorlevel 1 exit /b 1
+)
 echo starting openlumara...
 uv run --frozen --no-sync main.py %*
 
