@@ -63,12 +63,14 @@ function renderAskInline(text) {
 function renderMarkdown(text, live = false) {
     if (!text) return '';
 
-    let html = marked.parse(text);
+    let html = marked.parse(latexProtect(text));
 
     // protect against XSS
     html = DOMPurify.sanitize(html);
 
     _tempHighlightDiv.innerHTML = html;
+
+    latexRenderIn(_tempHighlightDiv);
 
     // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-15) status:reviewed
     // per-block highlight cache: streamed re-renders no longer re-highlight

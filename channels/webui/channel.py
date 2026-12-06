@@ -98,11 +98,6 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
             "description": "What title to use for the page. Shows up in your browser tab and window title",
             "default": "OpenLumara"
         },
-        "enable_model_switcher": {
-            "description": "Whether to show a model dropdown in the header, so you can quickly switch models without opening the settings. Disabled on mobile due to lack of space.",
-            "default": True,
-            "depends": "enable_chat_header",
-        },
         "message_style": {
             "description": "How messages should look",
             "type": "select",
@@ -126,8 +121,7 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
         },
         "enable_model_switcher": {
             "description": "Whether to show a model dropdown in the input bar, so you can quickly switch models without opening the settings. Disabled on mobile due to lack of space.",
-            "default": True,
-            "depends": "enable_chat_header",
+            "default": True
         },
         "enable_thinking_toggle": {
             "description": "Whether to show the thinking toggle button in the input bar, so you can quickly turn model reasoning on and off without opening the settings.",
@@ -179,7 +173,11 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
             "type": "long_text",
             "description": "An optional system prompt you can have added to your chat that will only be active when you're in the webui. Use this to customize the way your AI renders things within the webui, for example. Leave blank to disable.",
             "default": ""
-        }
+        },
+        "enable_latex": {
+            "description": "Whether to render LaTeX math code in messages using KaTeX. The KaTeX library is only loaded into the browser while this is on!",
+            "default": False
+        },
     }
 
     def _origin_allowed(self, origin: str, host_header: str = "") -> bool:

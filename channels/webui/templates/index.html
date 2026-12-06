@@ -63,6 +63,15 @@
         <!-- marked (markdown support) -->
         <script src="{{ url_for('assets', path='js/libs/marked.min.js') }}"></script>
 
+        {% if config.get('enable_latex') %}
+        <!-- KaTeX (LaTeX math typesetting) - only loaded while the enable_latex channel setting is on -->
+        <link rel="stylesheet" href="{{ url_for('assets', path='js/libs/katex/katex.min.css') }}" />
+        <script src="{{ url_for('assets', path='js/libs/katex/katex.min.js') }}"></script>
+        <style>
+            .katex-display { overflow-x: auto; overflow-y: hidden; }
+        </style>
+        {% endif %}
+
         <!-- Alpine.js <3 (thank you for making a lightweight framework that fits perfectly with openlumara) -->
         <script src="{{ url_for('assets', path='js/libs/alpine.min.js') }}" defer></script>
 

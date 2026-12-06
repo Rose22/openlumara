@@ -173,12 +173,28 @@ function applyFinal(turn, messages) {
     return turn.final_messages.length > 0;
 }
 
+function settleSteps(turn) {
+    (turn.steps ?? []).forEach(s => {
+        s.reasoning_live = false;
+        s.is_tail = false;
+        if (s.status === 'thinking' && (!s.tool_calls || s.tool_calls.length === 0)) {
+            s.status = 'thoughts';
+        }
+        if (s.label === 'Thinking..') s.label = 'Thoughts';
+    });
+}
+
 // resolve which turn a lane-tagged event targets. Root events target the live
 // turn (created here); nested events (parent_id set) target their own inline
 // chain in stream.nestedChains, created on first sight so they never merge
 // into the parent's step numbering.
 function ensureRootLiveTurn(stream, chat, rootStreamId) {
     const isLive = (t) => t && t.live === true;
+    if (isLive(stream.turn) && rootStreamId != null && stream.turn.stream_id != null &&
+            stream.turn.stream_id !== rootStreamId) {
+        settleSteps(stream.turn);
+        stream.turn.live = false;
+    }
     if (!isLive(stream.turn)) {
         const last = chat.turnHistory[chat.turnHistory.length - 1];
         if (isLive(last) && ((last.steps ?? []).length > 0 ||
@@ -758,16 +774,7 @@ async function handleWebSocketMessage(data) {
                 else hist.push(userTurn);
             }
 
-            (stream.turn.steps ?? []).forEach(s => {
-                s.reasoning_live = false;
-                s.is_tail = false;
-                if (s.status === 'thinking' && (!s.tool_calls || s.tool_calls.length === 0)) {
-                    s.status = 'thoughts';
-                }
-                if (s.label === 'Thinking..') {
-                    s.label = 'Thoughts';
-                }
-            });
+            settleSteps(stream.turn);
 
             if (hist.length > 0 && hist[hist.length - 1] && hist[hist.length - 1].live === true) {
                 stream.turn.live = false;
