@@ -288,9 +288,9 @@ class Chat:
         await self._send_postprocess(assistant_message, add_to_context=add_to_context)
         return self.channel.format_message(assistant_message)
 
-    async def _handle_streaming_toolcalls(self, token):
-        final_content = []
-        final_reasoning = []
+    async def _handle_streaming_toolcalls(self, token, prior_content=None, prior_reasoning=None):
+        final_content = list(prior_content) if prior_content else []
+        final_reasoning = list(prior_reasoning) if prior_reasoning else []
 
         toolcall_request = await self.channel.tc_manager._build_recursive_request(token, final_content, final_reasoning)
 
@@ -411,7 +411,7 @@ class Chat:
                     pass
                 elif token_type == "tool_calls":
                     tool_calls_occurred = True
-                    async for subtoken in self._handle_streaming_toolcalls(token):
+                    async for subtoken in self._handle_streaming_toolcalls(token, final_content, final_reasoning):
                         yield subtoken
                 elif token_type == "tool":
                     # this is a toolcall response.. we only need to yield it
@@ -541,7 +541,7 @@ class Chat:
                     continue
 
                 yield token
-                async for subtoken in self._handle_streaming_toolcalls(token):
+                async for subtoken in self._handle_streaming_toolcalls(token, content, reasoning):
                     if subtoken.get("type") == "final":
                         toolcall_final = subtoken.get("content")
                     yield subtoken
