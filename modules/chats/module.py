@@ -55,7 +55,7 @@ class Chats(core.module.Module):
     }
 
     async def on_ready(self):
-        if not self.config.get("insert_system_prompt"):
+        if self.config.get("insert_categories"):
             self.disabled_tools.append("get_categories")
 
     async def on_system_prompt(self, chat):
