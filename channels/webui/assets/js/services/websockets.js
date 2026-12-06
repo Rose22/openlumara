@@ -362,8 +362,12 @@ async function handleWebSocketMessage(data) {
                 break;
             }
 
+            const titleBefore = chat.chat?.title;
             stream.userMsg = data.message;
             await chat.queueReloadChat();
+            if ((chat.chat?.title ?? '') !== (titleBefore ?? '')) {
+                await chat.reloadChats();
+            }
             await ui.forceScrollToBottom();
             break;
 
