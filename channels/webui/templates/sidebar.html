@@ -380,7 +380,7 @@
                         x-show="$store.chat.unreadSpecialChats().length > 0"
                         x-text="$store.chat.unreadSpecialChats().length"></span>
                 </button>
-                <div class="day-chats" x-cloak x-show="$store.chat.customSectionOpen" x-collapse>
+                <div class="day-chats services-body" x-cloak x-show="$store.chat.customSectionOpen" x-collapse>
                     <template x-for="chat in $store.chat.groupedSpecialChats()" :key="'grouped-' + chat.id">
                         <div class="item custom-entry"
                             :id="`chat-${chat.id}`"

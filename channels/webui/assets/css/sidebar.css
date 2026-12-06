@@ -1618,6 +1618,12 @@ body:has(.sidebar-resizer:active) {
     flex-shrink: 0;
 }
 
+#chat-list .services-body {
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 5px;
+    margin-bottom: 3px;
+}
+
 #chat-list .custom-count {
     margin-left: auto;
     padding: 0 6px;

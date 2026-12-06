@@ -1041,7 +1041,7 @@ CHAT_STORE = {
     async loadCustomChats() {
         try {
             const result = await simpleApiFetch(
-                `/api/chats/custom?tz_offset=${this.tzOffset()}${this.catParam()}${this.tagParam()}`
+                `/api/chats/custom?tz_offset=${this.tzOffset()}`
             );
             this.customChats = result ?? [];
         } catch (err) {
