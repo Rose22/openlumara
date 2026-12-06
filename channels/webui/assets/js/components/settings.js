@@ -176,6 +176,7 @@ function settingsModal() {
         },
 
         updateSetting(settingObj, value) {
+            if (Number.isNaN(value)) return;
             settingObj.value = value;
             
             const cat = this.activeCategory;
