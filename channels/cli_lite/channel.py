@@ -12,8 +12,10 @@ class CliLite(core.channel.Channel):
 
     async def run(self):
         while True:
+            chat = await self.chats.get_focused()
+
             user_input = input("> ")
-            response = await self.send(user_input, commands_authorized=True)
+            response = await chat.send(user_input, commands_authorized=True)
             print(response.get("content"), flush=True)
 
     def on_log(self, category, message):
@@ -24,5 +26,5 @@ class CliLite(core.channel.Channel):
         cat_str = f"[{category.upper()}] " if category else ""
         print(f"{cat_str}{message}", flush=True)
 
-    async def on_push(self, message):
+    async def on_push(self, chat, message):
         print("\n"+message.get("content"), flush=True)

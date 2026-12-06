@@ -30,7 +30,7 @@ class Ntfy(core.channel.Channel):
         # this is not a normal channel lol
         pass
 
-    async def on_push(self, message: dict):
+    async def on_push(self, chat, message: dict):
         content = message.get("content")
         if not content:
             return False

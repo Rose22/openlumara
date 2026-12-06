@@ -273,7 +273,7 @@ class ApiBridge(core.channel.Channel):
         }
         return json.dumps(chunk)
 
-    async def on_push(self, msg):
+    async def on_push(self, chat, msg):
         # no
         pass
 

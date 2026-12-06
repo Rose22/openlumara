@@ -218,9 +218,9 @@ class Matrix(core.channel.Channel):
             self._ready = True
             self.running = True
 
-            await self.announce(
-                f"Matrix connected as {self.user_id} (E2EE enabled).", "status"
-            )
+            chat = await self.chats.get_focused()
+
+            await chat.push(f"Matrix connected as {self.user_id} (E2EE enabled).")
 
             await self._main_loop()
 
@@ -843,23 +843,19 @@ class Matrix(core.channel.Channel):
 
     # ── room I/O ──────────────────────────────────────────────────────────
 
-    async def _announce(self, message: str, type: str = "info"):
-        emoji = {
-            "error": "🚨",
-            "warning": "⚠️",
-            "status": "ℹ️",
-            "info": "💬",
-        }.get(type, "🔔")
+    async def on_push(self, chat, message: dict):
+        msg_content = message.get("content")
+        if not msg_content:
+            return
 
-        text = f"{emoji} **{type.upper()}**: {message}"
-        self.log("matrix", f"[{type}] {message}")
+        self.log("matrix", msg_content)
 
         if not self.client:
             return
 
         for room_id in list(self.client.rooms):
             try:
-                await self._send_room_message(room_id, text)
+                await self._send_room_message(room_id, msg_content)
             except Exception as e:
                 self.log("matrix", f"Announce to {room_id} failed: {e}")
 

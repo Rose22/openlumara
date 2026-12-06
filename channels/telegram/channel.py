@@ -99,7 +99,8 @@ class Telegram(core.channel.Channel):
 
     async def on_shutdown(self):
         if self.config.get("announce_shutdown"):
-            await self.announce("Shutting down Telegram channel...", "status")
+            chat = await self.chats.get_focused()
+            await chat.push("Shutting down Telegram channel...")
             self.running = False
             self._shutting_down = True
             return True
@@ -352,7 +353,7 @@ class Telegram(core.channel.Channel):
                 except Exception as e:
                     self.log("telegram", f"Failed to send chunk: {e}")
 
-    async def on_push(self, message: dict):
+    async def on_push(self, chat, message: dict):
         content = message.get("content")
 
         self.log("telegram", content)
