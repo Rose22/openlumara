@@ -2,7 +2,7 @@
 {{ extension_slot("below_header") }}
 
 <template x-if="$store.ui.notice">
-    <div class="notice" x-html="$store.ui.notice"></div>
+    <div class="notice" x-text="$store.ui.notice"></div>
 </template>
 
 <!-- the main message view -->
