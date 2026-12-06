@@ -680,6 +680,9 @@ class APIClient():
 
         gate = self._get_request_gate()
         await gate.acquire()
+        # this handles concurrent streams happening in the same chat
+        # (such as when triggered by push_stream())
+        if handle.cancelled: return
 
         try:
             # attempt auto-reconnect once
@@ -716,6 +719,9 @@ class APIClient():
 
         gate = self._get_request_gate()
         await gate.acquire()
+        # this handles concurrent streams happening in the same chat
+        # (such as when triggered by push_stream())
+        if handle.cancelled: return
 
         try:
             # attempt auto-reconnect once

@@ -1381,13 +1381,6 @@ CHAT_STORE = {
 
 
     async send(text) {
-        stream = Alpine.store('stream');
-
-        if (stream.isStreamingChat(this.selectedChat)) {
-            await Alpine.store('ui').toast('This chat is already streaming.');
-            return;
-        }
-
         this.pushInputHistory(text);
 
         await this.clearInput();

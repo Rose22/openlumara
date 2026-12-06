@@ -34,7 +34,6 @@
     @keydown.enter="
         if (!$event.shiftKey && !$store.ui.isMobile) {
             $event.preventDefault();
-            if ($store.stream.isStreamingChat($store.chat.selectedChat)) { return; }
             if (!$store.chat.user_input) { return; }
 
             await $store.chat.send($store.chat.user_input);
@@ -77,7 +76,7 @@
 {% include 'chat/context_pill.html' %}
 {% endif %}
 
-<button id="send" aria-label="Send message" :class="{ 'action-last': !$store.stream.isStreamingChat($store.chat.selectedChat) }" x-show="!$store.stream.isStreamingChat($store.chat.selectedChat)"
+<button id="send" aria-label="Send message" :class="{ 'action-last': !$store.stream.isStreamingChat($store.chat.selectedChat) }"
     @click="
         $event.preventDefault();
         if (!$store.chat.user_input) { return; }

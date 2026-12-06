@@ -300,18 +300,23 @@ class WebSocketManager:
             except Exception:
                 pass
 
-    async def _stream_task(self, chat, message: str, index, files: list = None):
+    async def _stream_task(self, chat, message: str, index, files: list = None, interrupt: bool = False):
         chat_id = chat.get("id")
+        me = asyncio.current_task()
 
         try:
             await chat.push_stream(
                 chat.send_stream(
                     message=message,
                     files=files,
-                    commands_authorized=self.channel.config.get("enable_admin_settings", False)
+                    commands_authorized=self.channel.config.get("enable_admin_settings", False),
+                    interrupt=interrupt
                 )
             )
         finally:
+            if self.stream_tasks.get(chat_id) is not me:
+                return
+
             self.stream_tasks.pop(chat_id, None)
             self.stream_indexes.pop(chat_id, None)
 
@@ -323,7 +328,7 @@ class WebSocketManager:
             await self.set_stream_state("idle", chat_id)
             await self.unregister_stream(chat_id)
 
-    async def start_stream(self, channel, websocket, chat_id: str, message: str, files: list = None):
+    async def start_stream(self, channel, websocket, chat_id: str, message: str, files: list = None, interrupt: bool = False):
         chat = await channel.chats.get(chat_id) if chat_id else None
         if chat is None:
             await self.send_to(websocket, {
@@ -332,8 +337,11 @@ class WebSocketManager:
             })
             return
 
-        if self.is_streaming_chat(chat_id):
-            return
+        if interrupt and (chat.sending_message or self.is_streaming_chat(chat_id)):
+            await chat.abort()
+            old = self.stream_tasks.get(chat_id)
+            if old is not None and not old.done():
+                await asyncio.gather(old, return_exceptions=True)
 
         await channel.chats.set_focus(chat_id)
         await self.register_stream(chat_id)
@@ -344,7 +352,7 @@ class WebSocketManager:
         self.stream_indexes[chat_id] = next_index
 
         try:
-            self.stream_tasks[chat_id] = asyncio.create_task(self._stream_task(chat, message, next_index, files=files))
+            self.stream_tasks[chat_id] = asyncio.create_task(self._stream_task(chat, message, next_index, files=files, interrupt=interrupt))
         except asyncio.CancelledError:
             self.stream_tasks.pop(chat_id, None)
             self.stream_indexes.pop(chat_id, None)

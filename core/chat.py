@@ -222,12 +222,15 @@ class Chat:
                 except Exception as e:
                     self.channel.log("module error", f"{module_name}: in on_assistant_message(): {core.detail_error(e)}")
 
-    async def send(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, **kwargs):
+    async def send(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, interrupt=False, **kwargs):
         """sends a message to the AI from within the current channel"""
         if self.sending_message:
-            # TODO: replace with queue / concurrency
-            self.channel.log(self.channel.name, "a message is already being sent")
-            return
+            if not interrupt:
+                self.channel.log(self.channel.name, "a message is already being sent")
+                return
+            drained = await self.abort()
+            if not drained:
+                return
 
         self._chain_idle.clear()
         self.sending_message = True
@@ -253,7 +256,7 @@ class Chat:
 
         # request the AI response and add it to context
         try:
-            response = await self.channel.manager.API.send(processed["context"], use_tools=(not self.force_disable_tools), tools=self.override_tools, **kwargs)
+            response = await self.channel.manager.API.send(processed["context"], use_tools=(not self.force_disable_tools), tools=self.override_tools, owner=self, **kwargs)
         # handle any errors
         except core.api.APIError as e:
             self.channel.log("api", e)
@@ -300,13 +303,16 @@ class Chat:
 
             yield sub_token
 
-    async def send_stream(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, **kwargs):
+    async def send_stream(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, interrupt=False, **kwargs):
         """sends a message to the AI from within the current channel, streaming version"""
-
         if self.sending_message:
-            # TODO: replace with queue / concurrency
-            self.channel.log(self.channel.name, "a message is already being sent")
-            return
+            if not interrupt:
+                self.channel.log(self.channel.name, "a message is already being sent")
+                return
+            drained = await self.abort()
+            if not drained:
+                return
+
 
         # reset push defer flag
         self._chain_idle.clear()
@@ -372,6 +378,7 @@ class Chat:
         # and stream the response to the caller of this method
         try:
             stream = self.channel.manager.API.send_stream(processed.get("context"), owner=self, **kwargs)
+            self._stream_task = asyncio.current_task()
         except Exception as e:
             yield await self.throw_stream_error(f"Error while starting stream: {core.detail_error(e)}")
             return
@@ -451,6 +458,20 @@ class Chat:
             "content": await self.context.get_total_tokens(),
             "source": "API" if fetched_token_usage else "estimation",
         }
+
+    async def abort(self, timeout: float = 10):
+        api = self.channel.manager.API
+        await api.cancel(owner=self)
+
+        if not self.sending_message:
+            return True
+
+        try:
+            await asyncio.wait_for(self._chain_idle.wait(), timeout=timeout)
+            return True
+        except asyncio.TimeoutError:
+            self.channel.log(self.name, "abort: chat did not drain in time")
+            return False
     # -----------------
 
     # -----------------

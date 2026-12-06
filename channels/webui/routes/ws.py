@@ -152,7 +152,7 @@ def register(app, channel):
                                     for f in files_data
                                 }
 
-                            await ws_mgr.start_stream(channel, websocket, chat.get("id"), message=text, files=files_dict)
+                            await ws_mgr.start_stream(channel, websocket, chat.get("id"), message=text, files=files_dict, interrupt=True)
 
                         case "message_edit":
                             index = data.get("index")
