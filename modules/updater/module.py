@@ -1,6 +1,5 @@
 import core
 import os
-import subprocess
 import sys
 import asyncio
 
@@ -22,9 +21,9 @@ class Updater(core.module.Module):
         proc = await asyncio.create_subprocess_exec(
             *update_cmd,
             cwd=os.getcwd(),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
             env=env,
         )
         out, err = await proc.communicate()
