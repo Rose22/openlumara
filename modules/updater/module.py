@@ -2,6 +2,7 @@ import core
 import os
 import subprocess
 import sys
+import asyncio
 
 class Updater(core.module.Module):
     """lets you update openlumara remotely using a `/update` command"""
@@ -18,15 +19,15 @@ class Updater(core.module.Module):
         env = os.environ.copy()
         env["GIT_TERMINAL_PROMPT"] = "0"
 
-        proc = subprocess.Popen(
-            update_cmd,
+        proc = await asyncio.create_subprocess_exec(
+            *update_cmd,
             cwd=os.getcwd(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=env,
         )
-        out, err = proc.communicate()
+        out, err = await proc.communicate()
 
         output = out.decode(errors="replace")
         if err:
