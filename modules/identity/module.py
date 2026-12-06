@@ -56,7 +56,7 @@ class Identity(core.module.Module):
             self.config.set("identity", text)
             return "identity set!"
         elif args[0] == "clear":
-            await self.config.set("identity", "")
+            self.config.set("identity", "")
             return "identity cleared."
         else:
             return "invalid argument"
