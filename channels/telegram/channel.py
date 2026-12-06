@@ -16,6 +16,10 @@ class Telegram(core.channel.Channel):
 
     settings =  {
         "token": "TOKEN_HERE",
+        "pairing_code": {
+            "description": "Secret code required to claim this bot on first use. Generate one, set it here, then send /start <code> to the bot in DM. Leave empty to keep the bot unpairable.",
+            "default": ""
+        },
         "use_message_streaming": True,
         "stream_tool_calls": False,
         "show_reasoning": False,
@@ -109,12 +113,20 @@ class Telegram(core.channel.Channel):
         chat_id = update.effective_chat.id
 
         if self.authorized_chat_id is None:
+            code = str(self.config.get("pairing_code") or "").strip()
+            args = context.args or []
+            if not code or not args or args[0] != code:
+                self.log("telegram", f"Rejected pairing attempt from chat {chat_id}")
+                await update.message.reply_text("🔒 This bot is unpaired. The owner must set a pairing code in the channel settings, then send /start <code>.")
+                return
+
             self.authorized_chat_id = chat_id
             self.auth_storage.set(str(chat_id))
             await update.message.reply_text("✅ Session started.\n")
             self.log("telegram", f"Authorized chat ID: {chat_id}")
         elif self.authorized_chat_id != chat_id:
             await update.message.reply_text("⚠️ This bot is already in use.")
+
 
     async def _tg_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """
@@ -126,12 +138,8 @@ class Telegram(core.channel.Channel):
             return
 
         chat_id = update.effective_chat.id
-        if self.authorized_chat_id and chat_id != self.authorized_chat_id:
+        if not self.authorized_chat_id or chat_id != self.authorized_chat_id:
             return
-
-        if not self.authorized_chat_id:
-            self.authorized_chat_id = chat_id
-            self.auth_storage.set(str(chat_id))
 
         text = update.message.text.strip()
         cmd_prefix = core.config.get("core").get("cmd_prefix", "/")
