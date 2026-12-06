@@ -87,7 +87,7 @@ class Models(core.module.Module):
             return f"Current model: {self.manager.API.get_model()}"
 
          result = await self.switch(" ".join(args).strip())
-         return result.get("content") or self.result(success=False)
+         return result.get("content")
     @core.module.command("models")
     async def models(self, args: list):
         """Lists available models."""
@@ -114,12 +114,12 @@ class Models(core.module.Module):
         if not found:
             if "get_available" in self.disabled_tools:
                 return self.result("model does not exist. check the model list in your system prompt", success=False)
-            return "model does not exist. use models_get_available() first"
+            return self.result("model does not exist. use models_get_available() first", success=False)
 
         core.config.config["model"]["name"] = found_id
         core.config.config.save()
 
         self.manager.API.set_model(found_id)
 
-        return f"model has been switched to {found_id}"
+        return self.result(f"model has been switched to {found_id}", success=True)
 
