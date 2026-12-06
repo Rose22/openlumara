@@ -218,9 +218,13 @@ class Subagents(core.module.Module):
 
         job["stopped"] = True
         chat = job.get("chat")
+        drained = False
         if chat is not None:
-            await chat.abort()
-        else:
+            try:
+                drained = await chat.abort()
+            except Exception:
+                drained = False
+        if not drained:
             task.cancel()
         return self.result({"job_id": job_id, "title": job["title"], "status": "stopping"})
 
