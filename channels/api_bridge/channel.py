@@ -39,7 +39,7 @@ class ApiBridge(core.channel.Channel):
         "api_key_required": {
             "type": "boolean",
             "description": "Whether to require an API key to use this api endpoint. Recommended for public instances, otherwise anyone can use your AI!",
-            "default": True
+            "default": False
         },
         "api_key": {
             "description": "Your chosen API key. This acts like a password, so choose a good one! If a key is required but none is set, the bridge refuses all requests.",
