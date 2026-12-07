@@ -84,7 +84,7 @@ SETTINGS_STORE = {
 
             this.showUnsafe = payload.show_unsafe_settings;
 
-            this.systemPrompt = await simpleApiFetch("/api/chat/prompt");
+            await this.refreshSystemPrompt();
 
             await this.checkApiConnection();
         } catch (err) {
@@ -92,6 +92,18 @@ SETTINGS_STORE = {
             this.error = err.message || 'Failed to load settings';
         } finally {
             this.loading = false;
+        }
+    },
+
+    async refreshSystemPrompt() {
+        if (!currentChatId()) {
+            this.systemPrompt = 'No chat is loaded, so a system prompt has not been constructed';
+            return;
+        }
+        try {
+            this.systemPrompt = await simpleApiFetch("/api/chat/prompt");
+        } catch (e) {
+            this.systemPrompt = '';
         }
     },
 
@@ -159,7 +171,7 @@ SETTINGS_STORE = {
 
             this.originalCategories = JSON.parse(JSON.stringify(this.categories));
 
-            this.systemPrompt = await simpleApiFetch("/api/chat/prompt");
+            await this.refreshSystemPrompt();
 
             const ui = Alpine.store('ui');
             localStorage.setItem('expandReasoning', ui.expandReasoning);

@@ -682,10 +682,7 @@ CHAT_STORE = {
 
         await categoriesReady;
 
-        const saved = localStorage.getItem('lastSelectedChat');
-        if (saved) {
-            await this.loadChat(saved);
-        }
+        localStorage.removeItem('lastSelectedChat');
 
         await this.reloadChats(true);
     },
@@ -733,7 +730,6 @@ CHAT_STORE = {
         try {
             const result = await simpleApiFetch(`/api/chat/load/${chatId}?limit=${this.turnPageSize}`);
             if (!result) {
-                localStorage.removeItem('lastSelectedChat');
                 if (this.selectedChat === chatId) {
                     this._switchingTo = null;
                     this.selectedChat = previous;
@@ -753,7 +749,6 @@ CHAT_STORE = {
             this.resetWindow();
             this.chat = result;
             this.selectedCategory = result.category;
-            localStorage.setItem('lastSelectedChat', chatId);
             if (typeof result.revision === 'number') this.serverRevision = result.revision;
             this.applyTurnPage(result, false);
             this.currentTokenUsage = result.token_usage;
@@ -1319,7 +1314,6 @@ CHAT_STORE = {
         this.chat = result;
         this.selectedChat = result.id;
         this.selectedCategory = result.category;
-        localStorage.setItem('lastSelectedChat', result.id);
         if (typeof result.revision === 'number') this.serverRevision = result.revision;
 
         this.applyTurnPage(result, true);
