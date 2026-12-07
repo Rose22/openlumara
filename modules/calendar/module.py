@@ -145,6 +145,15 @@ class Calendar(core.module.Module):
 
         return -1
 
+    def _parse_date_bound(self, value):
+        text = str(value).strip()
+        try:
+            date_only = datetime.date.fromisoformat(text)
+        except ValueError:
+            return datetime.datetime.fromisoformat(text), True
+        return datetime.datetime(date_only.year, date_only.month, date_only.day), False
+
+
     async def on_system_prompt(self):
         matches = await self._get_events_in_range()
         output = []
@@ -239,8 +248,13 @@ class Calendar(core.module.Module):
         else:
             # Custom range
             try:
-                past_boundary = datetime.datetime.fromisoformat(args[0])
-                future_boundary = datetime.datetime.fromisoformat(args[1]) if len(args) > 1 else past_boundary + datetime.timedelta(days=1)
+                past_boundary, _ = self._parse_date_bound(args[0])
+                if len(args) > 1:
+                    future_boundary, future_has_time = self._parse_date_bound(args[1])
+                    if not future_has_time:
+                        future_boundary = datetime.datetime.combine(future_boundary.date(), datetime.time.max)
+                else:
+                    future_boundary = datetime.datetime.combine(past_boundary.date(), datetime.time.max)
             except ValueError:
                 return "Error: Invalid date format. Use ISO format (e.g., 2024-01-15)."
 
@@ -269,10 +283,13 @@ class Calendar(core.module.Module):
         today = datetime.datetime.today()
 
         try:
-            past_boundary = datetime.datetime.fromisoformat(start_date)
-            future_boundary = datetime.datetime.fromisoformat(end_date)
+            past_boundary, _ = self._parse_date_bound(start_date)
+            future_boundary, future_has_time = self._parse_date_bound(end_date)
         except ValueError:
             return self.result("Error: Invalid date format. Use ISO format (e.g., 2024-01-15).", success=False)
+
+        if not future_has_time:
+            future_boundary = datetime.datetime.combine(future_boundary.date(), datetime.time.max)
 
         matches = []
         for event in self.events:
