@@ -285,6 +285,13 @@ class Manager:
                 ("user_modules", disabled_user_modules),
             )
 
+            effective_exclude = (
+                core.modules.deps_of_names("channels", enabled_channels) +
+                core.modules.deps_of_names("user_channels", enabled_user_channels) +
+                core.modules.deps_of_names("modules", enabled_modules) +
+                core.modules.deps_of_names("user_modules", enabled_user_modules)
+            )
+
             system_changed = False
             for package_name, names in removals:
                 if not names:
@@ -296,7 +303,9 @@ class Manager:
                     # the user_* folders only exist after creation
                     continue
                 for name in names:
-                    if await core.modules.uninstall_module_deps(package, name, self):
+                    if name in enabled_channels or name in enabled_user_channels or name in enabled_modules or name in enabled_user_modules:
+                        continue
+                    if await core.modules.uninstall_module_deps(package, name, self, exclude=effective_exclude):
                         system_changed = True
 
             if system_changed:
