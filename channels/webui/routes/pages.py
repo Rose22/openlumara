@@ -96,7 +96,7 @@ def register(app, channel):
         })
 
     # ---- logout
-    @app.get("/logout")
+    @app.post("/logout")
     async def logout(request: fastapi.Request):
         """Logs the user out by clearing their session."""
         request.session.pop("authenticated", None)

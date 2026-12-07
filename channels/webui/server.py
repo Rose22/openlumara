@@ -113,7 +113,7 @@ async def create_fastapi(channel):
     @app.middleware("http")
     async def auth_middleware(request: fastapi.Request, call_next):
         # the custom header blocks API data leaks via plain GETs from injected HTML (<img src=".../api/settings/load">)
-        if request.url.path.startswith("/api") and request.headers.get("x-openlumara") != "1":
+        if (request.url.path.startswith("/api") or request.url.path == "/logout") and request.headers.get("x-openlumara") != "1":
             return fastapi.responses.JSONResponse(
                 status_code=403,
                 content={"data": "Missing request header", "success": False}

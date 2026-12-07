@@ -158,8 +158,10 @@ function coreCommands() {
     if (login_enabled_palette()) {
         list.push({
             id: 'logout', label: 'Log out', group: 'System', icon: 'logout',
-            run: () => {
-                if (confirm('Log out?')) window.location.href = '/logout';
+            run: async () => {
+                if (!confirm('Log out?')) return;
+                await fetch('/logout', { method: 'POST', headers: { 'X-OpenLumara': '1' } });
+                window.location.href = '/login';
             }
         });
     }

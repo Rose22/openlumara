@@ -94,6 +94,8 @@ CHAT_STORE = {
     _switchingTo: null,
     selectedCategory: 'general',
 
+    chatView: '',
+
     activityChats: {},
 
     flagChatActivity(chatId) {
@@ -1363,6 +1365,10 @@ CHAT_STORE = {
     dropdownValue() {
         void (this.categories ?? []).length;
         return this.selectedCategory;
+    },
+
+    setChatView(view) {
+        this.chatView = view || '';
     },
 
     async selectCategory(category) {
