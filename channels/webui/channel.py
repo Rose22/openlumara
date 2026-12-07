@@ -152,6 +152,10 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
             "description": "Whether to allow changing server settings from the webui. If you turn this off, it hides the settings button and blocks all other ways the settings could be changed, including commands. So if you turn this off, *the only way you can turn it back on is by editing the config file*. Be careful!",
             "default": True
         },
+        "allow_external_media": {
+            "description": "Whether to allow images/videos from external sources. This is a security risk because it can be used to send your data to external servers. It's off by default, but if you ever need external images, you can turn that on here.",
+            "default": False
+        },
         "require_login": {
             "description": "Whether to protect the WebUI with a username and password. **Highly recommended if your webui is exposed to the internet!!**",
             "default": False
@@ -352,6 +356,9 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
         self.port = self.config.get("port")
         self.url = f"http://{self.host}:{self.port}"
 
+        self.server = None
+        self._serve_done = None
+
         # stores logs from channel.log()
         self.logs = []
 
@@ -404,9 +411,13 @@ Edit the config file for this, or use /config
             # only log critical http errors
             log_level="error"
         )
+        self._serve_done = asyncio.Event()
         self.server = uvicorn.Server(config)
 
-        await self.server.serve()
+        try:
+            await self.server.serve()
+        finally:
+            self._serve_done.set()
 
     async def on_push(self, chat, message):
         if isinstance(message, dict) and message.get("role") == "user":
@@ -673,11 +684,16 @@ Edit the config file for this, or use /config
         # broadcast first so clients know we're going away
         await self.websocket_manager.broadcast({"type": "shutdown"})
         
-        # uvicorn's own flag: setting it starts its graceful shutdown
+        if self.server is None:
+            return
+
         self.server.should_exit = True
 
         try:
-            await asyncio.wait_for(self.server.shutdown(), timeout=5.0)
-        except (AttributeError, asyncio.TimeoutError):
-            # fallback: just give it a moment to release the socket
-            await asyncio.sleep(0.5)
+            await asyncio.wait_for(self._serve_done.wait(), timeout=5.0)
+        except asyncio.TimeoutError:
+            self.server.force_exit = True
+            try:
+                await asyncio.wait_for(self._serve_done.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                pass

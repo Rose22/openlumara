@@ -60,6 +60,28 @@ async def create_fastapi(channel):
         response = await call_next(request)
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         response.headers["Cross-Origin-Embedder-Policy"] = "credentialless"
+
+        if channel.config.get("allow_external_media"):
+            media_sources = "'self' data: blob: https: http:"
+        else:
+            media_sources = "'self' data: blob:"
+
+        host = request.headers.get("host", "")
+        csp = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+            "style-src 'self' 'unsafe-inline'; "
+            f"img-src {media_sources}; "
+            f"media-src {media_sources}; "
+            "font-src 'self' data:; "
+            f"connect-src 'self' ws://{host}; "
+            "worker-src 'self'; manifest-src 'self'; "
+            "form-action 'self'; base-uri 'self'; "
+            "object-src 'none'; frame-ancestors 'self'"
+        )
+
+        response.headers["Content-Security-Policy"] = csp
+
         return response
 
     # -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (11-06-2026) harness:openlumara
