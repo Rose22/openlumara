@@ -44,6 +44,9 @@ class Scheduler(core.module.Module):
         # The single dispatcher task
         self._dispatcher_task = asyncio.create_task(self._dispatcher_loop())
 
+        if self.config.get("insert_system_prompt"):
+           self.disabled_tools.append("list_jobs") 
+
     async def on_unload(self, *args, **kwargs):
         """Clean up the dispatcher task on module unload."""
         if hasattr(self, '_dispatcher_task') and self._dispatcher_task:
@@ -499,6 +502,10 @@ Use tools if needed. For simple reminders, do not use tools.
     # ---------------------------------------------------------
     # Tools (LLM Interface)
     # ---------------------------------------------------------
+
+    @core.module.tool
+    async def list_jobs(self):
+        return self.result(str(self))
 
     @core.module.tool
     async def add_job(
