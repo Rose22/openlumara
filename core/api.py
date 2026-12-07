@@ -116,6 +116,7 @@ class APIClient():
         headers["X-OpenLumara"] = "true"
 
         # add the chat ID to the request
+        # TODO: figure out how to route the chat object through
         # if hasattr(self.manager, "channel") and self.manager.channel:
         #     chat_id = self.manager.channel.context.chat.get("id") or None
         #     if chat_id:
@@ -952,7 +953,15 @@ class APIClient():
                     reason_part = streamed_token.get("reasoning_content") or streamed_token.get("reasoning")
 
                     if reason_part:
-                        content_yield = {"type": "reasoning", "content": reason_part}
+                        reasoning_yield = {"type": "reasoning", "content": reason_part}
+
+                        if content_yield:
+                            # apparently some API's sometimes yield both reasoning and content in the same delta,
+                            # so, yield the reasoning first
+                            yield reasoning_yield
+                        else:
+                            # otherwise yield the reasoning alone
+                            content_yield = reasoning_yield
 
                     # add timing data to the yielded token
                     if streamed_token.get("content") or reason_part:
