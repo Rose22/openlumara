@@ -7,7 +7,6 @@ import json
 import socket
 import fastapi
 import fastapi.responses
-import fastapi.middleware.cors
 
 # -------------------------
 #   CONFIGURATION
@@ -43,7 +42,6 @@ class ApiBridge(core.channel.Channel):
             "default": True
         },
         "api_key": {
-            "type": "string",
             "description": "Your chosen API key. This acts like a password, so choose a good one! If a key is required but none is set, the bridge refuses all requests.",
             "default": None
         },
@@ -95,14 +93,6 @@ class ApiBridge(core.channel.Channel):
 
         app = fastapi.FastAPI(title="OpenLumara OpenAI Bridge")
 
-        # allow requests from any origin
-        app.add_middleware(
-            fastapi.middleware.cors.CORSMiddleware,
-            allow_origins=["*"],
-            allow_methods=["*"],
-            allow_headers=["*"]
-        )
-
         # require API key if set up that way
         @app.middleware("http")
         async def auth_middleware(request: fastapi.Request, call_next):
@@ -149,6 +139,8 @@ class ApiBridge(core.channel.Channel):
 
         @app.post("/v1/chat/completions")
         async def chat_completions(request: fastapi.Request):
+            if not request.headers.get("content-type", "").split(";")[0].strip() == "application/json":
+                raise fastapi.HTTPException(status_code=415, detail="Content-Type must be application/json")
             body = await request.json()
             
             if not body.get("messages"):
