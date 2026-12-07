@@ -16,7 +16,7 @@ class Scheduler(core.module.Module):
             "type": "select",
             "default": "webui",
             "description": "Which channel to send notifications to by default",
-            "options": {name: f"Send notifications via {name}" for name in core.channel.get_available_channels()}
+            "options": {name: f"Send notifications via {name}" for name in core.config.get('channels', 'enabled')}
         },
         "insert_system_prompt": {
             "description": "Whether to insert a list of all currently scheduled jobs in the system prompt. This will make your AI aware of upcoming scheduled jobs at all times!",
