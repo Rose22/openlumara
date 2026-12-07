@@ -82,13 +82,8 @@ class Scheduler(core.module.Module):
 
                     job = self.schedule[idx]
 
-                    if job.get("recurring"):
-                        # Advance recurring job to future without executing missed instances
-                        self._advance_recurring_to_future(job)
-                        self.log("scheduler", f"advanced missed recurring job {job_id} to next future time")
-                    else:
-                        # Overdue one-time job: execute immediately
-                        await self._job_wrapper(job)
+                    # execute it even if it's a little late
+                    await self._job_wrapper(job)
                     continue
 
                 # Wait until the job is due or until the schedule changes
