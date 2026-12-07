@@ -1011,6 +1011,12 @@ class Cli(core.channel.Channel):
         max_tokens = core.config.get('api', 'max_context')
         api_url = core.config.get('api', 'url')
 
+        # apparently this is vulnerable to HTML injection
+        # so we need to escape it
+        chat_title = prompt_toolkit.formatted_text.html.html_escape(chat_title)
+        model = prompt_toolkit.formatted_text.html.html_escape(model)
+        api_url = prompt_toolkit.formatted_text.html.html_escape(api_url)
+
         tokens_percent = self._token_usage / max_tokens
         token_bar = self._token_bar(tokens_percent, width=20)
 
