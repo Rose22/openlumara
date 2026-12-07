@@ -12,6 +12,10 @@
     position: relative;
     max-width: 100%;
     min-width: 0;
+    background: var(--bg-message-ai);
+}
+html.has-bg body:not(.no-frosted) .prompt-processing-indicator-wrapper {
+    background: color-mix(in srgb, var(--bg-message-ai) 92%, transparent);
 }
 
 .prompt-processing-indicator {

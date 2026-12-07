@@ -198,6 +198,19 @@ body:has(.sidebar-resizer:active) {
     overflow: hidden;
 }
 
+.chat-view {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.category-menu .category-option.active {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
     #sidebar.sidebar-slide-in {
     transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
