@@ -300,11 +300,16 @@ class ToolcallManager:
 
                 self.channel.log("toolcall", func_response.get("content"))
 
-            func_response_str = None
-            if isinstance(func_response, str):
-                func_response_str = func_response
-            else:
-                func_response_str = json.dumps(func_response)
+            try:
+                func_response_str = None
+                if isinstance(func_response, str):
+                    func_response_str = func_response
+                else:
+                    func_response_str = json.dumps(func_response)
+            except Exception as e:
+                await ctx_add({"role": "tool", "tool_call_id": tool_call_dict['id'], "content": f"Tool failed to execute. Reason: {core.detail_error(e)}"})
+                yield {"type": "tool", "tool_call_id": tool_call_dict['id'], "content": f"Tool failed to execute. Reason: {core.detail_error(e)}"}
+                continue
 
             tool_response = {
                 "role": "tool",
