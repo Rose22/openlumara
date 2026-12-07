@@ -1735,6 +1735,10 @@ const CODER_PANEL = {
     },
 
     quickOpenFile(path) {
+        if (this.editor.dirty && !window.confirm("This file has unsaved changes. Close anyway?")) {
+            this.closeQuick();
+            return;
+        }
         Alpine.store("ui").closeModal();
         this.quick.files = [];
         this.quick.filesLoadedFor = "";
