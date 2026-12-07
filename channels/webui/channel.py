@@ -387,7 +387,7 @@ Edit the config file for this, or use /config
 
         self.log("webui", f"Starting WebUI on {self.url}")
 
-        allowed_domains = []
+        allowed_domains = [self.host]
         for allowed_domain in self.config.get("allowed_domains"):
             spec = allowed_domain.strip().lower().rstrip("/")
             has_scheme = "://" in spec
@@ -403,7 +403,7 @@ Edit the config file for this, or use /config
 
             # this makes it work in situations where https and http content are served mixed
             proxy_headers=True,
-            forwarded_allow_ips = [self.host, *allowed_domains],
+            forwarded_allow_ips = allowed_domains,
 
             ws_ping_interval=20,
             ws_ping_timeout=90,
