@@ -312,6 +312,80 @@ UI_STORE = {
         this.showSidebar = localStorage.getItem('showSidebar') !== 'false';
     },
 
+    // hacky workaround for an alpine x-show desync (mobile, 2026-12-20):
+    // the showSidebar flag is sync but display:none lands frames later via a promise
+    // chain. racing toggles drop one hide on purpose (cancelled-transition rejections
+    // are swallowed), leaving flag=false while the sidebar stays visible. that sticks
+    // forever, because x-show ignores same-value writes from then on.
+    //
+    // so we reconcile: after each write, wait out alpine's chain, then force
+    // _x_doHide/_x_doShow if the element still disagrees. mobile only.
+    //
+    // x-if would make desync impossible but kills x-transition; the real fix might be
+    // upstream in alpine. for now, this'll do.
+    syncSidebarDom() {
+        const el = document.getElementById('sidebar');
+        if (!el || !this.isMobile) return;
+
+        const want = this.showSidebar;
+        const visible = getComputedStyle(el).display !== 'none';
+        if (want === visible) return;
+
+        if (visible) {
+            if (typeof el._x_doHide === 'function') el._x_doHide();
+            else el.style.display = 'none';
+        } else {
+            if (typeof el._x_doShow === 'function') el._x_doShow();
+            else el.style.removeProperty('display');
+        }
+    },
+
+    checkSidebarLater(tries) {
+        requestAnimationFrame(() => {
+            const el = document.getElementById('sidebar');
+            if (!el || !this.isMobile) return;
+            if (tries > 0 && (el._x_hidePromise || el._x_transitioning)) {
+                this.checkSidebarLater(tries - 1);
+                return;
+            }
+            this.syncSidebarDom();
+        });
+    },
+
+    armSidebarGuard() {
+        const store = Alpine.store('ui');
+        const probe = Object.getOwnPropertyDescriptor(store, 'showSidebar')
+            || Object.getOwnPropertyDescriptor(UI_STORE, 'showSidebar');
+
+        if (!probe || !('value' in probe)) return;
+
+        let val = probe.value;
+
+        Object.defineProperty(store, 'showSidebar', {
+            configurable: true,
+            enumerable: true,
+            get: () => val,
+            set: (v) => {
+                const changed = v !== val;
+                val = v;
+
+                if (changed) {
+                    this.checkSidebarLater(120);
+                    return;
+                }
+
+                requestAnimationFrame(() => this.syncSidebarDom());
+            },
+        });
+
+        const el = document.getElementById('sidebar');
+        if (!el) return;
+
+        new MutationObserver(() => {
+            requestAnimationFrame(() => this.checkSidebarLater(1));
+        }).observe(el, { attributes: true, attributeFilter: ['style'] });
+    },
+
     async init() {
         this.windowWidth = window.innerWidth;
         this.isMobile = window.isMobileViewport();
@@ -325,6 +399,7 @@ UI_STORE = {
         this.observeFloatingInput();
         this.observeBottomAnchor();
         this.observeContentGrowth();
+        this.armSidebarGuard();
     },
 
     sidebarTab: localStorage.getItem('sidebarTab') || '',
