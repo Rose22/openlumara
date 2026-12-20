@@ -5,6 +5,8 @@ marked.setOptions({
 
 document.body.classList.toggle('no-frosted', localStorage.getItem('frostedGlassEnabled') === 'false');
 
+document.addEventListener('contextmenu', (event) => event.preventDefault(), true);
+
 document.addEventListener('alpine:init', async () => {
     Alpine.store("system", SYSTEM_STORE);
     Alpine.store("ui", UI_STORE);
