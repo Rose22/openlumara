@@ -312,6 +312,9 @@ UI_STORE = {
         this.showSidebar = localStorage.getItem('showSidebar') !== 'false';
     },
 
+    // i dunno wtf is going on here but somehow theres some race condition in alpine's x-show that makes the sidebarShown flag get desynced. qwen flash next made a hacky fix here but wtf
+    // here's qwen flash next's original comment that attempts to explain this:
+    //
     // hacky workaround for an alpine x-show desync (mobile, 2026-12-20):
     // the showSidebar flag is sync but display:none lands frames later via a promise
     // chain. racing toggles drop one hide on purpose (cancelled-transition rejections
@@ -323,6 +326,10 @@ UI_STORE = {
     //
     // x-if would make desync impossible but kills x-transition; the real fix might be
     // upstream in alpine. for now, this'll do.
+    //
+    // TODO: find a better way. this is ridiculous. ~Rose22
+    //
+    // BEGIN HACKY FIX
     syncSidebarDom() {
         const el = document.getElementById('sidebar');
         if (!el || !this.isMobile) return;
@@ -385,6 +392,7 @@ UI_STORE = {
             requestAnimationFrame(() => this.checkSidebarLater(1));
         }).observe(el, { attributes: true, attributeFilter: ['style'] });
     },
+    // END HACKY FIX
 
     async init() {
         this.windowWidth = window.innerWidth;
