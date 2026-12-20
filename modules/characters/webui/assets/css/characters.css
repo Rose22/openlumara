@@ -138,11 +138,6 @@
     line-height: 16px;
 }
 
-.characters-view .item.disabled {
-    opacity: 0.5;
-    pointer-events: none;
-}
-
 #chat-list .char-sublist {
     display: flex;
     flex-direction: column;

@@ -42,7 +42,6 @@
                         <div class="day-chats char-grid" x-show="!collapsed[group.key]">
                             <template x-for="entry in group.entries" :key="entry.key">
                                 <div class="item"
-                                    :class="{ 'disabled': $store.stream.state !== 'idle' }"
                                     :title="entry.name"
                                     @contextmenu.prevent="charMenu = {
                                         key: entry.key,
@@ -92,7 +91,7 @@
 
     <div class="sidebar-footer">
         <button class="sidebar-btn" @click="newChat()"
-            :disabled="!selected || $store.stream.state !== 'idle'">
+            :disabled="!selected">
             {% include 'svg/add.svg' %}
             New Chat
         </button>
