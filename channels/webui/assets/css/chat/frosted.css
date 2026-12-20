@@ -90,6 +90,12 @@ body:not(.no-frosted) #sidebar #chat-list .search .forge-field {
     -webkit-backdrop-filter: saturate(1.35);
 }
 
+body:not(.no-frosted) #sidebar #chat-list .new-pill {
+    background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
+    backdrop-filter: saturate(1.35);
+    -webkit-backdrop-filter: saturate(1.35);
+}
+
 body:not(.no-frosted) #sidebar .sidebar-panel .category-trigger {
     background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
     border-color: transparent;

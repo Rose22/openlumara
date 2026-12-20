@@ -259,7 +259,7 @@
 
             <input name="search" type="text"
                 x-model="$store.chat.searchQuery"
-                :placeholder="forgeTags.length > 0 ? '#tag' : $store.chat.timeTab === 'today' ? 'Search or create..' : 'Search'"
+                :placeholder="forgeTags.length > 0 ? '#tag' : 'Search'"
                 title="Search chats while typing · ⏎ creates a chat titled with this text · #tag + space adds birth tags · ⌘/Ctrl+⏎ opens the top match"
                 @input="forgeInput($event)"
                 @keydown.enter="forgeEnter($event)"
@@ -345,9 +345,8 @@
         </template>
     </div>
 
-    <button type="button" class="search-plus"
-        x-show="$store.chat.timeTab === 'today' && $store.chat.chatView === ''"
-        x-cloak
+    <button type="button" class="new-pill" x-cloak
+        x-show="$store.chat.timeTab === 'today' && !$store.chat.searching"
         aria-label="New chat"
         title="New chat (or ⏎ in the empty search field)"
         @click="
@@ -355,9 +354,9 @@
             forgeTags = [];
             await $store.chat.newChat();
             if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
-        "
-    >
+        ">
         {% include 'svg/add.svg' %}
+        <span>New</span>
     </button>
     </div><!-- /search-row -->
 
