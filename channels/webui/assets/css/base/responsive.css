@@ -265,23 +265,36 @@
             .sidebar {
                 width: 100% !important;
                 overflow-y: hidden !important;
-                padding: 8px !important;
+                padding: 6px 8px !important;
                 min-width: 100% !important;
-                max-height: 52px !important;
+                max-height: 56px !important;
                 border-right: none !important;
                 border-bottom: 1px solid var(--border-color) !important;
 
                 .nav {
                     flex-direction: row !important;
+                    align-items: center;
                     overflow-x: auto;
                     padding: 0 8px !important;
                     gap: 4px !important;
+
+                    > div {
+                        display: contents;
+                    }
+
+                    .nav-divider,
+                    > hr {
+                        border: none !important;
+                        border-left: 1px solid var(--border-color) !important;
+                        width: 0;
+                        align-self: stretch;
+                        margin: 10px 6px !important;
+                    }
 
                     .item {
                         width: auto !important;
                         white-space: nowrap;
                         flex-shrink: 0;
-                        margin-bottom: 16px !important;
                     }
 
                     .sub-list {
