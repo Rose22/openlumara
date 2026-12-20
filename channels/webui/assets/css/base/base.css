@@ -17,8 +17,8 @@
 }
 
 html, body {
-    /* no horizontal overscroll: stops Chrome's swipe-to-navigate-back */
-    overscroll-behavior-x: none;
+    /* no overscroll either axis: stops Chrome swipe-to-navigate-back + pull-to-refresh */
+    overscroll-behavior: none;
     height: 100%;
     width: 100%;
     font-family: var(--font-family);

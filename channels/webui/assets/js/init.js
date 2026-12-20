@@ -7,6 +7,9 @@ document.body.classList.toggle('no-frosted', localStorage.getItem('frostedGlassE
 
 document.addEventListener('contextmenu', (event) => event.preventDefault(), true);
 
+history.pushState(null, '', location.href);
+window.addEventListener('popstate', () => history.pushState(null, '', location.href));
+
 document.addEventListener('alpine:init', async () => {
     Alpine.store("system", SYSTEM_STORE);
     Alpine.store("ui", UI_STORE);
