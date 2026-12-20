@@ -4,6 +4,7 @@ let responseSoundPlayed = false;
 
 let serverShutdownSeen = false;
 let wsClosedAt = null;
+let wsEverConnected = false;
 
 let wsHeartbeatTimer = null;
 let wsReconnectTimer = null;
@@ -48,10 +49,11 @@ async function connectWebSocket() {
         // the server came back after having gone away: reload the page
         const downFor = wsClosedAt ? Date.now() - wsClosedAt : 0;
         wsClosedAt = null;
-        if (serverShutdownSeen || Alpine.store('system').restarting || downFor > 2500) {
+        if (wsEverConnected && (serverShutdownSeen || Alpine.store('system').restarting || downFor > 2500)) {
             window.location.reload();
             return;
         }
+        wsEverConnected = true;
 
         // start the app-level heartbeat (server answers {type:"pong"}
         clearInterval(wsHeartbeatTimer);
