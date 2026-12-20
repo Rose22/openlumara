@@ -681,6 +681,8 @@ async function handleWebSocketMessage(data) {
         // a chat got deleted somewhere else: only the tab that was
         // showing it switches, and it picks its own replacement
         case "chat_deleted": {
+            window.dispatchEvent(new CustomEvent("chat-deleted", { detail: data }));
+
             if (data.streaming_chat_ids != null) {
                 stream.streamingChatIds = data.streaming_chat_ids;
             }

@@ -1,0 +1,26 @@
+<div class="day-group">
+    <button type="button" class="day-header"
+        {% if dg_header_show | default('') %}x-show="{{ dg_header_show }}"{% endif %}
+        :class="{ 'expanded': !({{ dg_collapsed }}) }"
+        :aria-expanded="!({{ dg_collapsed }})"
+        @click="{{ dg_toggle }}">
+        <svg class="day-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="10" height="10"><path fill="currentColor" d="M4 1l5 5-5 5z"/></svg>
+        <span class="day-label" x-text="group.label"></span>
+        <span class="day-count" {% if dg_count_show | default('') %}x-show="{{ dg_count_show }}" {% endif %}x-text="group.count ?? ''"></span>
+    </button>
+
+    <template x-if="!({{ dg_collapsed }})">
+        <div class="day-chats">
+            <template x-for="chat in group.chats" :key="chat.id">
+                {% include 'chat/list_item.html' %}
+            </template>
+            {% if dg_loader | default(false) %}
+            <template x-if="!$store.chat.searching && group.hasMore && (!group.loaded || group.chats.length < group.count)">
+                <div :data-day-loader="group.key"
+                    x-intersect.enter="$store.chat.ensureDayChatsFilled(group, $el)"
+                    class="item">loading more..</div>
+            </template>
+            {% endif %}
+        </div>
+    </template>
+</div>

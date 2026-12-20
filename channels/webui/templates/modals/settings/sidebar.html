@@ -96,7 +96,7 @@
         {% if login_enabled %}
             <button
                 class="item"
-                @click="if(confirm('Log out?')) window.location.href='/logout'"
+                @click="if(confirm('Log out?')) fetch('/logout', {method:'POST', headers:{'X-OpenLumara':'1'}}).then(() => window.location.href='/login')"
             >
                 <span class="item-icon">{% include 'svg/logout.svg' %}</span>
                 <span>Logout</span>

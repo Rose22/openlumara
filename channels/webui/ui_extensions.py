@@ -213,6 +213,60 @@ class UiExtensionsMixin:
                     })
             return found
 
+        def chat_views():
+            """
+            auto-discovers chat panel views: every .html file directly in
+            <module>/webui/templates/chat_views/ can replace the chat list
+            inside the core chats panel, picked from the category masthead
+            dropdown. a same-named .svg next to it becomes the dropdown
+            icon, and the label is derived from the filename.
+
+            templates can access module config using var `module_config`
+            """
+            found = []
+            for module_name in sorted(dirs):
+                views_root = os.path.join(dirs[module_name], "chat_views")
+                if not os.path.isdir(views_root):
+                    continue
+
+                module = self.manager.modules.get(module_name)
+                module_config = self._ext_module_config(module) if module else {}
+                for filename in sorted(os.listdir(views_root)):
+                    filepath = os.path.join(views_root, filename)
+
+                    if not os.path.isfile(filepath):
+                        continue
+                    if not filename.endswith(".html"):
+                        continue
+
+                    name = filename[:-5]
+                    template_name = f"{module_name}/chat_views/{filename}"
+                    try:
+                        env.get_template(template_name)
+                    except Exception as e:
+                        self.log("webui", f"skipping UI chat view '{template_name}': {core.detail_error(e)}")
+                        continue
+
+                    icon = markupsafe.Markup("")
+                    icon_path = os.path.join(views_root, f"{name}.svg")
+                    if os.path.isfile(icon_path):
+                        try:
+                            with open(icon_path, encoding="utf-8") as f:
+                                icon = markupsafe.Markup(f.read())
+                        except Exception as e:
+                            self.log("webui", f"skipping chat view icon '{icon_path}': {core.detail_error(e)}")
+
+                    label = name.replace("_", " ").replace("-", " ").title()
+                    found.append({
+                        "module": module_name,
+                        "name": name,
+                        "label": label,
+                        "template": template_name,
+                        "icon": icon,
+                        "config": module_config,
+                    })
+            return found
+
         @jinja2.pass_context
         def extension_slot(ctx, slot_name, relative_path=None):
             """renders the macro `slot_name` from every module template mirroring the
@@ -244,4 +298,5 @@ class UiExtensionsMixin:
         env.globals["extension_modals"] = extension_modals
         env.globals["extension_sidebars"] = extension_sidebars
         env.globals["extension_slot"] = extension_slot
+        env.globals["chat_views"] = chat_views
         env.cache.clear()

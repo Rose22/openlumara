@@ -1,96 +1,172 @@
 /* -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-10-04)
-   characters sidebar panel logic. plain global object consumed by
-   x-data="CHARACTERS_PANEL" in sidebars/character_list.html (ext asset
+   characters chat view logic. plain global object consumed by
+   x-data="CHARACTERS_PANEL" in chat_views/characters.html (ext asset
    scripts load before alpine, same as the core stores). talks to the
    module's own routes under /api/ext/characters/. */
 const CHARACTERS_PANEL = {
-    names: [],      // [{key, name, category}]
-    counts: {},     // {character key: chat count}
-    selected: "",   // character key, "" = none picked yet (shows no chats)
-    chats: [],      // [{id, title, updated}]
+    names: [],
+    counts: {},
+    selected: "",
+    chats: [],
     loading: false,
     loaded: false,
 
-    // -- AI GENERATED CODE (Qwen3.8-Flash-Next-Q4) :: (2026-10-23)
-    // category filter for the character dropdown. "" = all categories,
-    // "__none__" = the uncategorized bucket, anything else = exact match.
-    category: "",
+    query: "",
+    collapsed: {},
+    charMenu: null,
 
-    categories() {
-        // distinct non-empty categories, sorted, with the uncategorized
-        // bucket appended only when at least one character lacks one
-        const cats = new Set();
-        let hasNone = false;
-        for (const entry of this.names) {
-            if (entry.category) { cats.add(entry.category); }
-            else { hasNone = true; }
+    toggleGroup(key) {
+        this.collapsed[key] = !this.collapsed[key];
+    },
+
+    editCharacter(key) {
+        if (!key) { return; }
+        window.__charPendingEdit = key;
+        Alpine.store('ui').openModal('characters');
+    },
+
+    async deleteCharacter(menu) {
+        if (!menu) { return; }
+        if (!confirm(`delete character "${menu.name}"? their chats stay untouched.`)) { return; }
+        try {
+            await simpleApiPost('/api/ext/characters/remove', { name: menu.key });
+            window.dispatchEvent(new CustomEvent('characters-changed'));
+        } catch (e) {
+            console.error("characters panel:", e);
         }
-        const list = [...cats].sort((a, b) => a.localeCompare(b));
-        if (hasNone) { list.push("__none__"); }
+    },
+
+    characterGroups() {
+        const q = this.query.trim().toLowerCase();
+        const groups = {};
+        for (const entry of this.names) {
+            if (q && !entry.name.toLowerCase().includes(q)) { continue; }
+            const key = entry.category || "__none__";
+            if (!groups[key]) {
+                groups[key] = {
+                    key: key,
+                    label: key === "__none__" ? "uncategorized" : entry.category,
+                    entries: [],
+                };
+            }
+            groups[key].entries.push(entry);
+        }
+        const list = Object.values(groups);
+        list.sort((a, b) => {
+            if (a.key === "__none__") { return 1; }
+            if (b.key === "__none__") { return -1; }
+            return a.label.localeCompare(b.label);
+        });
         return list;
     },
 
-    categoryLabel() {
-        if (!this.category) { return "all categories"; }
-        if (this.category === "__none__") { return "uncategorized"; }
-        return this.category;
+    filteredChats() {
+        const q = this.query.trim().toLowerCase();
+        if (!q) { return this.chats; }
+        return this.chats.filter(c => (c.title || "").toLowerCase().includes(q));
     },
 
-    visibleNames() {
-        if (!this.category) { return this.names; }
-        return this.names.filter(n =>
-            this.category === "__none__" ? !n.category : n.category === this.category
-        );
+    chatCollapsed: {},
+
+    toggleChatGroup(key) {
+        this.chatCollapsed[key] = !this.chatCollapsed[key];
     },
 
-    selectCategory(cat) {
-        this.category = cat;
-        // -- the filter may hide the currently-selected character; keep the
-        // selection (its chats stay listed) unless it's no longer visible,
-        // in which case drop back to the neutral prompt.
-        if (this.selected && !this.visibleNames().some(n => n.key === this.selected)) {
-            this.selected = "";
-            this.chats = [];
+    onChatDeleted(e) {
+        const id = (e.detail || {}).id;
+        this.chats = this.chats.filter(c => c.id !== id);
+    },
+
+    onChatRenamed(e) {
+        const d = e.detail || {};
+        const c = this.chats.find(x => x.id === d.id);
+        if (c) { c.title = d.title; }
+    },
+
+    groupedChats() {
+        const groups = {};
+        const order = [];
+        for (const c of this.filteredChats()) {
+            const key = this._dayGroupKey(c.updated);
+            if (!groups[key]) {
+                groups[key] = {
+                    key: key,
+                    label: this._dayGroupLabel(key),
+                    count: 0,
+                    chats: [],
+                };
+                order.push(key);
+            }
+            groups[key].chats.push(c);
+            groups[key].count += 1;
         }
-        this.saveSelection();
+        return order.map(k => groups[k]);
     },
 
-    // -- remember the picked category + character across reloads. one json
-    // blob under a single key; both writes and reads are guarded since
-    // localStorage can throw (private mode, quota).
+    _dayGroupKey(updated) {
+        if (!updated) { return ""; }
+        let s = String(updated);
+        if (!/(?:z|[+-]\d{2}:?\d{2})$/i.test(s)) { s += "Z"; }
+        const dt = new Date(s);
+        if (isNaN(dt.getTime())) { return ""; }
+        const shifted = new Date(dt.getTime() - new Date().getTimezoneOffset() * 60000);
+        const day = shifted.toISOString().slice(0, 10);
+        const todayKey = localDayKey(new Date());
+        const parts = todayKey.split("-").map(Number);
+        const today = new Date(parts[0], parts[1] - 1, parts[2]);
+        const thisMonday = new Date(today);
+        thisMonday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+        const lastMonday = new Date(thisMonday);
+        lastMonday.setDate(thisMonday.getDate() - 7);
+        const thisMondayKey = localDayKey(thisMonday);
+        const lastMondayKey = localDayKey(lastMonday);
+        if (day >= thisMondayKey) { return day; }
+        if (day >= lastMondayKey) { return "last-week-" + lastMondayKey; }
+        return day.slice(0, 7);
+    },
+
+    _dayGroupLabel(key) {
+        const months = ["January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"];
+        const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday",
+            "Thursday", "Friday", "Saturday"];
+        if (!key) { return "Undated"; }
+        if (key.startsWith("last-week")) { return "Last Week"; }
+        const parts = key.split("-");
+        const year = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10);
+        if (parts.length === 2) { return months[month - 1] + " " + year; }
+        const day = parseInt(parts[2], 10);
+        const date = new Date(year, month - 1, day);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diff = Math.round((today - date) / 86400000);
+        if (diff === 0) { return "Today"; }
+        if (diff === 1) { return "Yesterday"; }
+        if (diff > 1 && diff < 7) { return weekdays[date.getDay()]; }
+        if (date.getFullYear() === today.getFullYear()) {
+            return months[month - 1] + " " + day;
+        }
+        return months[month - 1] + " " + day + ", " + year;
+    },
+
     _storeKey: "characters_panel_selection",
 
     saveSelection() {
         try {
-            localStorage.setItem(this._storeKey, JSON.stringify({
-                category: this.category,
-                selected: this.selected,
-            }));
-        } catch (e) { /* storage unavailable - the panel simply starts fresh */ }
+            localStorage.setItem(this._storeKey, JSON.stringify({ selected: this.selected }));
+        } catch (e) { }
     },
 
-    // runs once per page load, right after /names arrives: the saved
-    // entries are validated against the live list first, so a deleted
-    // character or a vanished category silently falls back to defaults.
     restoreSelection() {
         let saved = null;
         try {
             saved = JSON.parse(localStorage.getItem(this._storeKey) || "null");
         } catch (e) { return; }
         if (!saved || typeof saved !== "object") { return; }
-        if (typeof saved.category === "string"
-            && (!saved.category || saved.category === "__none__"
-                || this.categories().includes(saved.category))) {
-            this.category = saved.category;
-        }
         if (typeof saved.selected === "string"
             && this.names.some(n => n.key === saved.selected)) {
             this.selected = saved.selected;
-            // a saved character hidden behind a stale category filter would
-            // look like nothing was picked at all; widen back to all.
-            if (!this.visibleNames().some(n => n.key === this.selected)) {
-                this.category = "";
-            }
         }
     },
 
@@ -115,10 +191,6 @@ const CHARACTERS_PANEL = {
             this.counts = counts;
             if (this.selected && !this.names.some(n => n.key === this.selected)) {
                 this.selected = "";
-            }
-            if (this.category && this.category !== "__none__"
-                && !this.categories().includes(this.category)) {
-                this.category = "";
             }
             if (!this.loaded) {
                 this.restoreSelection();
@@ -149,8 +221,8 @@ const CHARACTERS_PANEL = {
             ]);
             this.names = names;
             this.counts = counts;
-            // before the first chat load: pick up the saved category +
-            // character so the panel restores where you left off
+            // before the first chat load: pick up the saved character
+            // so the view restores where you left off
             this.restoreSelection();
             await this.loadChats();
             this.loaded = true;
@@ -176,8 +248,16 @@ const CHARACTERS_PANEL = {
 
     select(key) {
         this.selected = key;
+        this.query = "";
         this.saveSelection();
         this.loadChats();
+    },
+
+    back() {
+        this.selected = "";
+        this.chats = [];
+        this.query = "";
+        this.saveSelection();
     },
 
     async newChat() {
@@ -211,7 +291,7 @@ const CHARACTERS_PANEL = {
 /* -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (2026-10-14)
    character management modal (add / edit / delete with inline confirm /
    import json & png cards). opened via $store.ui.openModal('characters')
-   from the sidebar tab's gear button; markup lives in
+   from the chat view's gear button; markup lives in
    templates/modals/manage_characters.html (auto-discovered). */
 /* -- AI GENERATED CODE (Qwen3.8-Flash-Next-Q4) :: (2026-10-23)
    unique id source for world info rows, so Alpine's x-for keys stay
@@ -270,6 +350,11 @@ function characterManager() {
 
         async init() {
             await this.load();
+            if (window.__charPendingEdit) {
+                const key = window.__charPendingEdit;
+                window.__charPendingEdit = null;
+                await this.edit(key);
+            }
         },
 
         // escape: editor -> back to list, list -> close the modal

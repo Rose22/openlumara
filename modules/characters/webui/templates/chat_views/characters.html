@@ -1,0 +1,116 @@
+<div class="characters-view" x-data="CHARACTERS_PANEL" x-intersect.enter="refresh()"
+    @characters-changed.window="onCharactersChanged()"
+    @chat-deleted.window="onChatDeleted($event)"
+    @chat-renamed.window="onChatRenamed($event)">
+
+    <div class="search-row">
+        <div class="search">
+            <div class="forge-field">
+                <span class="search-icon">{% include 'svg/search.svg' %}</span>
+                <input name="characters-search" type="text" x-model="query"
+                    :placeholder="selected ? 'Search chats..' : 'Search characters..'"
+                    @keydown.escape="query = ''">
+            </div>
+        </div>
+        <button type="button" class="char-new" title="Manage characters"
+            @click="$store.ui.openModal('characters')">
+            {% include 'svg/gear.svg' %}
+        </button>
+        <button type="button" class="char-new" title="Refresh character list"
+            :disabled="loading" @click="load()">
+            {% include 'svg/reload.svg' %}
+        </button>
+    </div>
+
+    <div class="chats">
+        <template x-if="!selected">
+            <div>
+                <template x-if="!loading && characterGroups().length === 0">
+                    <div class="item time-tab-empty"
+                        x-text="query.trim() ? 'no characters match your search' : 'no characters yet'"></div>
+                </template>
+                <template x-for="group in characterGroups()" :key="group.key">
+                    <div class="day-group">
+                        <button type="button" class="day-header"
+                            :class="{ 'expanded': !collapsed[group.key] }"
+                            :aria-expanded="!collapsed[group.key]"
+                            @click="toggleGroup(group.key)">
+                            <svg class="day-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="10" height="10"><path fill="currentColor" d="M4 1l5 5-5 5z"/></svg>
+                            <span class="day-label" x-text="group.label"></span>
+                            <span class="day-count" x-text="group.entries.length"></span>
+                        </button>
+                        <div class="day-chats char-grid" x-show="!collapsed[group.key]">
+                            <template x-for="entry in group.entries" :key="entry.key">
+                                <div class="item"
+                                    :class="{ 'disabled': $store.stream.state !== 'idle' }"
+                                    :title="entry.name"
+                                    @contextmenu.prevent="charMenu = {
+                                        key: entry.key,
+                                        name: entry.name,
+                                        top: $event.clientY,
+                                        left: Math.min($event.clientX, window.innerWidth - 184)
+                                    }"
+                                    @click="select(entry.key)">
+                                    <div class="title-row">
+                                        <span class="char-icon">{% include 'svg/user.svg' %}</span>
+                                        <span class="title" x-text="entry.name"></span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </template>
+
+        <template x-if="selected">
+            <div class="day-group">
+                <button type="button" class="day-header char-back" title="Back to characters"
+                    @click="back()">
+                    {% include 'svg/arrow_left.svg' %}
+                    <span class="day-label" x-text="selectedLabel()"></span>
+                </button>
+                <div class="day-chats char-sublist">
+                    <template x-if="loading">
+                        <div class="item time-tab-empty">loading..</div>
+                    </template>
+                    <template x-if="!loading && chats.length === 0">
+                        <div class="item time-tab-empty">no chats with this character yet</div>
+                    </template>
+                    <template x-if="!loading && chats.length > 0 && filteredChats().length === 0">
+                        <div class="item time-tab-empty">no chats match your search</div>
+                    </template>
+                    <template x-for="group in groupedChats()" :key="group.key">
+                        {% set dg_collapsed = "chatCollapsed[group.key]" %}
+                        {% set dg_toggle = "toggleChatGroup(group.key)" %}
+                        {% include 'chat/day_group.html' %}
+                    </template>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <div class="sidebar-footer">
+        <button class="sidebar-btn" @click="newChat()"
+            :disabled="!selected || $store.stream.state !== 'idle'">
+            {% include 'svg/add.svg' %}
+            New Chat
+        </button>
+    </div>
+
+    <template x-teleport="body">
+        <div class="chat-action-menu" x-show="charMenu" x-cloak
+            :style="`top: ${charMenu?.top ?? 0}px; left: ${charMenu?.left ?? 0}px`"
+            @click.stop @click.away="charMenu = null"
+            @keydown.escape.window="charMenu = null">
+            <button @click="editCharacter(charMenu?.key); charMenu = null">
+                {% include 'svg/edit.svg' %}
+                Edit
+            </button>
+            <button class="danger" @click="deleteCharacter(charMenu); charMenu = null">
+                {% include 'svg/trash.svg' %}
+                Delete
+            </button>
+        </div>
+    </template>
+</div>

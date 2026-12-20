@@ -1223,6 +1223,8 @@ CHAT_STORE = {
 
         if (chat_id === this.selectedChat) { this.chat.title = newTitle; }
 
+        window.dispatchEvent(new CustomEvent("chat-renamed", { detail: { id: chat_id, title: newTitle } }));
+
         await this.reloadChats();
     },
 

@@ -1,0 +1,123 @@
+<div
+    x-data="Object.assign({
+        active: false,
+        renaming: false,
+        renameValue: '',
+        menuOpen: false,
+        menuTop: 0,
+        menuLeft: 0
+    }, peekVisibilityData(chat.id))"
+    @contextmenu.prevent="menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
+    :id="`chat-${chat.id}`"
+    class="item"
+    :class="{
+        'active': chat.id === $store.chat.selectedChat,
+        'renaming': renaming,
+        'is-streaming': $store.stream.isStreamingChat(chat.id)
+    }"
+    @click="
+        if (!renaming) {
+            active = !active;
+            $store.chat.loadChat(chat.id);
+            if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
+        }
+    "
+    x-init="initPeek($el)"
+>
+    <div>
+        <div class="title-row">
+            <template x-if="$store.chat.activityChats[chat.id] && chat.id !== $store.chat.selectedChat && !renaming">
+                <span class="activity-dot" title="Activity in this chat" aria-label="New activity"></span>
+            </template>
+
+            <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
+                <span class="sidebar-streaming-icon" title="Generating.." aria-label="Generating">{% include 'svg/streaming.svg' %}</span>
+            </template>
+
+            <template x-if="!renaming && chat.title_highlighted">
+                <span class="title" x-html="chat.title_highlighted"></span>
+            </template>
+            <template x-if="!renaming && !chat.title_highlighted">
+                <span class="title" x-text="chat.title || 'New chat'"></span>
+            </template>
+
+            <template x-if="renaming">
+                <div class="rename-container">
+                    <input
+                        x-ref="renameInput"
+                        type="text"
+                        x-model="renameValue"
+                        @keydown.enter="if (renameValue.trim()) { $store.chat.renameChat(chat.id, renameValue.trim()); } renaming = false; renameValue = ''"
+                        @keydown.escape="renaming = false; renameValue = ''"
+                        @blur="setTimeout(() => { if (renaming) { renaming = false; renameValue = ''; } }, 150)"
+                        class="rename-input"
+                    >
+                    <button @click="if (renameValue.trim()) { $store.chat.renameChat(chat.id, renameValue.trim()); } renaming = false; renameValue = ''" class="rename-action-btn save" title="Save">
+                        {% include 'svg/checkmark.svg' %}
+                    </button>
+                    <button @click="renaming = false; renameValue = ''" class="rename-action-btn cancel" title="Cancel">
+                        {% include 'svg/cross.svg' %}
+                    </button>
+                </div>
+            </template>
+
+            <template x-if="(chat.tags ?? []).length > 0">
+                <span class="tag-icon-wrap" x-data="{ open: false, top: 0, left: 0 }"
+                    @mouseenter="const r = $el.getBoundingClientRect(); top = r.top - 8; left = Math.max(8, Math.min(r.left, window.innerWidth - 236)); open = true"
+                    @mouseleave="open = false">
+                    {% include 'svg/tag.svg' %}
+                    <template x-teleport="body">
+                        <div class="tag-popup" x-show="open"
+                            :style="`top: ${top}px; left: ${left}px`"
+                            @mouseenter="open = true" @mouseleave="open = false"
+                            @click.stop>
+                            <template x-for="tag in (chat.tags ?? [])" :key="'popup-' + tag">
+                                <span class="inline-tag" x-text="tag"></span>
+                            </template>
+                        </div>
+                    </template>
+                </span>
+            </template>
+
+            <div class="item-actions" @click.stop
+                :class="{ 'menu-open': menuOpen }">
+                <button class="action-btn" :class="{ active: menuOpen }" title="Actions"
+                    @click.stop="const r = $el.getBoundingClientRect(); menuTop = r.bottom + 4; menuLeft = Math.max(8, r.right - 176); menuOpen = !menuOpen">
+                    {% include 'svg/more_vertical.svg' %}
+                </button>
+                <template x-teleport="body">
+                    <div class="chat-action-menu" x-show="menuOpen"
+                        :style="`top: ${menuTop}px; left: ${menuLeft}px`"
+                        @click.stop @click.away="menuOpen = false">
+                        <button @click="renaming = true; renameValue = chat.title; menuOpen = false; $nextTick(() => { $refs.renameInput.focus(); $refs.renameInput.select(); })">
+                            {% include 'svg/edit.svg' %}
+                            Rename
+                        </button>
+                        <button @click="$store.chat.moveChatTarget = chat; $store.ui.openModal('move_chat'); menuOpen = false">
+                            {% include 'svg/folder.svg' %}
+                            Move to category
+                        </button>
+                        <button class="danger" @click="$store.chat.deleteChat(chat.id); menuOpen = false">
+                            {% include 'svg/trash.svg' %}
+                            Delete
+                        </button>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <template x-if="$store.chat.searching && $store.chat.searchInContent && (chat.snippets_highlighted ?? []).length > 0">
+            <div class="snippet snippet-3" x-html="chat.snippets_highlighted[0]"></div>
+        </template>
+
+        <div class="item-stream-peek" x-cloak
+            x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && !renaming && $store.stream.isEntryVisible(chat.id)"
+            x-collapse
+            x-data="streamCardData(chat.id)">
+            <span class="item-stream-text stream-accent" x-show="thinking()">thinking…</span>
+            <span class="item-stream-text stream-accent" x-show="toolBusy()">calling tool…</span>
+            <span class="item-stream-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+            <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+        </div>
+    </div>
+</div>

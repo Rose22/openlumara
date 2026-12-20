@@ -1,35 +1,22 @@
-/* -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-10-04)
-   characters sidebar panel. .item / .category-trigger styles in the core
-   sidebar.css are nested under #chat-list, so this panel carries its own
-   compact versions (menu itself is the shared top-level .category-menu). */
-.characters-panel {
-    padding: 7px;
+.characters-view {
     flex: 1;
     min-width: 0;
-    width: 100%;
-    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    gap: var(--gap);
 }
 
-.characters-panel .char-header {
-    display: flex;
+.characters-view .search-row {
     align-items: center;
-    justify-content: space-between;
-    padding: 2px 4px;
+    gap: 2px;
 }
 
-.characters-panel .char-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-secondary, #999);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+.characters-view .forge-field {
+    padding-right: 6px;
 }
 
-.characters-panel .char-new {
+.characters-view .char-new {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -42,132 +29,110 @@
     cursor: pointer;
 }
 
-.characters-panel .char-new:hover {
+.characters-view .char-new:hover:not(:disabled) {
     background: var(--bg-secondary, rgba(255, 255, 255, 0.06));
     color: var(--text-primary, #eee);
 }
 
-.characters-panel .char-new svg {
-    width: 16px;
-    height: 16px;
+.characters-view .char-new:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
-/* -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (2026-10-14)
-   gear + add buttons grouped in the panel header */
-.characters-panel .char-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
+.characters-view .char-new svg {
+    width: 15px;
+    height: 15px;
 }
 
-/* trigger mirrors the core .category-trigger look */
-.characters-panel .char-select .category-trigger {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 36px;
-    padding: 0 12px 0 10px;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-primary);
-    font-size: 14px;
-    font-family: var(--font-primary);
-    cursor: pointer;
-}
-
-.characters-panel .char-select .category-trigger .cat-icon,
-.characters-panel .char-select .category-trigger .cat-label {
+.characters-view .char-icon {
     display: inline-flex;
+    flex-shrink: 0;
+    color: var(--text-secondary, #999);
+}
+
+.characters-view .char-icon svg {
+    width: 14px;
+    height: 14px;
+}
+
+#chat-list .characters-view .char-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px;
+}
+
+#chat-list .characters-view .char-grid .item {
+    display: flex;
     align-items: center;
+    justify-content: center;
     min-width: 0;
+    margin-left: 0;
+    padding: 10px 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm, 8px);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.characters-panel .char-select .category-trigger .cat-icon svg {
-    width: 16px;
-    height: 16px;
+#chat-list .characters-view .char-grid .item:hover {
+    background: var(--bg-secondary, rgba(255, 255, 255, 0.06));
+    border-color: var(--border-color);
 }
 
-.characters-panel .char-select .category-trigger .cat-label {
-    flex: 1;
+#chat-list .characters-view .char-grid .title-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+#chat-list .characters-view .char-grid .char-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+#chat-list .characters-view .char-grid .title {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-align: left;
+    font-size: 12px;
+    text-align: center;
 }
 
-/* chat list */
-.characters-panel .char-chats {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    overflow-x: hidden;
-    overflow-y: auto;
-}
-
-.characters-panel .item {
-    display: flex;
-    flex-direction: column;
-    padding: 8px 10px;
-    border-radius: var(--radius-sm, 8px);
-    border: 1px solid transparent;
-    cursor: pointer;
-    color: var(--text-primary);
-}
-
-.characters-panel .item:hover {
-    background: var(--bg-secondary, rgba(255, 255, 255, 0.05));
-}
-
-.characters-panel .item.active {
+.characters-view .char-count {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 8px;
     background: var(--bg-secondary, rgba(255, 255, 255, 0.08));
-    border-color: var(--accent, #00d4ff);
+    color: var(--text-secondary, #999);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
 }
 
-.characters-panel .item.disabled {
+.characters-view .item.disabled {
     opacity: 0.5;
     pointer-events: none;
 }
 
-.characters-panel .title-row {
+#chat-list .char-sublist {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
+    flex-direction: column;
+    gap: 2px;
 }
 
-.characters-panel .title {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 14px;
+#chat-list .char-sublist .day-header {
+    position: static;
 }
 
-/* chat count chip inside the dropdown menu (shared .category-menu) */
-.category-menu .char-count {
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--text-secondary, #999);
-}
-
-/* -- AI GENERATED CODE (Qwen3.8-Flash-Next-Q4) :: (2026-10-23)
-   additions to the shared .category-menu used by the module's own
-   dropdowns (category filter + character picker, both teleported to
-   body): the active/selected row and a dim non-clickable hint row. */
-.category-menu .category-option.active {
-    color: var(--accent, #00d4ff);
-    background: color-mix(in srgb, var(--accent, #00d4ff) 10%, transparent);
-}
-
-.category-menu .disabled-hint {
-    padding: 6px 8px 6px 6px;
-    font-size: 13px;
-    font-style: italic;
-    color: var(--text-secondary, #999);
+.characters-view .char-back svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
 }
 
 /* ==========================================================================
