@@ -19,6 +19,14 @@
             {% if not extension_sidebars() %}
             $store.ui.setSidebarCollapsed(false);
             {% endif %}
+
+            // a restored chat view whose panel no longer exists (module
+            // uninstalled/renamed) would leave the panel blank: fall back
+            // to the chat list. modules register their views on window at
+            // script load, which happens before alpine walks the page.
+            if ($store.chat.chatView && !$store.chat.chatViewExists($store.chat.chatView)) {
+                $store.chat.setChatView('');
+            }
         },
         setTab(tab) {
             // clicking the tab you're already on collapses/expands the rail,

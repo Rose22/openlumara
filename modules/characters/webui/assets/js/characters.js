@@ -3,6 +3,10 @@
    x-data="CHARACTERS_PANEL" in chat_views/characters.html (ext asset
    scripts load before alpine, same as the core stores). talks to the
    module's own routes under /api/ext/characters/. */
+
+window.__chatViews = window.__chatViews || {};
+window.__chatViews["characters"] = ["characters"];
+
 const CHARACTERS_PANEL = {
     names: [],
     counts: {},

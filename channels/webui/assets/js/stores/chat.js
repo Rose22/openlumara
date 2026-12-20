@@ -92,9 +92,9 @@ CHAT_STORE = {
     chat: {},
     selectedChat: null,
     _switchingTo: null,
-    selectedCategory: 'general',
+    selectedCategory: localStorage.getItem('sidebarCategory') || 'general',
 
-    chatView: '',
+    chatView: localStorage.getItem('sidebarChatView') || '',
 
     activityChats: {},
 
@@ -682,6 +682,14 @@ CHAT_STORE = {
 
         await categoriesReady;
 
+        const cats = this.categories ?? [];
+        if (this.selectedCategory && !cats.includes(this.selectedCategory)) {
+            this.selectedCategory = cats.includes('general')
+                ? 'general'
+                : (cats[0] ?? 'general');
+        }
+        localStorage.setItem('sidebarCategory', this.selectedCategory);
+
         localStorage.removeItem('lastSelectedChat');
 
         await this.reloadChats(true);
@@ -1260,6 +1268,7 @@ CHAT_STORE = {
             this.selectedCategory = cats.includes('general')
                 ? 'general'
                 : (cats[0] ?? 'general');
+            localStorage.setItem('sidebarCategory', this.selectedCategory);
         }
 
         await this.reloadChats(true);
@@ -1285,6 +1294,7 @@ CHAT_STORE = {
 
         if (this.selectedCategory === name) {
             this.selectedCategory = 'general';
+            localStorage.setItem('sidebarCategory', 'general');
         }
 
         await this.reloadChats(true);
@@ -1365,6 +1375,13 @@ CHAT_STORE = {
 
     setChatView(view) {
         this.chatView = view || '';
+        localStorage.setItem('sidebarChatView', this.chatView);
+    },
+
+    chatViewExists(view) {
+        const [module, name] = (view || '').split('/');
+        return Boolean(module && name
+            && (window.__chatViews?.[module] ?? []).includes(name));
     },
 
     async selectCategory(category) {
@@ -1372,6 +1389,7 @@ CHAT_STORE = {
         if (category === this.selectedCategory) { return; }
 
         this.selectedCategory = category;
+        localStorage.setItem('sidebarCategory', category);
         await this.reloadChats(true);
     },
 
