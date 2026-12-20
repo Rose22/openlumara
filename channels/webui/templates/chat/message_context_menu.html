@@ -1,0 +1,45 @@
+<template x-teleport="body">
+    <div class="popup-menu msg-context-menu" x-cloak
+        x-show="msgMenu.open"
+        :style="`top: ${msgMenu.top}px; left: ${msgMenu.left}px`"
+        x-transition:enter="cam-slide"
+        x-transition:enter-start="cam-slide-down"
+        x-transition:enter-end="cam-slide-up"
+        x-transition:leave="cam-slide"
+        x-transition:leave-start="cam-slide-up"
+        x-transition:leave-end="cam-slide-down"
+        @msg-menu-opening.window="msgMenu.open = false"
+        @click.stop
+        @click.self="msgMenu.open = false"
+        @click.away="msgMenu.open = false"
+        @keydown.escape.window="msgMenu.open = false">
+
+        {{ extension_slot("before_buttons") }}
+
+        <button :disabled="$store.stream.state != 'idle'"
+            @click="msgMenu.open = false; $store.chat.copyMessage(turnIndex)">
+            {% include 'svg/copy.svg' %}
+            Copy
+        </button>
+        <button :disabled="$store.stream.state != 'idle'"
+            @click="msgMenu.open = false; $store.chat.startEdit(turnIndex)">
+            {% include 'svg/edit.svg' %}
+            Edit
+        </button>
+        <button :disabled="$store.stream.state != 'idle'"
+            @click="msgMenu.open = false; $store.chat.regenerateMessage(turnIndex)">
+            {% include 'svg/regenerate.svg' %}
+            Regenerate
+        </button>
+
+        <hr>
+
+        <button class="danger" :disabled="$store.stream.state != 'idle'"
+            @click="msgMenu.open = false; if (confirm('Are you sure you want to delete this message?')) { $store.chat.deleteMessage(turnIndex); }">
+            {% include 'svg/trash.svg' %}
+            Delete
+        </button>
+
+        {{ extension_slot("after_buttons") }}
+    </div>
+</template>

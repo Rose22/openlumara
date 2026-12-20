@@ -263,9 +263,46 @@
                 font-style: italic;
             }
         }
+
+        .msg-timestamp {
+            align-self: flex-end;
+            margin-top: 6px;
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            opacity: 0.55;
+            user-select: none;
+            cursor: default;
+            line-height: 1;
+
+            svg {
+                width: 11px;
+                height: 11px;
+                flex-shrink: 0;
+                display: block;
+            }
+        }
     }
 }
 
 html.has-bg .message-wrapper .message {
     backdrop-filter: blur(10px);
+}
+
+@media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
+    .message-wrapper .message {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    .message-wrapper .message textarea,
+    .message-wrapper .message input,
+    .message-wrapper .message [contenteditable] {
+        user-select: text;
+        -webkit-user-select: text;
+        -webkit-touch-callout: default;
+    }
 }

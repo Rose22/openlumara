@@ -60,13 +60,17 @@
 
             <!-- user turn (always one message) -->
             <template x-if="turn.role === 'user'">
-                <div class="message-wrapper user" x-data="{ get message() { return turn.messages[0] } }">
-                    <div class="message user">
+                <div class="message-wrapper user" x-data="{ get message() { return turn.messages[0] }, msgMenu: { open: false, top: 0, left: 0 }, openMsgMenu(x, y) { this.msgMenu.left = Math.max(8, Math.min(x, window.innerWidth - 220)); this.msgMenu.top = Math.min(y, window.innerHeight - 220); this.msgMenu.open = true; } }">
+                    <div class="message user"
+                        x-long-press
+                        @long-press="window.dispatchEvent(new CustomEvent('msg-menu-opening')); openMsgMenu($event.detail.x, $event.detail.y + 32)"
+                        @contextmenu.prevent="window.dispatchEvent(new CustomEvent('msg-menu-opening')); openMsgMenu($event.clientX, $event.clientY)">
                         {% include 'chat/turns/user.html' %}
                         <div x-data="{ get targetIndex() { return turn.first_message_index } }" class="fullwidth">
                         </div>
+                        {% include 'chat/message_timestamp.html' %}
                     </div>
-                    {% include 'chat/message_buttons.html' %}
+                    {% include 'chat/message_context_menu.html' %}
                 </div>
             </template>
 
@@ -153,8 +157,11 @@
 
             <!-- assistant turn (multiple messages combined into one bubble) -->
             <template x-if="turn.role === 'assistant' && !turn.live">
-                <div class="message-wrapper assistant">
-                    <div class="message assistant">
+                <div class="message-wrapper assistant" x-data="{ msgMenu: { open: false, top: 0, left: 0 }, openMsgMenu(x, y) { this.msgMenu.left = Math.max(8, Math.min(x, window.innerWidth - 220)); this.msgMenu.top = Math.min(y, window.innerHeight - 220); this.msgMenu.open = true; } }">
+                    <div class="message assistant"
+                        x-long-press
+                        @long-press="window.dispatchEvent(new CustomEvent('msg-menu-opening')); openMsgMenu($event.detail.x, $event.detail.y + 32)"
+                        @contextmenu.prevent="window.dispatchEvent(new CustomEvent('msg-menu-opening')); openMsgMenu($event.clientX, $event.clientY)">
                         <template x-if="(turn.steps ?? []).length > 0">
                             <div class="agent-chain" x-data="{ collapsed: true, mounted: false,
                                      // tool-less chain (just reasoning/content)
@@ -220,11 +227,10 @@
                                 {% include 'chat/turns/assistant_history.html' %}
                             </template>
                         </template>
+                        {% include 'chat/message_timestamp.html' %}
                     </div>
 
-                    <div x-data="{ get targetIndex() { return turn.last_message_index } }" class="fullwidth">
-                        {% include 'chat/message_buttons.html' %}
-                    </div>
+                    {% include 'chat/message_context_menu.html' %}
                 </div>
             </template>
             </div>

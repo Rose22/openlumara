@@ -30,7 +30,7 @@
         padding: 4px 20px;
         padding-top: calc(4px + var(--header-height, 0px));
         flex-direction: column;
-        gap: 4px;
+        gap: 8px;
         margin: 0 auto;
         margin-top: calc(-1 * var(--header-height, 0px));
         margin-bottom: 7px;
