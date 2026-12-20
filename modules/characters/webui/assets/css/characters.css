@@ -4,6 +4,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    container-type: inline-size;
 }
 
 .characters-view .search-row {
@@ -57,9 +58,27 @@
 
 #chat-list .characters-view .char-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     padding: 6px;
+}
+
+@container (max-width: 330px) {
+    #chat-list .characters-view .char-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 230px) {
+    #chat-list .characters-view .char-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 130px) {
+    #chat-list .characters-view .char-grid {
+        grid-template-columns: repeat(1, minmax(0, 1fr));
+    }
 }
 
 #chat-list .characters-view .char-grid .item {
@@ -93,12 +112,17 @@
     height: 20px;
 }
 
-#chat-list .characters-view .char-grid .title {
+#chat-list .characters-view .char-grid .item .title {
     max-width: 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: 12px;
+    line-height: 1.25;
     text-align: center;
 }
 
