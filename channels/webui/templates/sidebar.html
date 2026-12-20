@@ -417,7 +417,10 @@
                                 $store.chat.loadChat(chat.id);
                                 if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
                             "
-                            @contextmenu.prevent="menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true">
+                            @contextmenu.prevent="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
+                            x-long-press
+                            @long-press="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true"
+                            @chat-menu-opening.window="menuOpen = false">
                             <span class="sidebar-streaming-icon" x-cloak
                                 x-show="$store.stream.isStreamingChat(chat.id)"
                                 title="Generating.." aria-label="Generating">{% include 'svg/streaming.svg' %}</span>
@@ -435,13 +438,19 @@
                             </div>
                             <div class="item-actions" @click.stop :class="{ 'menu-open': menuOpen }">
                                 <button class="action-btn" :class="{ active: menuOpen }" title="Actions"
-                                    @click.stop="const r = $el.getBoundingClientRect(); menuTop = r.bottom + 4; menuLeft = Math.max(8, r.right - 176); menuOpen = !menuOpen">
+                                    @click.stop="if (!menuOpen) window.dispatchEvent(new CustomEvent('chat-menu-opening')); const r = $el.getBoundingClientRect(); menuTop = r.bottom + 4; menuLeft = Math.max(8, r.right - 176); menuOpen = !menuOpen">
                                     {% include 'svg/more_vertical.svg' %}
                                 </button>
                                 <template x-teleport="body">
-                                    <div class="chat-action-menu" x-show="menuOpen"
+                                    <div class="popup-menu" x-show="menuOpen"
                                         :style="`top: ${menuTop}px; left: ${menuLeft}px`"
-                                        @click.stop @click.away="menuOpen = false">
+                                        x-transition:enter="cam-slide"
+                                        x-transition:enter-start="cam-slide-down"
+                                        x-transition:enter-end="cam-slide-up"
+                                        x-transition:leave="cam-slide"
+                                        x-transition:leave-start="cam-slide-up"
+                                        x-transition:leave-end="cam-slide-down"
+                                        @click.stop @click.self="menuOpen = false" @click.away="menuOpen = false">
                                         <button class="danger" @click="$store.chat.deleteChat(chat.id); menuOpen = false">
                                             {% include 'svg/trash.svg' %}
                                             Delete

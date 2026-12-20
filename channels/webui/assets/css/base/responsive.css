@@ -95,6 +95,19 @@
                 .item {
                     min-height: 44px;
                     box-sizing: border-box;
+                    -webkit-touch-callout: none;
+                    -webkit-user-select: none;
+                    user-select: none;
+                    touch-action: manipulation;
+
+                    .item-actions {
+                        display: none;
+                    }
+
+                    .rename-input {
+                        -webkit-user-select: text;
+                        user-select: text;
+                    }
                 }
             }
         }

@@ -1352,15 +1352,17 @@ const CODER_PANEL = {
 
     /* ---- right-click context menu ---- */
     openMenu(event, row) {
+        this.openMenuAt(event.clientX, event.clientY, row);
+    },
+
+    openMenuAt(x, y, row) {
         if (this.read_only) return;
 
-        // both entry types now show nearly the same item count; use the
-        // taller estimate so the menu never overflows the viewport edge
         const menuH = 300;
         this.menu = {
             open: true,
-            x: Math.max(4, Math.min(event.clientX, window.innerWidth - 190)),
-            y: Math.max(4, Math.min(event.clientY, window.innerHeight - menuH)),
+            x: Math.max(4, Math.min(x, window.innerWidth - 190)),
+            y: Math.max(4, Math.min(y, window.innerHeight - menuH)),
             row: row,
         };
     },

@@ -63,9 +63,11 @@
                 class="coder-row"
                 :class="{ dim: row.hidden || row.blacklisted, 'drop-target': dropTarget === row.path }"
                 :style="`padding-left: ${8 + row.depth * 14}px`"
-                draggable="true"
+                :draggable="$store.ui.isMobile ? 'false' : 'true'"
                 @click="row.is_dir ? toggle(row) : openFile(row)"
                 @contextmenu.prevent="openMenu($event, row)"
+                x-long-press
+                @long-press="openMenuAt($event.detail.x, $event.detail.y, row)"
                 @dragstart="onDragStart($event, row)"
                 @dragend="onDragEnd()"
                 @dragover="onRowDragOver($event, row); if (row.is_dir) onOsDragOver($event)"
@@ -117,25 +119,27 @@
 
     <div class="coder-footer" x-show="error" x-text="error"></div>
 
-    {# -- AI GENERATED CODE (Qwen3.8 Flash Next) :: 2026-10-13
-       right-click menu. position:fixed so the sidebar's overflow never
-       clips it; closes on any outside click or Escape. New file/folder on
-       both entry types: on a file they target the folder that contains
-       the file (openPrompt resolves the parent either way). #}
-    <template x-if="menu.open">
-        <div class="coder-menu" :style="`left: ${menu.x}px; top: ${menu.y}px`"
-            @click.window="closeMenu()"
+    <template x-teleport="body">
+        <div class="popup-menu" x-show="menu.open" x-cloak
+            :style="`top: ${menu.y}px; left: ${menu.x}px`"
+            x-transition:enter="cam-slide"
+            x-transition:enter-start="cam-slide-down"
+            x-transition:enter-end="cam-slide-up"
+            x-transition:leave="cam-slide"
+            x-transition:leave-start="cam-slide-up"
+            x-transition:leave-end="cam-slide-down"
+            @click.stop @click.self="closeMenu()" @click.away="closeMenu()"
             @keydown.escape.window="closeMenu()">
-            <button type="button" class="coder-menu-item" @click="menuAction((row) => openPrompt('new_file', row))">New file</button>
-            <button type="button" class="coder-menu-item" @click="menuAction((row) => openPrompt('new_folder', row))">New folder</button>
-            <hr class="coder-menu-sep">
-            <button type="button" class="coder-menu-item" @click="menuAction((row) => openPrompt('rename', row))">Rename</button>
-            <button type="button" class="coder-menu-item" @click="menuAction((row) => openPrompt('move', row))">Move</button>
-            <button type="button" class="coder-menu-item" x-show="!read_only" @click="menuAction((row) => duplicateRow(row))">Duplicate</button>
-            <button type="button" class="coder-menu-item" @click="menuAction((row) => copyPath(row))">Copy path</button>
-            <hr class="coder-menu-sep">
-            <button type="button" class="coder-menu-item" @click="menuAction((row) => askAI(row))">Ask AI</button>
-            <button type="button" class="coder-menu-item danger" @click="menuAction((row) => deleteRow(row))">Delete</button>
+            <button type="button" @click="menuAction((row) => openPrompt('new_file', row))">New file</button>
+            <button type="button" @click="menuAction((row) => openPrompt('new_folder', row))">New folder</button>
+            <hr>
+            <button type="button" @click="menuAction((row) => openPrompt('rename', row))">Rename</button>
+            <button type="button" @click="menuAction((row) => openPrompt('move', row))">Move</button>
+            <button type="button" x-show="!read_only" @click="menuAction((row) => duplicateRow(row))">Duplicate</button>
+            <button type="button" @click="menuAction((row) => copyPath(row))">Copy path</button>
+            <hr>
+            <button type="button" @click="menuAction((row) => askAI(row))">Ask AI</button>
+            <button type="button" class="danger" @click="menuAction((row) => deleteRow(row))">Delete</button>
         </div>
     </template>
 </div>

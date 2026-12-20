@@ -25,8 +25,6 @@ html.has-bg.bg-page #chat-window {
     background-color: transparent;
 }
 
-@media (min-width: 769px) {
-
 html.has-bg.bg-page #sidebar {
     background-color: color-mix(in srgb, var(--bg-primary) 45%, transparent);
     backdrop-filter: blur(10px) saturate(1.25);
@@ -38,8 +36,6 @@ html.has-bg.bg-page body.no-frosted #sidebar {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
 }
-
-
 
 html.has-bg.bg-page body:not(.no-frosted) #sidebar #chat-list .item:hover,
 html.has-bg.bg-page body:not(.no-frosted) #sidebar #chat-list .item.active,
@@ -102,8 +98,6 @@ html.has-bg.bg-page body:not(.no-frosted) #sidebar .sidebar-panel {
 
 html.has-bg.bg-page body:not(.no-frosted) #sidebar .sidebar-panel .git-badge::after {
     background-color: var(--src-bg-primary);
-}
-
 }
 
 html.has-bg.bg-page body .message.assistant,

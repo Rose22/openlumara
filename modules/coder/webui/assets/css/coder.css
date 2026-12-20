@@ -116,6 +116,10 @@
     background: var(--bg-secondary, rgba(255, 255, 255, 0.06));
 }
 
+.coder-panel .coder-row:active {
+    background: var(--bg-secondary, rgba(255, 255, 255, 0.14));
+}
+
 .coder-panel .coder-row.dim {
     opacity: 0.45;
 }
@@ -688,22 +692,6 @@ div.CodeMirror-lint-tooltip {
     cursor: default;
 }
 
-/* ---- right-click context menu (fixed: escapes the sidebar's overflow) ---- */
-
-.coder-menu {
-    position: fixed;
-    z-index: 1200;
-    min-width: 172px;
-    padding: 5px;
-    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.14));
-    border-radius: var(--radius-sm, 8px);
-    background: var(--bg-tertiary, #232329);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
 .coder-menu-item {
     display: block;
     width: 100%;
@@ -724,12 +712,6 @@ div.CodeMirror-lint-tooltip {
 
 .coder-menu-item.danger {
     color: #ff5f7a;
-}
-
-.coder-menu-sep {
-    margin: 4px 6px;
-    border: none;
-    border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
 }
 
 /* ---- in-sidebar search ---- */
@@ -1439,6 +1421,15 @@ div.CodeMirror-lint-tooltip {
 .coder-prompt-modal input[type="text"]:focus {
     outline: none;
     border-color: var(--accent, #00d4ff);
+}
+
+@media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
+    .coder-panel .coder-row {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+    }
 }
 
 

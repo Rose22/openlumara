@@ -52,6 +52,8 @@ document.addEventListener('alpine:init', async () => {
         cleanup(promptMarker(el, (intersecting) => run(() => {}, { scope: { intersecting } })));
     });
 
+    Alpine.directive('long-press', (el, modifiers, { cleanup }) => cleanup(longPressBind(el)));
+
     Alpine.directive('cmd-icon', (el, { expression }, { evaluate }) => {
         el.replaceChildren();
 
