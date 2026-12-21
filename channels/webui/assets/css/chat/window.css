@@ -290,8 +290,8 @@
 }
 
 #messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
-    height: calc(1lh + 28px);
     max-width: 30% !important;
+    font-size: 0.8rem;
     white-space: nowrap;
     text-overflow: ellipsis;
     background: var(--frost-bg-pinned);
