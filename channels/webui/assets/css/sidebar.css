@@ -724,26 +724,7 @@ body:has(.sidebar-resizer:active) {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 2px;
             flex-shrink: 0;
-            color: var(--accent);
-            opacity: 0.85;
-
-            i {
-                width: 3px;
-                height: 9px;
-                border-radius: 1px;
-                background: color-mix(in srgb, var(--accent) 22%, transparent);
-                animation: streamSegmentPulse 0.9s infinite;
-            }
-
-            i:nth-child(2) {
-                animation-delay: 0.3s;
-            }
-
-            i:nth-child(3) {
-                animation-delay: 0.6s;
-            }
         }
 
         .item.activity-pulse {
@@ -857,25 +838,7 @@ body:has(.sidebar-resizer:active) {
         .stream-jump-icon {
             display: inline-flex;
             align-items: center;
-            gap: 2px;
             flex-shrink: 0;
-            color: var(--accent);
-
-            i {
-                width: 3px;
-                height: 9px;
-                border-radius: 1px;
-                background: color-mix(in srgb, var(--accent) 22%, transparent);
-                animation: streamSegmentPulse 0.9s infinite;
-            }
-
-            i:nth-child(2) {
-                animation-delay: 0.3s;
-            }
-
-            i:nth-child(3) {
-                animation-delay: 0.6s;
-            }
         }
 
         .stream-jump-label {
@@ -1589,33 +1552,112 @@ body:has(.sidebar-resizer:active) {
     }
 }
 
-@keyframes streamSegmentPulse {
-    0% {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
+.token-stream {
+    width: 18px;
+    height: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+    top: 1px;
+    flex-shrink: 0;
+    -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+    mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+}
+
+.token-stream .ss-row {
+    display: flex;
+    width: max-content;
+    animation: streamTokenDrift 1.2s linear infinite;
+}
+
+.token-stream .ss-row:nth-child(2) {
+    animation-duration: 1.5s;
+}
+
+.token-stream .ss-row:nth-child(3) {
+    animation-duration: 1.8s;
+}
+
+.token-stream .ss-copy {
+    display: flex;
+    gap: 2.5px;
+    padding-right: 2.5px;
+}
+
+.token-stream .ss-copy i {
+    height: 2px;
+    border-radius: 1px;
+    background: var(--text-primary);
+    flex-shrink: 0;
+}
+
+.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(1) {
+    width: 6px;
+}
+
+.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(2) {
+    width: 3px;
+}
+
+.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(3) {
+    width: 7px;
+}
+
+.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(4) {
+    width: 4px;
+}
+
+.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(1) {
+    width: 4px;
+}
+
+.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(2) {
+    width: 6px;
+}
+
+.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(3) {
+    width: 3px;
+}
+
+.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(4) {
+    width: 5px;
+}
+
+.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(1) {
+    width: 5px;
+}
+
+.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(2) {
+    width: 4px;
+}
+
+.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(3) {
+    width: 6px;
+}
+
+.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(4) {
+    width: 3px;
+}
+
+@keyframes streamTokenDrift {
+    from {
+        transform: translateX(0);
     }
-    15% {
-        background: var(--accent);
-    }
-    40% {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
-    }
-    100% {
-        background: color-mix(in srgb, var(--accent) 22%, transparent);
+    to {
+        transform: translateX(-50%);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     #chat-list .item.activity-pulse,
-    #chat-list .sidebar-streaming-icon i,
+    #chat-list .sidebar-streaming-icon .ss-row,
     #chat-list .item .item-stream-peek .item-stream-line,
-    #chat-list .stream-jump .stream-jump-icon i,
+    #chat-list .stream-jump .stream-jump-icon .ss-row,
     #chat-list .stream-jump .stream-jump-line {
         animation: none;
-    }
-
-    #chat-list .sidebar-streaming-icon i,
-    #chat-list .stream-jump .stream-jump-icon i {
-        background: var(--accent);
     }
 }
 

@@ -34,7 +34,7 @@
             </template>
 
             <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
-                <span class="sidebar-streaming-icon" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
+                <span class="sidebar-streaming-icon token-stream" title="Generating.." aria-label="Generating"><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span></span>
             </template>
 
             <template x-if="!renaming && chat.title_highlighted">
