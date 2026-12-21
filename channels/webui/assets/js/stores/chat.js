@@ -1315,6 +1315,20 @@ CHAT_STORE = {
         this.multiSelect = ids.slice(lo, hi + 1);
     },
 
+    toggleChatSelection(chatId) {
+        if (this.multiSelect.includes(chatId)) {
+            this.multiSelect = this.multiSelect.filter(id => id !== chatId);
+            if (this.selectionAnchor === chatId) {
+                this.selectionAnchor = this.multiSelect.length > 0
+                    ? this.multiSelect[this.multiSelect.length - 1]
+                    : null;
+            }
+        } else {
+            this.multiSelect = [...this.multiSelect, chatId];
+            this.selectionAnchor = chatId;
+        }
+    },
+
     menuSelectChat(chatId) {
         if (!this.multiSelect.includes(chatId)) { this.selectOnlyChat(chatId); }
     },

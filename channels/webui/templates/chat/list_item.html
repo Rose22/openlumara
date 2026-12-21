@@ -21,7 +21,9 @@
     }"
     @click="
         if (!renaming) {
-            if ($event.shiftKey) {
+            if ($event.ctrlKey || $event.metaKey) {
+                $store.chat.toggleChatSelection(chat.id);
+            } else if ($event.shiftKey) {
                 $store.chat.shiftSelectChat(chat.id);
             } else {
                 active = !active;
