@@ -88,6 +88,9 @@ CHAT_STORE = {
 
     moveChatTarget: null,
 
+    multiSelect: [],
+    selectionAnchor: null,
+
     categories: [],
     chat: {},
     selectedChat: null,
@@ -748,6 +751,7 @@ CHAT_STORE = {
     },
 
     async loadChat(chatId) {
+        this.clearChatSelection();
         if (this.selectedChat === chatId || this._switchingTo === chatId) { return; }
 
         const stream = Alpine.store('stream');
@@ -849,6 +853,7 @@ CHAT_STORE = {
     },
 
     async toggleTag(tag) {
+        this.clearChatSelection();
         if (this.selectedTags.includes(tag)) {
             this.selectedTags = this.selectedTags.filter(t => t !== tag);
         } else {
@@ -860,6 +865,7 @@ CHAT_STORE = {
 
     async clearTags() {
         if (this.selectedTags.length === 0) { return; }
+        this.clearChatSelection();
         this.selectedTags = [];
         localStorage.setItem('sidebarTagFilter', '[]');
         await this.reloadChats();
@@ -890,6 +896,7 @@ CHAT_STORE = {
 
     setTimeTab(tab) {
         if (this.timeTab === tab) { return; }
+        this.clearChatSelection();
         this.timeTab = tab;
         localStorage.setItem('sidebarTimeTab', tab);
     },
@@ -1130,6 +1137,7 @@ CHAT_STORE = {
     },
 
     setSearchQuery(q) {
+        this.clearChatSelection();
         this.searchQuery = q;
         clearTimeout(this.searchDebounce);
 
@@ -1213,6 +1221,7 @@ CHAT_STORE = {
     },
 
     async newChat(category = null, title = null, tags = []) {
+        this.clearChatSelection();
         const stream = Alpine.store('stream');
         const body = { category: category ?? this.selectedCategory };
         if (title) { body.title = title; }
@@ -1267,6 +1276,77 @@ CHAT_STORE = {
         await this.reloadChats();
     },
 
+    visibleChatIds() {
+        const ids = [];
+        if (!this.searching) {
+            for (const chat of this.updatedSpecialChats()) { ids.push(chat.id); }
+        }
+        for (const group of this.visibleGroups()) {
+            for (const chat of group.chats ?? []) { ids.push(chat.id); }
+        }
+        return ids;
+    },
+
+    isChatSelected(chatId) {
+        return this.multiSelect.includes(chatId);
+    },
+
+    clearChatSelection() {
+        this.multiSelect = [];
+        this.selectionAnchor = null;
+    },
+
+    selectOnlyChat(chatId) {
+        this.multiSelect = [chatId];
+        this.selectionAnchor = chatId;
+    },
+
+    shiftSelectChat(chatId) {
+        const ids = this.visibleChatIds();
+        if (!this.selectionAnchor || !ids.includes(this.selectionAnchor)) {
+            this.selectOnlyChat(chatId);
+            return;
+        }
+        const from = ids.indexOf(this.selectionAnchor);
+        const to = ids.indexOf(chatId);
+        if (to === -1) { this.selectOnlyChat(chatId); return; }
+        const lo = Math.min(from, to);
+        const hi = Math.max(from, to);
+        this.multiSelect = ids.slice(lo, hi + 1);
+    },
+
+    menuSelectChat(chatId) {
+        if (!this.multiSelect.includes(chatId)) { this.selectOnlyChat(chatId); }
+    },
+
+    menuTargets(chatId) {
+        return this.multiSelect.includes(chatId) ? this.multiSelect : [chatId];
+    },
+
+    moveTargetIds() {
+        const target = this.moveChatTarget;
+        if (!target) { return []; }
+        return this.multiSelect.includes(target.id) ? this.multiSelect : [target.id];
+    },
+
+    async moveChatsTo(chatIds, category) {
+        const ids = (chatIds ?? []).filter(Boolean);
+        if (ids.length === 0) { return; }
+
+        for (const chat_id of ids) {
+            await simpleApiPost(`/api/chat/set-category/${chat_id}`, { category: category });
+        }
+
+        if (ids.includes(this.selectedChat)) {
+            this.selectedCategory = category;
+            await this.reloadChat();
+        }
+
+        this.clearChatSelection();
+        await this.reloadCategories();
+        await this.reloadChats(true);
+    },
+
     async moveChat(chat_id, category) {
         await simpleApiPost(`/api/chat/set-category/${chat_id}`, { category: category });
 
@@ -1279,19 +1359,25 @@ CHAT_STORE = {
         await this.reloadChats(true);
     },
 
-    async deleteChat(chat_id) {
-        if (!confirm("Are you sure you want to delete this chat?")) { return }
+    async deleteChats(chatIds) {
+        const ids = (chatIds ?? []).filter(Boolean);
+        if (ids.length === 0) { return; }
 
-        await simpleApiPost(`/api/chat/delete/${chat_id}`);
+        const msg = ids.length === 1
+            ? "Are you sure you want to delete this chat?"
+            : `Are you sure you want to delete ${ids.length} chats?`;
+        if (!confirm(msg)) { return; }
 
-        // if the viewed chat was the one deleted, the chat_deleted socket
-        // event performs the actual switch; until it lands, make sure no
-        // request can accidentally target the deleted chat
-        if (this.selectedChat === chat_id) {
+        for (const chat_id of ids) {
+            await simpleApiPost(`/api/chat/delete/${chat_id}`);
+        }
+
+        if (ids.includes(this.selectedChat)) {
             this.selectedChat = null;
             this._switchingTo = null;
         }
 
+        this.clearChatSelection();
         await this.reloadCategories();
 
         const cats = this.categories ?? [];
@@ -1303,6 +1389,10 @@ CHAT_STORE = {
         }
 
         await this.reloadChats(true);
+    },
+
+    async deleteChat(chat_id) {
+        await this.deleteChats([chat_id]);
     },
 
     // used when the viewed chat got deleted: picks the next chat from the
@@ -1419,6 +1509,7 @@ CHAT_STORE = {
         // no-op when the dropdown fires a change back to the current value
         if (category === this.selectedCategory) { return; }
 
+        this.clearChatSelection();
         this.selectedCategory = category;
         localStorage.setItem('sidebarCategory', category);
         await this.reloadChats(true);

@@ -720,6 +720,16 @@ body:has(.sidebar-resizer:active) {
             }
         }
 
+        .item.selected {
+            background: color-mix(in srgb, var(--accent) 12%, transparent);
+            border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+
+            &:hover {
+                background: color-mix(in srgb, var(--accent) 16%, transparent);
+                border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+            }
+        }
+
         .sidebar-streaming-icon {
             display: inline-flex;
             align-items: center;

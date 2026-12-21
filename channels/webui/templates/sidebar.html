@@ -75,7 +75,8 @@
         </div>
     </nav>
 
-<div id="chat-list" x-ref="chat-list" x-cloak x-show="$store.ui.sidebarTab === '' && ($store.ui.isMobile || !$store.ui.sidebarCollapsed)" x-data="{
+<div id="chat-list" x-ref="chat-list" x-cloak x-show="$store.ui.sidebarTab === '' && ($store.ui.isMobile || !$store.ui.sidebarCollapsed)"
+    @keydown.escape.window="$store.chat.clearChatSelection()" x-data="{
     tagPanel: false,
 
     servicesOpen: false,

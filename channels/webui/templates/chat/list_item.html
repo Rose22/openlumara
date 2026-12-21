@@ -7,22 +7,27 @@
         menuTop: 0,
         menuLeft: 0
     }, peekVisibilityData(chat.id))"
-    @contextmenu.prevent="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
+    @contextmenu.prevent="$store.chat.menuSelectChat(chat.id); window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
     x-long-press
-    @long-press="if (!renaming) { window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true; }"
+    @long-press="if (!renaming) { $store.chat.menuSelectChat(chat.id); window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true; }"
     @chat-menu-opening.window="menuOpen = false"
     :id="`chat-${chat.id}`"
     class="item"
     :class="{
         'active': chat.id === $store.chat.selectedChat,
+        'selected': $store.chat.isChatSelected(chat.id),
         'renaming': renaming,
         'is-streaming': $store.stream.isStreamingChat(chat.id)
     }"
     @click="
         if (!renaming) {
-            active = !active;
-            $store.chat.loadChat(chat.id);
-            if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
+            if ($event.shiftKey) {
+                $store.chat.shiftSelectChat(chat.id);
+            } else {
+                active = !active;
+                $store.chat.loadChat(chat.id);
+                if ($store.ui.isMobile) { $store.ui.showSidebar = false; }
+            }
         }
     "
     x-init="initPeek($el)"
@@ -82,13 +87,7 @@
                 </span>
             </template>
 
-            <div class="item-actions" @click.stop
-                :class="{ 'menu-open': menuOpen }">
-                <button class="action-btn" :class="{ active: menuOpen }" title="Actions"
-                    @click.stop="if (!menuOpen) window.dispatchEvent(new CustomEvent('chat-menu-opening')); const r = $el.getBoundingClientRect(); menuTop = r.bottom + 4; menuLeft = Math.max(8, r.right - 176); menuOpen = !menuOpen">
-                    {% include 'svg/more_vertical.svg' %}
-                </button>
-                <template x-teleport="body">
+            <template x-teleport="body">
                     <div class="popup-menu" x-show="menuOpen"
                         :style="`top: ${menuTop}px; left: ${menuLeft}px`"
                         x-transition:enter="cam-slide"
@@ -98,21 +97,21 @@
                         x-transition:leave-start="cam-slide-up"
                         x-transition:leave-end="cam-slide-down"
                         @click.stop @click.self="menuOpen = false" @click.away="menuOpen = false">
-                        <button @click="renaming = true; renameValue = chat.title; menuOpen = false; $nextTick(() => { $refs.renameInput.focus(); $refs.renameInput.select(); })">
+                        <button x-show="$store.chat.menuTargets(chat.id).length === 1"
+                            @click="renaming = true; renameValue = chat.title; menuOpen = false; $nextTick(() => { $refs.renameInput.focus(); $refs.renameInput.select(); })">
                             {% include 'svg/edit.svg' %}
                             Rename
                         </button>
                         <button @click="$store.chat.moveChatTarget = chat; $store.ui.openModal('move_chat'); menuOpen = false">
                             {% include 'svg/folder.svg' %}
-                            Move to category
+                            <span x-text="$store.chat.menuTargets(chat.id).length > 1 ? `Move ${$store.chat.menuTargets(chat.id).length} chats` : 'Move to category'"></span>
                         </button>
-                        <button class="danger" @click="$store.chat.deleteChat(chat.id); menuOpen = false">
+                        <button class="danger" @click="$store.chat.deleteChats($store.chat.menuTargets(chat.id)); menuOpen = false">
                             {% include 'svg/trash.svg' %}
-                            Delete
+                            <span x-text="$store.chat.menuTargets(chat.id).length > 1 ? `Delete ${$store.chat.menuTargets(chat.id).length} chats` : 'Delete'"></span>
                         </button>
                     </div>
                 </template>
-            </div>
         </div>
 
         <template x-if="$store.chat.searching && $store.chat.searchInContent && (chat.snippets_highlighted ?? []).length > 0">

@@ -1,13 +1,13 @@
 <template x-if="$store.ui.currentModal === 'move_chat'" x-cloak>
     <div @keydown.escape.window="$store.ui.closeModal()">
-        <div class="modal move-chat-modal" x-data="{ target: $store.chat.moveChatTarget, category: ($store.chat.moveChatTarget?.category || 'general') }">
+        <div class="modal move-chat-modal" x-data="{ target: $store.chat.moveChatTarget, ids: $store.chat.moveTargetIds(), category: ($store.chat.moveChatTarget?.category || 'general') }">
             <div class="header">
-                <h2>Move chat</h2>
+                <h2 x-text="ids.length > 1 ? 'Move chats' : 'Move chat'"></h2>
                 <button class="close" @click="$store.ui.closeModal()" aria-label="Close">&times;</button>
             </div>
 
             <div class="move-chat-content">
-                <p class="move-chat-title" x-text="'move chat to:'"></p>
+                <p class="move-chat-title" x-text="ids.length > 1 ? `move ${ids.length} chats to:` : 'move chat to:'"></p>
 
                 <div class="move-chat-row">
                     <select x-model="category">
@@ -17,8 +17,8 @@
                     </select>
 
                     <button class="move-chat-accept"
-                        :disabled="!category || category === (target?.category || 'general')"
-                        @click="$store.chat.moveChat($store.chat.moveChatTarget.id, category); $store.ui.closeModal()"
+                        :disabled="!category || (ids.length === 1 && category === (target?.category || 'general'))"
+                        @click="$store.chat.moveChatsTo(ids, category); $store.ui.closeModal()"
                         title="Move"
                     >
                         {% include 'svg/checkmark.svg' %}
