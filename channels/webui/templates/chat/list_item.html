@@ -123,9 +123,18 @@
             x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && !renaming && $store.stream.isEntryVisible(chat.id)"
             x-collapse
             x-data="streamCardData(chat.id)">
-            <span class="item-stream-text stream-accent" x-show="thinking()">thinking…</span>
-            <span class="item-stream-text stream-accent" x-show="toolBusy()">calling tool…</span>
-            <span class="item-stream-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+            <span class="item-stream-text stream-accent stream-peek-icon" x-show="thinking()">
+                {% include 'svg/brain.svg' %}
+                <span x-text="reasoningPeekLine() || 'thinking..'"></span>
+            </span>
+            <span class="item-stream-text stream-accent stream-peek-icon" x-show="toolBusy()">
+                {% include 'svg/wrench.svg' %}
+                <span x-text="toolLabel()"></span>
+            </span>
+            <span class="item-stream-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
+                {% include 'svg/pencil.svg' %}
+                <span x-text="peekLine()"></span>
+            </span>
             <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
         </div>
     </div>

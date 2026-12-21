@@ -1742,6 +1742,26 @@ body:has(.sidebar-resizer:active) {
     color: var(--accent);
 }
 
+#chat-list .item .item-stream-peek .item-stream-text.stream-peek-icon {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+#chat-list .item .item-stream-peek .item-stream-text.stream-peek-icon svg {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    opacity: 0.85;
+}
+
+#chat-list .item .item-stream-peek .item-stream-text.stream-peek-icon > span {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #chat-list .item .item-stream-peek .item-stream-line {
     flex: 1;
     min-width: 0;

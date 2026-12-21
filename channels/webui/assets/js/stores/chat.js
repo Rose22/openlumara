@@ -124,9 +124,10 @@ CHAT_STORE = {
     },
 
     chatPeeks: {},
+    chatReasoningPeeks: {},
 
-    peekPreview(chatId) {
-        const raw = this.chatPeeks[chatId]?.text;
+    peekPreview(chatId, rawOverride) {
+        const raw = rawOverride ?? this.chatPeeks[chatId]?.text;
         if (!raw) return '';
 
         const lines = raw.trimEnd().split('\n').slice(-2);
@@ -162,9 +163,32 @@ CHAT_STORE = {
         ).join('\n');
     },
 
+    reasoningPeekPreview(chatId) {
+        return this.peekPreview(null, this.chatReasoningPeeks[chatId]?.text);
+    },
+
     setChatPeek(chatId, text) {
         if (!text) return;
         this.chatPeeks[chatId] = { text: text.slice(-600), at: Date.now() };
+    },
+
+    setChatReasoningPeek(chatId, text, stepNo) {
+        if (!text) return;
+        this.chatReasoningPeeks[chatId] = { text: text.slice(-600), at: Date.now(), step: stepNo };
+    },
+
+    appendChatReasoningPeek(chatId, chunk) {
+        if (!chunk) return;
+        const current = this.chatReasoningPeeks[chatId];
+        this.chatReasoningPeeks[chatId] = {
+            text: ((current ? current.text : '') + chunk).slice(-600),
+            at: Date.now(),
+            step: current ? current.step : undefined,
+        };
+    },
+
+    clearChatReasoningPeek(chatId) {
+        if (chatId && chatId in this.chatReasoningPeeks) delete this.chatReasoningPeeks[chatId];
     },
 
     appendChatPeek(chatId, chunk) {
@@ -175,6 +199,7 @@ CHAT_STORE = {
 
     clearChatPeek(chatId) {
         if (chatId && chatId in this.chatPeeks) delete this.chatPeeks[chatId];
+        this.clearChatReasoningPeek(chatId);
     },
 
     async jumpToStreamingChat() {

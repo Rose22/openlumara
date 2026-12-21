@@ -5,6 +5,7 @@ let STREAM_STORE = {
     chatTitles: {},
     chatStates: {},
     chatProgress: {},
+    chatToolNames: {},
     turn: [],
     processing: {},
 
@@ -83,6 +84,19 @@ function streamCardData(chatId) {
             if (!raw) return '';
             const lines = raw.trimEnd().split('\n');
             return lines[lines.length - 1] || '';
+        },
+        reasoningPeekLine() {
+            const raw = Alpine.store('chat').reasoningPeekPreview(this.sid);
+            if (!raw) return '';
+            const lines = raw.trimEnd().split('\n');
+            return lines[lines.length - 1] || '';
+        },
+        toolName() {
+            return (Alpine.store('stream').chatToolNames ?? {})[this.sid] || '';
+        },
+        toolLabel() {
+            const name = this.toolName();
+            return name ? `calling ${name}` : 'calling tool';
         },
         state() {
             return (Alpine.store('stream').chatStates ?? {})[this.sid] || '';
