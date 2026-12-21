@@ -501,7 +501,7 @@
                 return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat && !$store.stream.isEntryVisible(id));
             }
         }"
-        x-show="fallbackChats().length > 0"
+        x-show="$store.stream.peekEnabled && fallbackChats().length > 0"
         x-cloak
     >
         <template x-for="streamId in fallbackChats()" :key="'sj-' + streamId">

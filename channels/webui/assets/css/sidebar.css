@@ -333,6 +333,7 @@ body:has(.sidebar-resizer:active) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    position: relative;
 
     gap: var(--gap);
 
@@ -814,7 +815,7 @@ body:has(.sidebar-resizer:active) {
         margin: 0;
         box-sizing: border-box;
         padding: 6px 12px 7px 12px;
-        background: color-mix(in srgb, var(--accent) 8%, transparent);
+        background: color-mix(in srgb, var(--accent) 10%, var(--bg-primary));
         border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border-color));
         border-radius: var(--radius-sm);
         color: var(--text-secondary);
@@ -822,9 +823,10 @@ body:has(.sidebar-resizer:active) {
         text-align: left;
         cursor: pointer;
         transition: all 0.2s ease;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 
         &:hover {
-            background: color-mix(in srgb, var(--accent) 15%, transparent);
+            background: color-mix(in srgb, var(--accent) 18%, var(--bg-primary));
             color: var(--text-primary);
         }
 
@@ -1610,12 +1612,26 @@ body:has(.sidebar-resizer:active) {
 }
 
 #chat-list .stream-jump-stack {
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    bottom: 7px;
+    z-index: 15;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    flex-shrink: 0;
-    max-height: 45vh;
+    max-height: 35vh;
     overflow-y: auto;
+}
+
+body:not(.no-frosted) #chat-list .stream-jump {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    backdrop-filter: blur(10px) saturate(1.25);
+    -webkit-backdrop-filter: blur(10px) saturate(1.25);
+}
+
+body:not(.no-frosted) #chat-list .stream-jump:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 #chat-list .special-area {
