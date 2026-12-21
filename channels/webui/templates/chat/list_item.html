@@ -126,7 +126,7 @@
         </template>
 
         <div class="item-stream-peek" x-cloak
-            x-show="$store.stream.isStreamingChat(chat.id) && !renaming && $store.stream.isEntryVisible(chat.id)"
+            x-show="$store.stream.peekEnabled && $store.stream.isStreamingChat(chat.id) && !renaming && $store.stream.isEntryVisible(chat.id)"
             x-collapse
             x-data="streamCardData(chat.id)">
             <span class="item-stream-text stream-muted stream-peek-icon" x-show="thinking()">

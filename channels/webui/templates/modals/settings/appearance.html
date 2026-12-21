@@ -250,6 +250,15 @@
 
             <div class="item">
                 <div class="toggle-row">
+                    <label>Stream peek</label>
+                    <button class="toggle" type="button" :class="{ active: streamPeekEnabled }" @click="handleStreamPeekToggle()">
+                    </button>
+                </div>
+                <span class="description">Show a live peek under each chat in the sidebar while it generates: what it's thinking, which tools it's calling, prompt progress and the latest line of its response.</span>
+            </div>
+
+            <div class="item">
+                <div class="toggle-row">
                     <label>Frosted glass</label>
                     <button class="toggle" type="button" :class="{ active: frostedGlassEnabled }" @click="handleFrostedGlassToggle()">
                     </button>

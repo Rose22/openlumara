@@ -86,6 +86,7 @@ function settingsModal() {
         frostedGlassEnabled: localStorage.getItem('frostedGlassEnabled') !== 'false',
         // 'Step display mode' dropdown: default | thinking | steps.
         stepDisplayMode: localStorage.getItem('stepDisplayMode') || 'default',
+        streamPeekEnabled: localStorage.getItem('streamPeekEnabled') !== 'false',
         tokenFadeMs: localStorage.getItem('tokenFadeMs') || '750',
         autoUpdateCheck: localStorage.getItem('autoUpdateCheck') !== 'false',
 
@@ -345,6 +346,12 @@ function settingsModal() {
         handleStepDisplayModeChange(mode) {
             this.stepDisplayMode = mode;
             localStorage.setItem('stepDisplayMode', mode);
+        },
+
+        handleStreamPeekToggle() {
+            this.streamPeekEnabled = !this.streamPeekEnabled;
+            localStorage.setItem('streamPeekEnabled', this.streamPeekEnabled);
+            Alpine.store('stream').peekEnabled = this.streamPeekEnabled;
         },
 
         handleAutoUpdateCheckToggle() {
