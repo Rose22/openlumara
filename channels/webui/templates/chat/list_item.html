@@ -108,6 +108,11 @@
                             {% include 'svg/folder.svg' %}
                             <span x-text="$store.chat.menuTargets(chat.id).length > 1 ? `Move ${$store.chat.menuTargets(chat.id).length} chats` : 'Move to category'"></span>
                         </button>
+                        <button class="danger" x-show="$store.stream.isStreamingChat(chat.id)"
+                            @click="stopStreamForChat(chat.id); menuOpen = false">
+                            {% include 'svg/stop.svg' %}
+                            Stop
+                        </button>
                         <button class="danger" @click="$store.chat.deleteChats($store.chat.menuTargets(chat.id)); menuOpen = false">
                             {% include 'svg/trash.svg' %}
                             <span x-text="$store.chat.menuTargets(chat.id).length > 1 ? `Delete ${$store.chat.menuTargets(chat.id).length} chats` : 'Delete'"></span>
@@ -121,25 +126,25 @@
         </template>
 
         <div class="item-stream-peek" x-cloak
-            x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && !renaming && $store.stream.isEntryVisible(chat.id)"
+            x-show="$store.stream.isStreamingChat(chat.id) && !renaming && $store.stream.isEntryVisible(chat.id)"
             x-collapse
             x-data="streamCardData(chat.id)">
             <span class="item-stream-text stream-muted stream-peek-icon" x-show="thinking()">
                 {% include 'svg/brain.svg' %}
                 <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
-                    <span x-text="reasoningPeekLine() || 'thinking..'"></span>
+                    <span x-fade-text="reasoningPeekLine() || 'thinking..'"></span>
                 </span>
             </span>
             <span class="item-stream-text stream-peek-icon" x-show="toolBusy()">
                 {% include 'svg/wrench.svg' %}
                 <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
-                    <span x-text="toolLabel()"></span>
+                    <span x-fade-text="toolLabel()"></span>
                 </span>
             </span>
             <span class="item-stream-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
                 {% include 'svg/pencil.svg' %}
                 <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
-                    <span x-text="peekLine()"></span>
+                    <span x-fade-text="peekLine()"></span>
                 </span>
             </span>
             <span class="item-stream-progress" x-show="pct() !== null">

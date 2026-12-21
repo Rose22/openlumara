@@ -151,6 +151,15 @@ async function stopActiveStream() {
     return sent;
 }
 
+async function stopStreamForChat(chatId) {
+    const sent = await simpleSocketSend({ type: 'stop', chat_id: chatId });
+    if (chatId === Alpine.store('chat').selectedChat) {
+        AudioManager.stopProcessingSound();
+        Alpine.store('stream').state = 'idle';
+    }
+    return sent;
+}
+
 // upsert a step snapshot into a turn's steps array (sorted by step number).
 // returns true if content grew (used to gate sounds).
 function applyStep(turn, step) {
@@ -263,7 +272,6 @@ function belongsToActiveChat(data) {
 function updateChatPeek(data) {
     if (data.chat_id == null || data.parent_id != null) return;
     const chat = Alpine.store('chat');
-    if (data.chat_id === chat.selectedChat) return;
 
     if (data.type === 'turn_step' && data.step) {
         const existingReasoning = chat.chatReasoningPeeks[data.chat_id];
@@ -404,10 +412,8 @@ async function handleWebSocketMessage(data) {
 
         case "turn_step":
         case "turn_final": {
-            if (!belongsToActiveChat(data)) {
-                updateChatPeek(data);
-                break;
-            }
+            updateChatPeek(data);
+            if (!belongsToActiveChat(data)) break;
 
             const { turn, nested } = ensureLaneTurn(stream, chat, data);
 
@@ -466,16 +472,14 @@ async function handleWebSocketMessage(data) {
         }
 
         case "turn_step_delta": {
-            if (!belongsToActiveChat(data)) {
-                if (data.chat_id != null && data.parent_id == null && data.delta && Array.isArray(data.delta.append)) {
-                    for (const a of data.delta.append) {
-                        if (a.field === "reasoning_content" && a.text) {
-                            chat.appendChatReasoningPeek(data.chat_id, a.text);
-                        }
+            if (data.chat_id != null && data.parent_id == null && data.delta && Array.isArray(data.delta.append)) {
+                for (const a of data.delta.append) {
+                    if (a.field === "reasoning_content" && a.text) {
+                        chat.appendChatReasoningPeek(data.chat_id, a.text);
                     }
                 }
-                break;
             }
+            if (!belongsToActiveChat(data)) break;
 
             // deltas are used for reasoning and content,
             // but the stream frequently re-syncs by receiving the full step content so far
@@ -527,10 +531,8 @@ async function handleWebSocketMessage(data) {
         }
 
         case "turn_final_delta": {
-            if (!belongsToActiveChat(data)) {
-                updateChatPeek(data);
-                break;
-            }
+            updateChatPeek(data);
+            if (!belongsToActiveChat(data)) break;
 
             const delta = data.delta;
             // resolve the delta's lane (nested chain vs root turn) before folding

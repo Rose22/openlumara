@@ -92,6 +92,10 @@
         <script>window.ADMIN_SETTINGS_DISABLED = true;</script>
         {% endif %}
 
+        {% if not config.get('enable_chain_expansion') %}
+        <script>window.CHAIN_EXPANSION_ENABLED = false;</script>
+        {% endif %}
+
         {{ extension_slot("head") }}
     </head>
     <body{% if login_enabled %} data-login-enabled{% endif %}{% if config.get('enable_file_upload') %} data-file-upload{% endif %}>

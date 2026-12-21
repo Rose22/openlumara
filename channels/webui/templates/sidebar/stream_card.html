@@ -6,19 +6,19 @@
     <span class="stream-jump-text stream-muted stream-peek-icon" x-show="thinking()">
         {% include 'svg/brain.svg' %}
         <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
-            <span x-text="reasoningPeekLine() || 'thinking..'"></span>
+            <span x-fade-text="reasoningPeekLine() || 'thinking..'"></span>
         </span>
     </span>
     <span class="stream-jump-text stream-peek-icon" x-show="toolBusy()">
         {% include 'svg/wrench.svg' %}
         <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
-            <span x-text="toolLabel()"></span>
+            <span x-fade-text="toolLabel()"></span>
         </span>
     </span>
     <span class="stream-jump-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
         {% include 'svg/pencil.svg' %}
         <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
-            <span x-text="peekLine()"></span>
+            <span x-fade-text="peekLine()"></span>
         </span>
     </span>
     <span class="stream-jump-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
