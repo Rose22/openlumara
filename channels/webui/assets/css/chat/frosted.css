@@ -58,20 +58,13 @@ body:not(.no-frosted) #messages.chat-bubbles.chat-bubbles .turn.prompt-pinned:no
     background: none;
 }
 
-
-body:not(.no-frosted) header {
-    top: 4px;
-    min-width: 200px;
-    width: fit-content;
-    margin: 0 auto;
-    padding: 7px;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--bg-primary, #151515) 45%, transparent);
+body:not(.no-frosted) mobile-header {
+    background: color-mix(in srgb, var(--bg-primary, #151515) 60%, transparent);
     backdrop-filter: blur(10px) saturate(1.25);
     -webkit-backdrop-filter: blur(10px) saturate(1.25);
-    box-shadow: var(--frost-drop-lg);
+    border-bottom-color: transparent;
+    box-shadow: var(--frost-drop);
 }
-
 
 body:not(.no-frosted) #sidebar .sidebar-panel :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):not(.term-capture) {
     background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
@@ -166,14 +159,6 @@ body:where(:not(.no-frosted)) .forge-row .forge-kbd {
 body:where(:not(.no-frosted)) :is(.category-menu, .filter-menu, .popup-menu, .tag-popup) {
     border-color: transparent;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), var(--frost-drop);
-}
-
-
-body:where(:not(.no-frosted)) header .right .stream-state,
-body:where(:not(.no-frosted)) header .btn,
-body:where(:not(.no-frosted)) header .menu-btn {
-    border-color: transparent;
-    box-shadow: var(--frost-drop-sm);
 }
 
 
@@ -321,5 +306,9 @@ body:where(:not(.no-frosted)) #chat-window :is(.ask-prompt, .ask-confirm) {
     body:not(.no-frosted) .popup-menu {
         box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.3), var(--frost-drop-lg);
     }
+}
+
+body.no-frosted #sidebar-fab {
+    background: transparent;
 }
 

@@ -1,4 +1,4 @@
-<!-- chat header -->
+{% include 'chat/mobile_header.html' %}
 {{ extension_slot("below_header") }}
 
 <template x-if="$store.ui.notice">
@@ -6,7 +6,7 @@
 </template>
 
 <!-- the main message view -->
-<div id="messages" class="{{ 'chat-bubbles' if config.get('message_style') == 'chat' }}" x-ref="messages" x-cloak
+<div id="messages" class="{{ 'chat-bubbles' if config.get('message_style') == 'chat' }}" x-ref="messages" x-cloak x-animate
     @scroll.throttle.100ms="$store.ui.onScroll()"
 >
     <!--

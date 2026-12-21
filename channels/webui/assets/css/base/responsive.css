@@ -114,31 +114,6 @@
 
     }
 
-    /* Header — constrained so it doesn't push content off-screen */
-    header {
-        max-height: 60px;
-        padding: 8px 12px;
-
-        h1 {
-            font-size: 1.05rem;
-        }
-
-        .btn {
-            padding: 6px 8px;
-            font-size: 0.8rem;
-
-            svg {
-                width: 14px;
-                height: 14px;
-            }
-        }
-
-        .stream-state {
-            font-size: 0.75rem;
-            padding: 3px 10px;
-        }
-    }
-
     /* Input area */
     #input {
         padding: 8px;
@@ -197,15 +172,6 @@
 
 /* === EXTRA SMALL (< 400px) === */
 @media (max-width: 400px) {
-    header h1 {
-        font-size: 1rem;
-    }
-
-    header .right .stream-state {
-        font-size: 0.75rem;
-        padding: 3px 10px;
-    }
-
     .message {
         max-width: 100% !important;
         padding: 12px 10px;

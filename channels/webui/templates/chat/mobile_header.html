@@ -1,0 +1,11 @@
+<mobile-header>
+    {% if config.get("enable_sidebar") and config.get("enable_floating_sidebar_button") %}
+    <button class="back-btn" title="Open sidebar" aria-label="Open sidebar"
+            @click="$store.ui.showSidebarPanel()">
+        {% include 'svg/arrow_left.svg' %}
+    </button>
+    {% endif %}
+
+    <h1 class="chat-name" x-text="$store.chat.headerTitle() || 'New chat'"
+        :title="$store.chat.headerTitle() || 'New chat'" x-cloak></h1>
+</mobile-header>

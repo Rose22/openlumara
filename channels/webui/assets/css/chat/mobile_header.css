@@ -1,0 +1,69 @@
+mobile-header {
+    display: none;
+}
+
+@media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
+    #chat-window {
+        --header-height: 43px;
+    }
+
+    mobile-header {
+        position: relative;
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        min-height: calc(43px + env(safe-area-inset-top, 0px));
+        padding: 3px 10px;
+        padding-top: calc(3px + env(safe-area-inset-top, 0px));
+        background: var(--bg-primary);
+        border-bottom: 1px solid var(--border-color);
+
+        .back-btn {
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s ease;
+
+            svg {
+                width: 20px;
+                height: 20px;
+            }
+
+            &:hover {
+                color: var(--text-primary);
+            }
+
+            &:active {
+                color: var(--text-primary);
+                background: var(--bg-tertiary);
+                transform: scale(0.94);
+            }
+        }
+
+        h1 {
+            position: relative;
+            top: 2px;
+            flex: 1;
+            min-width: 0;
+            margin: 0;
+            font-size: 1.05rem;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}

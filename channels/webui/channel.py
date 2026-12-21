@@ -140,7 +140,7 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
             "default": True
         },
         "enable_floating_sidebar_button": {
-            "description": "Whether to show the floating button on phones and tablets, that opens the sidebar",
+            "description": "Whether to show the back button in the mobile header on phones and tablets, that opens the sidebar",
             "default": True
         },
         "show_unsafe_settings": {

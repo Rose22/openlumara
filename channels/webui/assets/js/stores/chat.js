@@ -1401,6 +1401,16 @@ CHAT_STORE = {
 
 
     async send(text) {
+        if (!this.selectedChat) {
+            try {
+                await this.newChat();
+            } catch (err) {
+                console.error('auto-creating a chat before send failed:', err);
+                Alpine.store('ui').toast('could not create a new chat - message not sent');
+                return;
+            }
+        }
+
         this.pushInputHistory(text);
 
         await this.clearInput();
