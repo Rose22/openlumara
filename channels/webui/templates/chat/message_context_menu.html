@@ -16,8 +16,7 @@
 
         {{ extension_slot("before_buttons") }}
 
-        <button :disabled="$store.stream.state != 'idle'"
-            @click="msgMenu.open = false; $store.chat.copyMessage(turnIndex)">
+        <button @click="msgMenu.open = false; $store.chat.copyMessage(turnIndex)">
             {% include 'svg/copy.svg' %}
             Copy
         </button>

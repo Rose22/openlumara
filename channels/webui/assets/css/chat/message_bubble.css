@@ -284,7 +284,7 @@
         }
 
         .msg-timestamp {
-            align-self: flex-end;
+            align-self: flex-start;
             margin-top: 6px;
             font-size: 0.72rem;
             color: var(--text-muted);
