@@ -550,6 +550,8 @@ async function handleWebSocketMessage(data) {
                 break;
             }
 
+            chat.markSpecialSeen(data.chat_id);
+
             if (stream.state !== 'idle' || streamFinalizing) {
                 await AudioManager.play('response_start');
                 await Alpine.store('notifications').send(data.content.content);

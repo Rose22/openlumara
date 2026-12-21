@@ -135,3 +135,32 @@ def group_key(updated_str, tz_offset_min):
     if day >= last_monday.isoformat():
         return f"last-week-{last_monday.isoformat()}"
     return day[:7]
+
+
+def _message_text(message):
+    content = message.get("content", "")
+    if isinstance(content, list):
+        content = " ".join(
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+    return content if isinstance(content, str) else ""
+
+
+def latest_snippet(chat_obj, limit=140):
+    """text of the newest non-tool message, for sidebar service previews"""
+    try:
+        turns = chat_obj.messages.get()
+    except Exception:
+        return ""
+
+    for turn in reversed(list(turns)):
+        for message in reversed(turn.get("messages") or []):
+            if message.get("role") == "tool":
+                continue
+            text = _message_text(message).strip()
+            if text:
+                return text[:limit] + ("..." if len(text) > limit else "")
+
+    return ""

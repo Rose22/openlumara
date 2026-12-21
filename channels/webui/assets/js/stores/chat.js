@@ -760,6 +760,7 @@ CHAT_STORE = {
             if (typeof result.revision === 'number') this.serverRevision = result.revision;
             this.applyTurnPage(result, false);
             this.currentTokenUsage = result.token_usage;
+            this.markSpecialSeen(chatId);
 
             if (result.category !== previousCategory) {
                 await this.reloadCategories();
@@ -1017,23 +1018,29 @@ CHAT_STORE = {
     },
 
     customChats: [],
-    customSectionOpen: localStorage.getItem('sidebarCustomOpen') !== 'false',
+    specialSeen: JSON.parse(localStorage.getItem('sidebarSpecialSeen') || '{}'),
 
-    toggleCustomSection() {
-        this.customSectionOpen = !this.customSectionOpen;
-        localStorage.setItem('sidebarCustomOpen', String(this.customSectionOpen));
+    markSpecialSeen(chatId) {
+        if (!chatId || !(this.customChats ?? []).some(c => c.id === chatId)) { return; }
+        this.specialSeen[chatId] = new Date().toISOString().replace('Z', '');
+        localStorage.setItem('sidebarSpecialSeen', JSON.stringify(this.specialSeen));
     },
 
-    isSpecialUnread(chat) {
-        return Boolean(chat && this.activityChats[chat.id] && chat.id !== this.selectedChat);
+    isSpecialUpdated(chat) {
+        if (!chat || chat.id === this.selectedChat) { return false; }
+        if (this.activityChats[chat.id]) { return true; }
+        const seen = this.specialSeen[chat.id];
+        if (!seen) { return true; }
+        return Boolean(chat.updated) && chat.updated > seen;
     },
 
-    unreadSpecialChats() {
-        return (this.customChats ?? []).filter(c => this.isSpecialUnread(c));
+    updatedSpecialChats() {
+        return (this.customChats ?? []).filter(c => this.isSpecialUpdated(c));
     },
 
-    groupedSpecialChats() {
-        return (this.customChats ?? []).filter(c => !this.isSpecialUnread(c));
+    serviceUpdatedLabel(chat) {
+        if (!chat || !chat.updated) { return ''; }
+        return formatMessageTimestamp({ messages: [{ _metadata: { timestamp: Date.parse(chat.updated + 'Z') / 1000 } }] });
     },
 
     async loadCustomChats() {

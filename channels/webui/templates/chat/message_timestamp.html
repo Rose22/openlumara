@@ -2,6 +2,5 @@
 <span class="turn-timestamp msg-timestamp" x-cloak
     x-show="formatMessageTimestamp(turn)"
     :title="new Date((turn.messages[0]?._metadata ?? {}).timestamp * 1000).toLocaleString()">
-    {% include 'svg/clock.svg' %}
     <span x-text="formatMessageTimestamp(turn)"></span>
 </span>
