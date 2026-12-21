@@ -108,7 +108,6 @@ CHAT_STORE = {
         if (chatId === this.selectedChat) return;
 
         this.clearChatPeek(chatId);
-        if (typeof AudioManager !== 'undefined') AudioManager.play('notification_ping');
 
         const el = document.getElementById(`chat-${chatId}`);
         if (!el) return;
@@ -756,13 +755,13 @@ CHAT_STORE = {
 
             this.resetWindow();
             this.chat = result;
-            this.selectedCategory = result.category;
+            if (!result.custom) this.selectedCategory = result.category;
             if (typeof result.revision === 'number') this.serverRevision = result.revision;
             this.applyTurnPage(result, false);
             this.currentTokenUsage = result.token_usage;
             this.markSpecialSeen(chatId);
 
-            if (result.category !== previousCategory) {
+            if (!result.custom && result.category !== previousCategory) {
                 await this.reloadCategories();
                 await this.reloadChats(true);
             }
@@ -1332,12 +1331,12 @@ CHAT_STORE = {
 
         this.chat = result;
         this.selectedChat = result.id;
-        this.selectedCategory = result.category;
+        if (!result.custom) this.selectedCategory = result.category;
         if (typeof result.revision === 'number') this.serverRevision = result.revision;
 
         this.applyTurnPage(result, true);
 
-        if (result.category !== prevCategory) {
+        if (!result.custom && result.category !== prevCategory) {
             await this.reloadCategories();
             await this.reloadChats(true);
             await this.ensureChatVisible(result.id);

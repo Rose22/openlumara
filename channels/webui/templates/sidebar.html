@@ -225,6 +225,9 @@
                         @long-press="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true"
                         @chat-menu-opening.window="menuOpen = false">
                         <div class="sm-head">
+                            <template x-if="$store.chat.isSpecialUpdated(chat)">
+                                <span class="sm-dot" title="New activity" aria-label="New activity"></span>
+                            </template>
                             <template x-if="!renaming">
                                 <span class="sm-title" x-text="chat.title || chat.id"></span>
                             </template>

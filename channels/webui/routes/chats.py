@@ -80,6 +80,7 @@ def register(app, channel):
         chat = dict(chat_obj.get())
         chat.update(_page_info(page, start, total))
         size = await chat_obj.context.get_size()
+        chat["custom"] = listing.is_custom_chat(chat)
         chat["token_usage"] = size["total_tokens"]
         chat["revision"] = getattr(chat_obj.messages, "revision", None)
         chat["streaming_chat_ids"] = list(channel.websocket_manager.streaming_chat_ids)
@@ -99,6 +100,7 @@ def register(app, channel):
         chat.update(_page_info(page, start, total))
 
         size = await chat_obj.context.get_size()
+        chat["custom"] = listing.is_custom_chat(chat)
         chat["token_usage"] = size["total_tokens"]
         chat["revision"] = getattr(chat_obj.messages, "revision", None)
         chat["streaming_chat_ids"] = list(channel.websocket_manager.streaming_chat_ids)

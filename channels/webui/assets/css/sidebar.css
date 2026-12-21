@@ -1666,6 +1666,15 @@ body:has(.sidebar-resizer:active) {
     gap: 6px;
 }
 
+.services-menu .sm-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--accent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
 .services-menu .sm-title {
     flex: 1;
     min-width: 0;
