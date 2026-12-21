@@ -34,7 +34,7 @@
             </template>
 
             <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
-                <span class="sidebar-streaming-icon" title="Generating.." aria-label="Generating">{% include 'svg/streaming.svg' %}</span>
+                <span class="sidebar-streaming-icon" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
             </template>
 
             <template x-if="!renaming && chat.title_highlighted">
