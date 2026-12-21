@@ -319,32 +319,35 @@ async function handleWebSocketMessage(data) {
         }
 
         case "stream_state":
-            if (!belongsToActiveChat(data)) {
-                if (data.chat_id != null) {
-                    if (data.state !== 'idle') {
+            if (data.chat_id != null) {
+                if (data.state !== 'idle') {
+                    if (!belongsToActiveChat(data)) {
                         const wasStreaming = stream.isStreamingChat(data.chat_id);
                         stream.streamingChatIds = [...new Set([...stream.streamingChatIds, data.chat_id])];
                         if (!wasStreaming) chat.pulseChatActivity(data.chat_id);
-                        stream.chatStates = { ...stream.chatStates, [data.chat_id]: data.state };
-                        if (data.state !== 'processing' && stream.chatProgress[data.chat_id] != null) {
-                            const cp = { ...stream.chatProgress };
-                            delete cp[data.chat_id];
-                            stream.chatProgress = cp;
-                        }
-                    } else {
-                        stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
-                        const cs = { ...stream.chatStates };
-                        delete cs[data.chat_id];
-                        stream.chatStates = cs;
+                    }
+                    stream.chatStates = { ...stream.chatStates, [data.chat_id]: data.state };
+                    if (data.state !== 'processing' && stream.chatProgress[data.chat_id] != null) {
                         const cp = { ...stream.chatProgress };
                         delete cp[data.chat_id];
                         stream.chatProgress = cp;
                     }
+                } else {
+                    if (!belongsToActiveChat(data)) {
+                        stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
+                        const cs = { ...stream.chatStates };
+                        delete cs[data.chat_id];
+                        stream.chatStates = cs;
+                    }
+                    const cp = { ...stream.chatProgress };
+                    delete cp[data.chat_id];
+                    stream.chatProgress = cp;
                 }
-                break;
             }
-            if (data.state !== 'idle') stream.generation++;
-            stream.state = data.state;
+            if (belongsToActiveChat(data)) {
+                if (data.state !== 'idle') stream.generation++;
+                stream.state = data.state;
+            }
             break;
 
         case "ask":
@@ -654,6 +657,10 @@ async function handleWebSocketMessage(data) {
                     stream.modelLoad = null;
 
                     stream.processing = token_content;
+
+                    if (data.chat_id != null) {
+                        stream.chatProgress = { ...stream.chatProgress, [data.chat_id]: token_content };
+                    }
 
                     AudioManager.playProcessingSound();
                     break;
