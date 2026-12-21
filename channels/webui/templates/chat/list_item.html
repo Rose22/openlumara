@@ -147,7 +147,7 @@
                     <span x-fade-text="peekLine()"></span>
                 </span>
             </span>
-            <span class="item-stream-progress" x-show="pct() !== null">
+            <span class="item-stream-progress" :class="{ compact: toolBusy() }" x-show="pct() !== null">
                 <span class="item-stream-progress-fill" :style="`width: ${pct()}%`"></span>
             </span>
             <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy() && pct() === null"></span>

@@ -342,6 +342,7 @@ async function handleWebSocketMessage(data) {
                     const cp = { ...stream.chatProgress };
                     delete cp[data.chat_id];
                     stream.chatProgress = cp;
+                    chat.clearChatPeek(data.chat_id);
                 }
             }
             if (belongsToActiveChat(data)) {
@@ -675,8 +676,24 @@ async function handleWebSocketMessage(data) {
                 case "tool_call_delta":
                     stream.processing = {};
                     stream.modelLoad = null;
+                    if (data.chat_id != null) {
+                        const name = token.tool_calls?.[0]?.function?.name;
+                        if (name) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
+                    }
                     break;
                 case "tool_calls":
+                    if (data.chat_id != null) {
+                        const name = token.tool_calls?.[0]?.function?.name;
+                        if (name) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
+                    }
+                    break;
+                case "content":
+                case "reasoning":
+                    if (data.chat_id != null && stream.chatToolNames[data.chat_id] != null) {
+                        const tn = { ...stream.chatToolNames };
+                        delete tn[data.chat_id];
+                        stream.chatToolNames = tn;
+                    }
                     break;
             }
 
@@ -759,6 +776,7 @@ async function handleWebSocketMessage(data) {
             break;
 
         case "stream_complete":
+            if (data.chat_id != null) chat.clearChatPeek(data.chat_id);
             if (!belongsToActiveChat(data)) {
                 if (data.chat_id != null) {
                     stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);

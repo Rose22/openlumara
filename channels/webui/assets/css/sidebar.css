@@ -1832,6 +1832,12 @@ body:has(.sidebar-resizer:active) {
     background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+#chat-list .item .item-stream-peek .item-stream-progress.compact {
+    flex: none;
+    width: 52px;
+    margin-left: auto;
+}
+
 #chat-list .item .item-stream-peek .item-stream-progress-fill {
     display: block;
     height: 100%;
