@@ -138,9 +138,10 @@
             border-radius: var(--radius-md);
             padding: 16px;
             margin: 10px 0;
-            overflow-x: auto;
+            overflow: auto;
             position: relative;
             max-width: 100%;
+            max-height: 400px;
             white-space: pre-wrap !important;
         }
 

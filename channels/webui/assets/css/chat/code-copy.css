@@ -3,13 +3,16 @@
  *  ========================================================================== */
 
 /* wrapper renderMarkdown injects: buttons sit side by side in the
-   top-right corner, revealed as a group on hover */
+   top-right corner, revealed as a group on hover. sticky + zero-height
+   so they stay pinned to the scrollport of the (max-height, scrollable)
+   pre instead of scrolling away with the code */
 .code-actions {
-    position: absolute;
-    right: 8px;
+    position: sticky;
     top: 8px;
+    height: 0;
     display: flex;
     flex-direction: row;
+    justify-content: flex-end;
     gap: 6px;
     opacity: 0;
     z-index: 1;
