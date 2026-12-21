@@ -888,6 +888,30 @@ body:has(.sidebar-resizer:active) {
             color: var(--accent);
         }
 
+        .stream-peek-icon {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+
+            svg {
+                width: 11px;
+                height: 11px;
+                flex-shrink: 0;
+                opacity: 0.85;
+            }
+        }
+
+        .stream-peek-scroll {
+            flex: 1;
+            min-width: 0;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+
+            > span {
+                white-space: nowrap;
+            }
+        }
+
         .stream-jump-line {
             flex: 1;
             min-width: 0;
@@ -1755,11 +1779,15 @@ body:has(.sidebar-resizer:active) {
     opacity: 0.85;
 }
 
-#chat-list .item .item-stream-peek .item-stream-text.stream-peek-icon > span {
+#chat-list .item .item-stream-peek .stream-peek-scroll {
+    flex: 1;
     min-width: 0;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+}
+
+#chat-list .item .item-stream-peek .stream-peek-scroll > span {
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 #chat-list .item .item-stream-peek .item-stream-line {

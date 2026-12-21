@@ -3,9 +3,24 @@
     <span class="stream-jump-label" x-text="title()"></span>
 </span>
 <span class="stream-jump-oneline">
-    <span class="stream-jump-text stream-accent" x-show="thinking()">thinking…</span>
-    <span class="stream-jump-text stream-accent" x-show="toolBusy()">calling tool…</span>
-    <span class="stream-jump-text" x-show="peekLine() && !thinking() && !toolBusy()" x-text="peekLine()"></span>
+    <span class="stream-jump-text stream-accent stream-peek-icon" x-show="thinking()">
+        {% include 'svg/brain.svg' %}
+        <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
+            <span x-text="reasoningPeekLine() || 'thinking..'"></span>
+        </span>
+    </span>
+    <span class="stream-jump-text stream-accent stream-peek-icon" x-show="toolBusy()">
+        {% include 'svg/wrench.svg' %}
+        <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
+            <span x-text="toolLabel()"></span>
+        </span>
+    </span>
+    <span class="stream-jump-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
+        {% include 'svg/pencil.svg' %}
+        <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
+            <span x-text="peekLine()"></span>
+        </span>
+    </span>
     <span class="stream-jump-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
 </span>
 <span class="stream-jump-progress" x-show="pct() !== null">

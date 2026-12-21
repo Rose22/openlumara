@@ -141,3 +141,17 @@ function peekVisibilityData(chatId) {
         }
     };
 }
+
+window.initPeekScroller = function (el) {
+    if (el._peekScroller) return;
+    const follow = () => {
+        if (el.clientWidth === 0) return;
+        el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+    };
+    const observer = new MutationObserver(follow);
+    if (el.firstElementChild) {
+        observer.observe(el.firstElementChild, { childList: true, characterData: true, subtree: true });
+    }
+    el._peekScroller = observer;
+    follow();
+};
