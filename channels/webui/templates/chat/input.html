@@ -15,7 +15,7 @@
     id="user-input" 
     x-ref="user-input"
     x-model="$store.chat.user_input"
-    placeholder="Type a message.." 
+    :placeholder="$store.ui.isMobile ? 'Message..' : 'Type a message..'" 
     x-effect="
         if (!$store.stream.isStreamingChat($store.chat.selectedChat)) {
             $nextTick(() => $refs['user-input'].focus());
