@@ -27,10 +27,11 @@
         &.anchor-hidden {
             visibility: hidden;
         }
+        --msg-gap: 8px;
         padding: 4px 20px;
         padding-top: calc(4px + var(--header-height, 0px));
         flex-direction: column;
-        gap: 8px;
+        gap: var(--msg-gap);
         margin: 0 auto;
         margin-top: calc(-1 * var(--header-height, 0px));
         margin-bottom: 7px;
@@ -178,7 +179,8 @@
 #messages .pin-marker {
     flex: none;
     height: 1px;
-    margin: 0 0 -5px 0;
+    margin: 0 0 calc(-1 * var(--msg-gap) - 1px) 0;
+    pointer-events: none;
 }
 
 #messages .turn .message.user {

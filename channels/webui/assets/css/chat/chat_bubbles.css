@@ -1,5 +1,6 @@
 #messages.chat-bubbles {
-    gap: 12px;
+    --msg-gap: 4px;
+    gap: var(--msg-gap);
 }
 
 
