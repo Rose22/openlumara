@@ -40,10 +40,6 @@
                 <span class="activity-dot" title="Activity in this chat" aria-label="New activity"></span>
             </template>
 
-            <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
-                <span class="sidebar-streaming-icon token-stream" title="Generating.." aria-label="Generating"><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span></span>
-            </template>
-
             <template x-if="!renaming && chat.title_highlighted">
                 <span class="title" x-html="chat.title_highlighted"></span>
             </template>
@@ -89,6 +85,10 @@
                 </span>
             </template>
 
+            <template x-if="$store.stream.isStreamingChat(chat.id) && !renaming">
+                <span class="streaming-bubble" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
+            </template>
+
             <template x-teleport="body">
                     <div class="popup-menu" x-show="menuOpen"
                         :style="`top: ${menuTop}px; left: ${menuLeft}px`"
@@ -124,13 +124,13 @@
             x-show="$store.stream.isStreamingChat(chat.id) && chat.id !== $store.chat.selectedChat && !renaming && $store.stream.isEntryVisible(chat.id)"
             x-collapse
             x-data="streamCardData(chat.id)">
-            <span class="item-stream-text stream-accent stream-peek-icon" x-show="thinking()">
+            <span class="item-stream-text stream-muted stream-peek-icon" x-show="thinking()">
                 {% include 'svg/brain.svg' %}
                 <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
                     <span x-text="reasoningPeekLine() || 'thinking..'"></span>
                 </span>
             </span>
-            <span class="item-stream-text stream-accent stream-peek-icon" x-show="toolBusy()">
+            <span class="item-stream-text stream-peek-icon" x-show="toolBusy()">
                 {% include 'svg/wrench.svg' %}
                 <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
                     <span x-text="toolLabel()"></span>
@@ -142,7 +142,10 @@
                     <span x-text="peekLine()"></span>
                 </span>
             </span>
-            <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+            <span class="item-stream-progress" x-show="pct() !== null">
+                <span class="item-stream-progress-fill" :style="`width: ${pct()}%`"></span>
+            </span>
+            <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy() && pct() === null"></span>
         </div>
     </div>
 </div>

@@ -1,15 +1,15 @@
 <span class="stream-jump-top">
-    <span class="stream-jump-icon token-stream"><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span><span class="ss-row"><span class="ss-copy"><i></i><i></i><i></i><i></i></span><span class="ss-copy"><i></i><i></i><i></i><i></i></span></span></span>
+    <span class="streaming-bubble" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
     <span class="stream-jump-label" x-text="title()"></span>
 </span>
 <span class="stream-jump-oneline">
-    <span class="stream-jump-text stream-accent stream-peek-icon" x-show="thinking()">
+    <span class="stream-jump-text stream-muted stream-peek-icon" x-show="thinking()">
         {% include 'svg/brain.svg' %}
         <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
             <span x-text="reasoningPeekLine() || 'thinking..'"></span>
         </span>
     </span>
-    <span class="stream-jump-text stream-accent stream-peek-icon" x-show="toolBusy()">
+    <span class="stream-jump-text stream-peek-icon" x-show="toolBusy()">
         {% include 'svg/wrench.svg' %}
         <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
             <span x-text="toolLabel()"></span>

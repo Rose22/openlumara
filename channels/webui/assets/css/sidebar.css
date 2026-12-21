@@ -730,13 +730,6 @@ body:has(.sidebar-resizer:active) {
             }
         }
 
-        .sidebar-streaming-icon {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-
         .item.activity-pulse {
             animation: sidebarChatActivityPulse 1.1s ease-out;
         }
@@ -845,12 +838,6 @@ body:has(.sidebar-resizer:active) {
             gap: 7px;
         }
 
-        .stream-jump-icon {
-            display: inline-flex;
-            align-items: center;
-            flex-shrink: 0;
-        }
-
         .stream-jump-label {
             flex: 1;
             min-width: 0;
@@ -869,7 +856,7 @@ body:has(.sidebar-resizer:active) {
             min-width: 0;
             font-size: 0.7rem;
             line-height: 1.3;
-            color: color-mix(in srgb, var(--text-secondary) 75%, transparent);
+            color: var(--text-primary);
         }
 
         .stream-jump-text {
@@ -880,8 +867,8 @@ body:has(.sidebar-resizer:active) {
             text-overflow: ellipsis;
         }
 
-        .stream-jump-text.stream-accent {
-            color: var(--accent);
+        .stream-jump-text.stream-muted {
+            color: var(--text-secondary);
         }
 
         .stream-peek-icon {
@@ -901,7 +888,6 @@ body:has(.sidebar-resizer:active) {
             flex: 1;
             min-width: 0;
             overflow-x: hidden;
-            scroll-behavior: smooth;
 
             > span {
                 white-space: nowrap;
@@ -1562,110 +1548,63 @@ body:has(.sidebar-resizer:active) {
     }
 }
 
-.token-stream {
-    width: 18px;
-    height: 12px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    position: relative;
-    top: 1px;
+.streaming-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     flex-shrink: 0;
-    -webkit-mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
-    mask: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+    margin-left: auto;
+    padding: 4px 8px;
+    background: var(--bg-secondary);
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    border-radius: 10px;
 }
 
-.token-stream .ss-row {
-    display: flex;
-    width: max-content;
-    animation: streamTokenDrift 1.2s linear infinite;
-}
-
-.token-stream .ss-row:nth-child(2) {
-    animation-duration: 1.5s;
-}
-
-.token-stream .ss-row:nth-child(3) {
-    animation-duration: 1.8s;
-}
-
-.token-stream .ss-copy {
-    display: flex;
-    gap: 2.5px;
-    padding-right: 2.5px;
-}
-
-.token-stream .ss-copy i {
-    height: 2px;
-    border-radius: 1px;
-    background: var(--text-primary);
-    flex-shrink: 0;
-}
-
-.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(1) {
-    width: 6px;
-}
-
-.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(2) {
-    width: 3px;
-}
-
-.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(3) {
-    width: 7px;
-}
-
-.token-stream .ss-row:nth-child(1) .ss-copy i:nth-child(4) {
+.streaming-bubble i {
     width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: streamingBubbleDot 1.3s ease-in-out infinite;
 }
 
-.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(1) {
-    width: 4px;
+.streaming-bubble i:nth-child(2) {
+    animation-delay: 0.2s;
 }
 
-.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(2) {
-    width: 6px;
+.streaming-bubble i:nth-child(3) {
+    animation-delay: 0.4s;
 }
 
-.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(3) {
-    width: 3px;
-}
-
-.token-stream .ss-row:nth-child(2) .ss-copy i:nth-child(4) {
-    width: 5px;
-}
-
-.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(1) {
-    width: 5px;
-}
-
-.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(2) {
-    width: 4px;
-}
-
-.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(3) {
-    width: 6px;
-}
-
-.token-stream .ss-row:nth-child(3) .ss-copy i:nth-child(4) {
-    width: 3px;
-}
-
-@keyframes streamTokenDrift {
-    from {
-        transform: translateX(0);
+@keyframes streamingBubbleDot {
+    0%, 20%, 100% {
+        opacity: 0.2;
+        transform: scale(0.85);
     }
-    to {
-        transform: translateX(-50%);
+    60% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+#chat-list .item.is-streaming .title {
+    animation: titleBrightnessPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes titleBrightnessPulse {
+    0%, 100% {
+        opacity: 0.55;
+    }
+    50% {
+        opacity: 1;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     #chat-list .item.activity-pulse,
-    #chat-list .sidebar-streaming-icon .ss-row,
+    #chat-list .streaming-bubble i,
+    #chat-list .item.is-streaming .title,
     #chat-list .item .item-stream-peek .item-stream-line,
-    #chat-list .stream-jump .stream-jump-icon .ss-row,
     #chat-list .stream-jump .stream-jump-line {
         animation: none;
     }
@@ -1846,7 +1785,7 @@ body:has(.sidebar-resizer:active) {
     min-width: 0;
     font-size: 0.7rem;
     line-height: 1.3;
-    color: color-mix(in srgb, var(--text-secondary) 75%, transparent);
+    color: var(--text-primary);
 }
 
 #chat-list .item .item-stream-peek .item-stream-text {
@@ -1857,8 +1796,8 @@ body:has(.sidebar-resizer:active) {
     text-overflow: ellipsis;
 }
 
-#chat-list .item .item-stream-peek .item-stream-text.stream-accent {
-    color: var(--accent);
+#chat-list .item .item-stream-peek .item-stream-text.stream-muted {
+    color: var(--text-secondary);
 }
 
 #chat-list .item .item-stream-peek .item-stream-text.stream-peek-icon {
@@ -1878,11 +1817,29 @@ body:has(.sidebar-resizer:active) {
     flex: 1;
     min-width: 0;
     overflow-x: hidden;
-    scroll-behavior: smooth;
 }
 
 #chat-list .item .item-stream-peek .stream-peek-scroll > span {
     white-space: nowrap;
+}
+
+#chat-list .item .item-stream-peek .item-stream-progress {
+    flex: 1;
+    min-width: 0;
+    height: 5px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+#chat-list .item .item-stream-peek .item-stream-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--accent) 45%, transparent),
+        var(--accent));
+    transition: width 0.35s ease;
 }
 
 #chat-list .item .item-stream-peek .item-stream-line {

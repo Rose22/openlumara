@@ -146,7 +146,7 @@ window.initPeekScroller = function (el) {
     if (el._peekScroller) return;
     const follow = () => {
         if (el.clientWidth === 0) return;
-        el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+        el.scrollLeft = el.scrollWidth;
     };
     const observer = new MutationObserver(follow);
     if (el.firstElementChild) {
