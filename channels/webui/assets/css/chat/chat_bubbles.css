@@ -17,6 +17,7 @@
 }
 
 #messages.chat-bubbles .message.assistant {
+    display: block;
     width: 85% !important;
     min-width: 85% !important;
     background: var(--bg-message-ai);
@@ -24,6 +25,29 @@
     border-bottom-left-radius: 4px;
     backdrop-filter: blur(10px);
     box-shadow: none;
+}
+
+#messages.chat-bubbles .message.assistant > .segment {
+    display: contents;
+}
+
+#messages.chat-bubbles .message.assistant .segment > div:has(> div > .content[x-md]),
+#messages.chat-bubbles .message.assistant .segment div:has(> .content[x-md]) {
+    display: contents;
+}
+
+#messages.chat-bubbles .message.assistant .segment .content[x-md] {
+    display: contents;
+}
+
+#messages.chat-bubbles .message.assistant .segment .content[x-md] > p:last-child {
+    display: inline;
+}
+
+#messages.chat-bubbles .message.assistant > .msg-timestamp {
+    float: right;
+    margin-left: 8px;
+    margin-top: 12px;
 }
 
 html.has-bg body:not(.no-frosted) #messages.chat-bubbles .message.user {

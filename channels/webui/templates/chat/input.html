@@ -76,17 +76,7 @@
 {% include 'chat/context_pill.html' %}
 {% endif %}
 
-<button id="send" aria-label="Send message" :class="{ 'action-last': !$store.stream.isStreamingChat($store.chat.selectedChat) }"
-    @click="
-        $event.preventDefault();
-        if (!$store.chat.user_input) { return; }
-
-        await $store.chat.send($store.chat.user_input);
-        if ($refs['user-input']) $refs['user-input'].style.height = '48px';
-    "
->{% include 'svg/send.svg' %}</button>
-
-<button id="stop" aria-label="Stop generation" :class="{ 'action-last': $store.stream.isStreamingChat($store.chat.selectedChat) }" x-show="$store.stream.isStreamingChat($store.chat.selectedChat)" x-cloak @click="
+<button id="stop" aria-label="Stop generation" x-show="$store.stream.isStreamingChat($store.chat.selectedChat)" x-cloak @click="
 await stopActiveStream()
 ">
     {% include 'svg/stop.svg' %}
@@ -113,5 +103,15 @@ await stopActiveStream()
     </span>
     -->
 </button>
+
+<button id="send" aria-label="Send message" class="action-last" :class="{ 'no-gap': $store.stream.isStreamingChat($store.chat.selectedChat) }"
+    @click="
+        $event.preventDefault();
+        if (!$store.chat.user_input) { return; }
+
+        await $store.chat.send($store.chat.user_input);
+        if ($refs['user-input']) $refs['user-input'].style.height = '48px';
+    "
+>{% include 'svg/send.svg' %}</button>
 
 </div><!-- /.input-actions -->

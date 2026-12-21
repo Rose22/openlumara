@@ -310,6 +310,10 @@
     pointer-events: none;
 }
 
+#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user .turn-timestamp {
+    display: none;
+}
+
 #messages.chat-bubbles .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
     background: color-mix(in srgb, var(--bg-message-user, var(--bg-primary, #151515)) 28%, transparent);
 }

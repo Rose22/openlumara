@@ -9,7 +9,7 @@
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        padding: 14px 16px;
+        padding: 8px 8px;
         border-radius: var(--radius-sm);
         border: 1px solid transparent;
         word-wrap: break-word;
@@ -161,6 +161,25 @@
             border-bottom-right-radius: var(--radius-sm);
             color: var(--text-primary);
             word-break: break-word;
+            display: block;
+
+            > .fullwidth:not(.editing):not(:has(.multimodal-content)) {
+                display: contents;
+            }
+
+            > .fullwidth:not(.editing) > div[x-md] {
+                display: contents;
+            }
+
+            > .fullwidth:not(.editing) > div[x-md] > p:last-child {
+                display: inline;
+            }
+
+            > .msg-timestamp {
+                float: right;
+                margin-left: 8px;
+                margin-top: 12px;
+            }
         }
 
         &.assistant {

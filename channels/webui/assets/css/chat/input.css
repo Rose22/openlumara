@@ -324,6 +324,10 @@
             }
         }
 
+        #send.no-gap {
+            margin-left: 0;
+        }
+
         #stop {
             background: var(--error-bg);
             color: var(--error);
