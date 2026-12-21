@@ -259,6 +259,15 @@
 
             <div class="item">
                 <div class="toggle-row">
+                    <label>Stream peek on active chat</label>
+                    <button class="toggle" type="button" :class="{ active: streamPeekActiveEnabled }" @click="handleStreamPeekActiveToggle()">
+                    </button>
+                </div>
+                <span class="description">Also show the peek under the chat you currently have open, even though its full response is already on screen. Requires Stream peek to be on.</span>
+            </div>
+
+            <div class="item">
+                <div class="toggle-row">
                     <label>Frosted glass</label>
                     <button class="toggle" type="button" :class="{ active: frostedGlassEnabled }" @click="handleFrostedGlassToggle()">
                     </button>

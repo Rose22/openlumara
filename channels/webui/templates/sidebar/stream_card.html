@@ -1,6 +1,6 @@
 <span class="stream-jump-top">
-    <span class="streaming-bubble" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
     <span class="stream-jump-label" x-text="title()"></span>
+    <span class="streaming-bubble" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
 </span>
 <span class="stream-jump-oneline">
     <span class="stream-jump-text stream-muted stream-peek-icon" x-show="thinking()">
@@ -21,7 +21,7 @@
             <span x-fade-text="peekLine()"></span>
         </span>
     </span>
-    <span class="stream-jump-line" x-show="!peekLine() && !thinking() && !toolBusy()"></span>
+    <span class="stream-jump-line" x-show="!peekLine() && !thinking() && !toolBusy() && pct() === null"></span>
 </span>
 <span class="stream-jump-progress" x-show="pct() !== null">
     <span class="stream-jump-progress-fill" :style="`width: ${pct()}%`"></span>

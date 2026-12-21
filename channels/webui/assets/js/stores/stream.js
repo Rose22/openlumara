@@ -3,6 +3,7 @@ let STREAM_STORE = {
     generation: 0,
     streamingChatIds: [],
     peekEnabled: localStorage.getItem('streamPeekEnabled') !== 'false',
+    activePeekEnabled: localStorage.getItem('streamPeekActiveEnabled') === 'true',
     chatTitles: {},
     chatStates: {},
     chatProgress: {},
