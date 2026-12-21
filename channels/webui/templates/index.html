@@ -111,7 +111,8 @@
         ">
             {{ extension_slot("above_page") }}
 
-            <section id="main-wrapper">
+            <section id="main-wrapper"
+                :class="{ 'sidebar-open': $store.ui.isMobile && $store.ui.showSidebar }">
                 {% if config.get("enable_sidebar") and config.get("enable_floating_sidebar_button") %}
                     <section id="sidebar"
                         :class="{ 'collapsed': $store.ui.sidebarCollapsed && !$store.ui.isMobile, 'resizing': $store.ui.sidebarResizing }"

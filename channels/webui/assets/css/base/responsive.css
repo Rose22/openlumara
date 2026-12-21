@@ -37,6 +37,7 @@
 
     #main-wrapper {
         gap: 0;
+        overflow: hidden;
     }
 
     /* Chat window takes full width when sidebar is hidden */
@@ -45,6 +46,12 @@
         width: 100% !important;
         overflow: hidden !important;
         max-height: 100% !important;
+        transition: transform 0.28s cubic-bezier(0.4, 0, 0.6, 1);
+    }
+
+    #main-wrapper.sidebar-open #chat-window {
+        transform: translateX(100%);
+        transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     html {
@@ -62,14 +69,13 @@
         max-width: 95% !important;
     }
 
-    /* Sidebar: fixed overlay on mobile */
+    /* Sidebar: full-screen panel on mobile, navigated to like a separate screen */
     #sidebar {
         position: fixed;
         left: 0;
         top: 0;
         bottom: 0;
         z-index: 100;
-        box-shadow: var(--shadow-strong);
 
         background-color: var(--bg-primary);
 
