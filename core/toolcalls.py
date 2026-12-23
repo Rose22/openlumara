@@ -345,6 +345,10 @@ class ToolcallManager:
             ):
                 token_type = token.get("type")
 
+                if token_type == "error":
+                    yield await chat.throw_stream_error(token.get("content"))
+                    return
+
                 if token_type == "content":
                     final_content.append(token.get("content"))
                     yield token

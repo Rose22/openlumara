@@ -35,9 +35,10 @@ async def get_system_prompt(self):
     sysprompt_middle = []
     sysprompt_bottom = []
 
-    chan_prompt = await self._call_chat_hook(self.channel.on_system_prompt, self.channel)
-    if chan_prompt:
-        sysprompt_top.append(f"# Current channel: {self.channel.name}\n{chan_prompt}")
+    if core.config.get("core", "enable_channel_prompts"):
+        chan_prompt = await self._call_chat_hook(self.channel.on_system_prompt, self.channel)
+        if chan_prompt:
+            sysprompt_top.append(f"# Current channel: {self.channel.name}\n{chan_prompt}")
 
     for module_name, module in self.channel.manager.modules.items():
         if not core.config.get("model").get("use_tools", False) and module_name not in core.modules.nonagentic:

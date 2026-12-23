@@ -36,6 +36,10 @@ core_settings_schema = {
             "default": True,
             "description": "Whether to automatically resume the last active chat on startup."
         },
+        "enable_channel_prompts": {
+            "default": True,
+            "description": "Each channel has its own system prompt, that tells the AI what features the channel has and how to use them. You may not want this, so you can turn it off here."
+        },
         "enable_concurrency": {
             "default": False,
             "description": "Whether to allow more than one stream at once to run. WARNING: This requires special setup when using local AI. Search the web or ask your AI assistant for how to set this up properly. Lower-end hardware may not be able to run this, or will result in very slow streams. It's off by default because not everyone can run concurrency, and openlumara strives to be usable even on weaker everyday hardware."
@@ -71,7 +75,7 @@ core_settings_schema = {
             "description": "Maximum number of tokens for model output. This controls how much text your AI is allowed to generate. If you like short and sweet responses, set this to a low amount! But if you're coding or having it write entire books or something, you may want to up this value."
         },
         "max_messages": {
-            "default": 200,
+            "default": 1000,
             "description": "Maximum number of messages to keep in conversation history. If this amount of messages is exceeded, it will trim the context window even if the token limit hasn't been reached!"
         },
         "evict_block": {
