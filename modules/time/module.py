@@ -52,6 +52,16 @@ class Time(core.module.Module):
 
         return now
 
+    def _get_time_str(self):
+        now = self._get_current_time()
+        time_info = [now.strftime(self.config.get("date_format"))]
+
+        if self.config.get("add_timezone"):
+            time_info.append(str(now.tzname()))
+
+        time_info_str = " ".join(time_info)
+        return time_info_str
+
     async def on_ready(self):
         if self.config.get("method") != "manual fetch":
             self.disabled_tools.append("get")
@@ -59,37 +69,16 @@ class Time(core.module.Module):
     @core.module.tool
     async def get(self):
         """returns the current time/date"""
-        now = self._get_current_time()
-        time_info = [now.strftime(self.config.get("date_format"))]
-
-        if self.config.get("add_timezone"):
-            time_info.append(str(now.tzname()))
-
-        time_info_str = " ".join(time_info)
-        return self.result(time_info_str)
+        return self.result(self._get_time_str())
 
     async def on_end_prompt(self):
         if self.config.get("method") != "end prompt":
             return None
 
-        now = self._get_current_time()
-        time_info = [now.strftime(self.config.get("date_format"))]
-
-        if self.config.get("add_timezone"):
-            time_info.append(str(now.tzname()))
-
-        time_info_str = " ".join(time_info)
-        return f"Current time/date is {time_info_str}"
+        return f"Current time/date is {self._get_time_str()}"
 
     async def on_message_inject(self, user_message: str):
         if self.config.get("method") != "message injection":
             return None
 
-        now = self._get_current_time()
-        time_info = [now.strftime(self.config.get("date_format"))]
-
-        if self.config.get("add_timezone"):
-            time_info.append(str(now.tzname()))
-
-        time_info_str = " ".join(time_info)
-        return f"sent on {time_info_str}"
+        return f"sent on {self._get_time_str()}"
