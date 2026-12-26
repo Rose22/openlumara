@@ -196,6 +196,8 @@ class Shell(core.module.Module):
         ):
             prompt += "\nNOTE: shell sandbox is NOT coder sandbox. they are seperate."
 
+        return prompt
+
     def _resolve_dockerfile_path(self, dockerfile_path):
         if not dockerfile_path:
             return None
