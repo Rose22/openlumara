@@ -195,6 +195,17 @@ function settleSteps(turn) {
     });
 }
 
+// does a live lane turn have anything to render? snapshot replays can hand us
+// an empty final (a retract, or a stream that started but has no buffered
+// content yet); attaching such a turn to the history renders an empty bubble
+// right above the typing/queued/processing indicators
+function turnHasVisibleContent(stream, turn) {
+    if (!turn) return false;
+    if ((turn.steps ?? []).length > 0 || (turn.final_messages ?? []).length > 0) return true;
+    return Object.values(stream.nestedChains).some(c => c.parent_id === turn.stream_id);
+}
+window.turnHasVisibleContent = turnHasVisibleContent;
+
 // resolve which turn a lane-tagged event targets. Root events target the live
 // turn (created here); nested events (parent_id set) target their own inline
 // chain in stream.nestedChains, created on first sight so they never merge

@@ -74,7 +74,9 @@
                 </div>
             </template>
 
-            <template x-if="turn.live === true">
+            <!-- an empty live turn (snapshot replay of a retract/empty final)
+                 would render as a blank bubble above the indicators -->
+            <template x-if="turn.live === true && turnHasVisibleContent($store.stream, turn)">
                 <div class="message-wrapper assistant">
                     <div class="message assistant"
                          x-height-ratchet="$store.stream.state !== 'idle'"
