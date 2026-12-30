@@ -19,6 +19,41 @@ def is_custom_chat(chat):
         return True
     return not GENERATED_CHAT_ID_RE.match(str(chat.get("id") or ""))
 
+# the backend-owned 'last opened' marker for special (service) chats.
+# stored in the chat's own metadata, so it persists with the chat and
+# needs no extra state file. the sidebar's 'new activity' dot is derived
+# from chat.updated vs this - the frontend never computes it itself.
+SEEN_FIELD = "webui_seen"
+
+def chat_seen_at(chat):
+    """the backend-recorded moment the user last opened this chat, or None"""
+    return (chat.get("metadata") or {}).get(SEEN_FIELD)
+
+def is_special_updated(chat):
+    """True when the chat changed after the user last opened it.
+    single source of truth for the sidebar's 'new activity' marker"""
+    updated = chat.get("updated") or ""
+    if not updated:
+        return False
+
+    seen = chat_seen_at(chat)
+    return not seen or updated > seen
+
+async def mark_chat_seen(chat_obj):
+    """records that the user just opened this chat. only custom (service)
+    chats carry the marker - regular chats never show one"""
+    data = chat_obj.data
+    if not is_custom_chat(data):
+        return
+
+    metadata = data.get("metadata")
+    if metadata is None:
+        metadata = {}
+        data["metadata"] = metadata
+
+    metadata[SEEN_FIELD] = datetime.datetime.utcnow().isoformat()
+    await chat_obj.save()
+
 def project_chat(chat, extra_fields=()):
     projected = {key: chat.get(key) for key in CHAT_LIST_FIELDS if key in chat}
     projected["custom"] = is_custom_chat(chat)

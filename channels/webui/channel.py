@@ -429,6 +429,12 @@ Edit the config file for this, or use /config
             "content": message
         })
 
+    async def on_request_queue(self, queue):
+        """called by the core api client whenever the concurrency gate queue
+        changes, with the full queue state: [ {chat_id, position, total}, ... ]
+        in fifo order"""
+        self.websocket_manager.set_request_queue(queue)
+
     async def _resolve_prompt(self, event: dict):
         ws_mgr = self.websocket_manager
         # prompts arise from a running stream: route them to the most

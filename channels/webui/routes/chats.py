@@ -75,6 +75,10 @@ def register(app, channel):
         if chat_obj is None:
             return utils.api_result("chat not found", success=False)
 
+        # opening a chat = the user has seen it; recorded server-side so the
+        # sidebar's 'new activity' marker clears without any frontend bookkeeping
+        await listing.mark_chat_seen(chat_obj)
+
         page, start, total = await _turns_page(channel, None, _page_limit(request), chat=chat_obj)
 
         chat = dict(chat_obj.get())
@@ -235,6 +239,9 @@ def register(app, channel):
         projected = []
         for c in custom_chats:
             entry = listing.project_chat(c)
+            # the backend's verdict on 'has new activity since the user last
+            # opened this chat' - the sidebar renders it as-is
+            entry["special_updated"] = listing.is_special_updated(c)
             try:
                 chat_obj = await channel.chats.get(c.get("id"))
                 if chat_obj is not None:
@@ -459,6 +466,20 @@ def register(app, channel):
             return utils.api_result(success=True)
         except Exception as e:
             return utils.api_result(str(e), success=False)
+
+    @app.post("/api/chat/seen/{chat_id}")
+    async def chat_seen(chat_id: str):
+        """Marks a chat as seen, clearing the sidebar's 'new activity' marker.
+
+        Opening a chat already does this via /api/chat/load; this exists for
+        pushes that land while the chat is already open. unknown ids are a
+        silent no-op - the marker simply doesn't exist for them"""
+        chat_obj = await channel.chats.get(chat_id)
+        if chat_obj is None:
+            return utils.api_result(success=True)
+
+        await listing.mark_chat_seen(chat_obj)
+        return utils.api_result(success=True)
 
     @app.get("/api/input_history")
     async def input_history_get():

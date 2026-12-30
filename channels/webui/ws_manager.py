@@ -26,6 +26,8 @@ class WebSocketManager:
         self._next_stream_id = 0
         self.stacks = {}
         self.pending_asks = {}
+        # mirror of the core api request gate queue: [{chat_id, position, total}]
+        self.request_queue = []
 
     def is_streaming_chat(self, chat_id):
         return chat_id is not None and chat_id in self.streaming_chat_ids
@@ -164,6 +166,17 @@ class WebSocketManager:
         except Exception as e:
             self.channel.log(self.channel.name, f"error pushing context update: {core.detail_error(e)}")
 
+    def set_request_queue(self, queue):
+        """store the core's request gate queue state and push it to all clients.
+        called by the channel's on_request_queue hook, which the core api calls
+        whenever a request enters or leaves the concurrency gate queue"""
+        self.request_queue = list(queue or [])
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(self.broadcast({"type": "request_queue", "queue": self.request_queue}))
+        except RuntimeError:
+            pass
+
     async def set_stream_state(self, state: str, chat_id):
         if chat_id is None:
             return
@@ -240,6 +253,7 @@ class WebSocketManager:
             "chat_titles": await self.resolve_chat_titles(),
             "chat_states": dict(self.stream_states),
         })
+        await websocket.send_json({"type": "request_queue", "queue": self.request_queue})
         await self.send_chat_snapshot(websocket, chat_id)
 
     async def connect(self, websocket: fastapi.WebSocket):

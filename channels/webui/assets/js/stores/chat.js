@@ -704,22 +704,30 @@ CHAT_STORE = {
     },
 
     async load() {
-        const categoriesReady = this.reloadCategories();
-        this.loadInputHistory();
+        try {
+            const categoriesReady = this.reloadCategories();
+            this.loadInputHistory();
 
-        await categoriesReady;
+            await categoriesReady;
 
-        const cats = this.categories ?? [];
-        if (this.selectedCategory && !cats.includes(this.selectedCategory)) {
-            this.selectedCategory = cats.includes('general')
-                ? 'general'
-                : (cats[0] ?? 'general');
+            const cats = this.categories ?? [];
+            if (this.selectedCategory && !cats.includes(this.selectedCategory)) {
+                this.selectedCategory = cats.includes('general')
+                    ? 'general'
+                    : (cats[0] ?? 'general');
+            }
+            localStorage.setItem('sidebarCategory', this.selectedCategory);
+
+            localStorage.removeItem('lastSelectedChat');
+
+            await this.reloadChats(true);
+        } finally {
+            // the initial chat selection has now settled (it stays null when
+            // no chat loads at startup, which is intended). module boots
+            // wait on this flag instead of guessing: e.g. adventure_games
+            // drops its pre-paint immersion guess when it settles on null.
+            this._initialLoadDone = true;
         }
-        localStorage.setItem('sidebarCategory', this.selectedCategory);
-
-        localStorage.removeItem('lastSelectedChat');
-
-        await this.reloadChats(true);
     },
 
     /* ----------------------
@@ -788,7 +796,10 @@ CHAT_STORE = {
             if (typeof result.revision === 'number') this.serverRevision = result.revision;
             this.applyTurnPage(result, false);
             this.currentTokenUsage = result.token_usage;
-            this.markSpecialSeen(chatId);
+
+            // chat/load just recorded this chat as seen on the backend -
+            // sync the local list so it drops out of the special area now
+            this.syncSpecialSeen(chatId);
 
             if (!result.custom && result.category !== previousCategory) {
                 await this.reloadCategories();
@@ -1049,20 +1060,22 @@ CHAT_STORE = {
     },
 
     customChats: [],
-    specialSeen: JSON.parse(localStorage.getItem('sidebarSpecialSeen') || '{}'),
 
-    markSpecialSeen(chatId) {
-        if (!chatId || !(this.customChats ?? []).some(c => c.id === chatId)) { return; }
-        this.specialSeen[chatId] = new Date().toISOString().replace('Z', '');
-        localStorage.setItem('sidebarSpecialSeen', JSON.stringify(this.specialSeen));
+    // the backend owns the 'has new activity' verdict: /api/chats/custom ships
+    // special_updated per chat (chat.updated vs the server-side seen marker,
+    // recorded when the chat is opened). the frontend only suppresses the dot
+    // for the chat that's currently open.
+    isSpecialUpdated(chat) {
+        return Boolean(chat?.special_updated) && chat?.id !== this.selectedChat;
     },
 
-    isSpecialUpdated(chat) {
-        if (!chat || chat.id === this.selectedChat) { return false; }
-        if (this.activityChats[chat.id]) { return true; }
-        const seen = this.specialSeen[chat.id];
-        if (!seen) { return true; }
-        return Boolean(chat.updated) && chat.updated > seen;
+    // mirrors the backend's seen verdict into the local custom-chat list.
+    // the backend stays the source of truth (chat/load and /api/chat/seen
+    // record the seen marker); this just stops the sidebar from showing a
+    // stale 'updated' flag until the next full /api/chats/custom reload.
+    syncSpecialSeen(chatId) {
+        const entry = (this.customChats ?? []).find(c => c.id === chatId);
+        if (entry?.special_updated) { entry.special_updated = false; }
     },
 
     updatedSpecialChats() {

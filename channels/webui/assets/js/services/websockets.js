@@ -351,6 +351,15 @@ async function handleWebSocketMessage(data) {
             }
             break;
 
+        case "request_queue":
+            // full-state push of the api concurrency gate queue:
+            // [{chat_id, position, total}], empty array clears everything
+            stream.requestQueue = Array.isArray(data.queue) ? data.queue : [];
+            if (stream.queuedInfo(chat.selectedChat)) {
+                await ui.scrollToBottom();
+            }
+            break;
+
         case "ask":
             if (!belongsToActiveChat(data)) break;
             stream.pendingAsk = data;
@@ -574,7 +583,14 @@ async function handleWebSocketMessage(data) {
                 break;
             }
 
-            chat.markSpecialSeen(data.chat_id);
+            // the user is already looking at this chat - tell the backend so
+            // the 'new activity' marker doesn't linger for it once they leave
+            if (data.chat_id) {
+                try {
+                    await simpleApiPost(`/api/chat/seen/${encodeURIComponent(data.chat_id)}`);
+                    chat.syncSpecialSeen(data.chat_id);
+                } catch (e) { /* chat gone - nothing to mark */ }
+            }
 
             if (stream.state !== 'idle' || streamFinalizing) {
                 await AudioManager.play('response_start');
