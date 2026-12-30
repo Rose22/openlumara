@@ -82,6 +82,9 @@ class Commands:
     # delete these after they are shown to the user once
     GHOST = ("help", "new", "clear", "context", "prompt", "tools", "chats", "chat")
     PUBLIC_COMMANDS = ("new", "clear", "status", "stop")
+
+    # commands that bypass the per-chat send queue entirely
+    INTERRUPT_COMMANDS = ("stop", "restart")
     
     # command definitions - maps command name to help text
     # use string for single command, dict for subcommands, "__SPACER__" for spacers

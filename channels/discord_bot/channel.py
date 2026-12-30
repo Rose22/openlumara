@@ -14,6 +14,14 @@ class DiscordClient(discord.Client):
         self._chan = channel
         self._message_history_tracker = []
         self._last_user_msg = ""
+        # chat_id -> FIFO list of placeholder records for requests that may
+        # still be in line (chat send-lock wait or api gate wait). one record
+        # per request, so rapid same-chat sends each get their own label
+        self._queue_placeholders = {}
+        # latest queue snapshot + the single task that renders it (see
+        # DiscordBot.on_request_queue); hook calls only deposit snapshots
+        self._latest_queue = None
+        self._queue_applier = None
 
     async def on_ready(self):
         # startup flow
@@ -43,6 +51,81 @@ class DiscordClient(discord.Client):
         else:
             bar = "█" * (filled - 1) + "▓" + "░" * (size - filled)
         return f"`{bar}` {percentage:.0f}%"
+
+    def _drop_queue_record(self, chat_id, record):
+        """stop tracking a placeholder record (the request started running or the placeholder is gone)"""
+        records = self._queue_placeholders.get(chat_id)
+        if records is None:
+            return
+        if record in records:
+            records.remove(record)
+        if not records:
+            self._queue_placeholders.pop(chat_id, None)
+
+    async def _queue_applier_loop(self):
+        """single consumer for queue snapshots: each pass applies the most
+        recent one, so a burst of rapid snapshots collapses and stale ones
+        can never land after newer ones"""
+        idle = 0
+        while True:
+            snapshot = self._latest_queue
+            if snapshot is None:
+                idle += 1
+                if idle >= 2:
+                    # nothing left to do; the next notify spawns a fresh task
+                    return
+                await asyncio.sleep(0.05)
+                continue
+
+            idle = 0
+            self._latest_queue = None
+            await self._render_queue_labels(snapshot)
+
+    async def _render_queue_labels(self, chat_ids):
+        """every placeholder standing in line gets edited into a queue label.
+        the snapshot only has chat ids, so a chat's nth wait maps to its nth
+        placeholder (fifo order); placeholders that dropped out of the snapshot
+        without streaming yet already grabbed the lock/gate, so they get pruned
+        from the front to keep the remaining labels aligned"""
+        for chat_id in list(self._queue_placeholders.keys()):
+            records = self._queue_placeholders.get(chat_id)
+            if not records:
+                continue
+
+            # where this chat's requests stand in the global line
+            occurrences = [i for i, cid in enumerate(chat_ids) if cid == chat_id]
+
+            # requests that left the line without streaming yet took the
+            # lock/gate and are about to emit tokens; drop them from the front
+            # (fifo order) so the labels below stay aligned with the snapshot
+            for _ in range(max(0, len(records) - len(occurrences))):
+                record = records.pop(0)
+                record["streaming"] = True
+
+            if not records:
+                self._queue_placeholders.pop(chat_id, None)
+                continue
+
+            for i, record in enumerate(records):
+                if i < len(occurrences):
+                    # occurrences[i] is the global index of my entry, which
+                    # equals the number of requests pending before this one
+                    label = core.api.request_queue_label(occurrences[i])
+                else:
+                    # more placeholders than queued requests for this chat
+                    # (e.g. a request on the same chat from another channel);
+                    # nothing to align it to, keep the default text
+                    label = record["default"]
+                if label == record["text"]:
+                    continue
+
+                record["text"] = label
+                try:
+                    await record["msg"].edit(content=label)
+                except Exception:
+                    # placeholder was deleted or replaced mid-flight; stop tracking it
+                    if record in records:
+                        records.remove(record)
 
     async def on_message(self, message):
         cmd_prefix = core.config.get("core", "cmd_prefix")
@@ -161,9 +244,12 @@ class DiscordClient(discord.Client):
         self._last_user_msg = str(content)
 
         if self._chan.config.get("use_streaming"):
+            # resolve the chat up front so render_stream can label its queue state
+            chat = await self._chan.chats.get_focused()
             await self.render_stream(
-                self._chan.send_stream(content, commands_authorized=authorized, files=files),
-                source_message=message
+                self._chan.send_stream(content, chat=chat, commands_authorized=authorized, files=files),
+                source_message=message,
+                chat_id=str(chat.get("id")) if chat is not None else None
             )
         else:
             async with self.target_channel.typing():
@@ -181,160 +267,209 @@ class DiscordClient(discord.Client):
                     await self.send_to_main(chunk, message=message)
                     offset += CHUNK_SIZE
 
-    async def render_stream(self, stream, source_message=None):
+    async def render_stream(self, stream, source_message=None, chat_id=None):
         """renders any stream object into discord using edit-based streaming.
         source_message: the discord message that triggered the stream.
         if None, this is a background stream pushed by the framework itself
-        (context compression, subagents, modules)"""
+        (context compression, subagents, modules)
+        chat_id: the openlumara chat owning this stream; while its request is
+        waiting in line, on_request_queue edits the placeholder below into a
+        queue label"""
         background = source_message is None
         edit_interval = float(self._chan.config.get("edit_interval"))
 
-        async with self.target_channel.typing():
-            # send a message that can be edited
-            msg = await self.send_to_main(
-                "working on a background task.." if background else "processing your request..",
-                message=source_message
-            )
+        # pre-initialised so the cancellation handler can always read them
+        msg = None
+        queue_record = None
+        response_content = ""
+        chunk_content = ""
 
-            # stream through tokens so we can get the current state including prompt processing,
-            # but only actually stream content tokens to discord if it's set in config
-            response_content = ""
-            chunk_content = ""
-            reasoning_content_full = ""
-            reasoning_content = ""
-            accumulated_toolcalls = []
+        try:
+            async with self.target_channel.typing():
+                # send a message that can be edited
+                default_text = "working on a background task.." if background else "processing your request.."
+                msg = await self.send_to_main(default_text, message=source_message)
 
-            should_stream_text = self._chan.config.get("stream_text")
+                # while this request waits in line (chat send lock or api gate),
+                # on_request_queue edits this placeholder into a queue label. every
+                # request gets its own record, so rapid same-chat sends all update.
+                # the first real token means the request is running; from then on
+                # the placeholder belongs to the stream
+                queue_record = None
+                if chat_id is not None:
+                    queue_record = {"msg": msg, "default": default_text, "text": default_text, "streaming": False}
+                    self._queue_placeholders.setdefault(chat_id, []).append(queue_record)
 
-            # we're using a timer to edit on an interval to avoid hitting rate limits
-            timer = time.time()
-            async for token in stream:
-                try:
-                    token_type = token.get("type")
-                    token_content = token.get("content")
+                # stream through tokens so we can get the current state including prompt processing,
+                # but only actually stream content tokens to discord if it's set in config
+                response_content = ""
+                chunk_content = ""
+                reasoning_content_full = ""
+                reasoning_content = ""
+                accumulated_toolcalls = []
 
-                    # accumulate toolcalls for display
-                    toolcalls_str = ""
-                    if accumulated_toolcalls:
-                        toolcalls_str = "\n".join(accumulated_toolcalls[-5:])+"\n\n"
+                should_stream_text = self._chan.config.get("stream_text")
 
-                    if token_type == "error":
-                        # don't leave a stuck placeholder behind when erroring out
-                        try:
-                            await msg.delete()
-                        except Exception:
-                            pass
-                        await self.send_to_main(f"✖ ERROR: {token_content}", message=source_message)
-                        return
+                # we're using a timer to edit on an interval to avoid hitting rate limits
+                timer = time.time()
+                async for token in stream:
+                    try:
+                        token_type = token.get("type")
+                        token_content = token.get("content")
 
-                    if token_type in ["user_message", "token_usage"]:
-                        continue
+                        # user_message and token_usage are pre-flight tokens emitted by
+                        # the chat layer before the api call; any other token means the
+                        # request got past the gate and is running - drop its queue
+                        # record so the placeholder belongs to the stream from here on
+                        if (
+                            queue_record is not None
+                            and not queue_record["streaming"]
+                            and token_type not in ("user_message", "token_usage")
+                        ):
+                            queue_record["streaming"] = True
+                            self._drop_queue_record(chat_id, queue_record)
 
-                    if token_type == "prompt_progress":
-                        # show a fancy progress bar
+                        # accumulate toolcalls for display
+                        toolcalls_str = ""
+                        if accumulated_toolcalls:
+                            toolcalls_str = "\n".join(accumulated_toolcalls[-5:])+"\n\n"
 
-                        total = token_content.get("total")
-                        processed = token_content.get("processed")
+                        if token_type == "error":
+                            # don't leave a stuck placeholder behind when erroring out
+                            try:
+                                await msg.delete()
+                            except Exception:
+                                pass
+                            if queue_record is not None:
+                                self._drop_queue_record(chat_id, queue_record)
+                            await self.send_to_main(f"✖ ERROR: {token_content}", message=source_message)
+                            return
 
-                        percentage = 0
-                        if total:
-                            percentage = (processed / total) * 100
-                        msg = await msg.edit(content=toolcalls_str+self._make_progress_bar(percentage))
+                        if token_type in ["user_message", "token_usage"]:
+                            continue
 
-                        continue
+                        if token_type == "prompt_progress":
+                            # show a fancy progress bar
 
-                    if not should_stream_text:
-                        # just accumulate
+                            total = token_content.get("total")
+                            processed = token_content.get("processed")
+
+                            percentage = 0
+                            if total:
+                                percentage = (processed / total) * 100
+                            msg = await msg.edit(content=toolcalls_str+self._make_progress_bar(percentage))
+
+                            continue
+
+                        if not should_stream_text:
+                            # just accumulate
+                            if token_type == "reasoning":
+                                reasoning_content += token_content
+
+                                if msg.content != "thinking..":
+                                    msg = await msg.edit(content="thinking..")
+                            if token_type == "content":
+                                if msg.content != "writing response..":
+                                    msg = await msg.edit(content="writing response..")
+
+                                response_content += token_content
+
+                            continue
+
+                        # edit-streaming logic
+                        if token_type == "tool_calls":
+                            for tc in token.get("tool_calls"):
+                                accumulated_toolcalls.append(self._chan.tc_manager.display_call(tc))
+
                         if token_type == "reasoning":
-                            reasoning_content += token_content
+                            reasoning_content_full += token_content
 
-                            if msg.content != "thinking..":
-                                msg = await msg.edit(content="thinking..")
-                        if token_type == "content":
-                            if msg.content != "writing response..":
-                                msg = await msg.edit(content="writing response..")
+                            # stream only part of the reasoning
+                            reasoning_snippet = "\n".join(
+                                # every line truncated to 100 chars max
+                                f"> {"..."+line[-244:].rstrip()+"..." if len(line) > 250 else line}"
+                                # last 5 lines of reasoning
+                                for line in "".join(reasoning_content_full).splitlines()[-5:]
+                            )
 
+                            reasoning_content = "## thinking..\n"+reasoning_snippet
+                        elif token_type == "content":
+                            if reasoning_content:
+                                # erase it from display
+                                reasoning_content = None
+
+                            chunk_content += token_content
                             response_content += token_content
 
-                        continue
+                            # if response content length exceeds chunk size, start a new chunk message
+                            if len(chunk_content) >= CHUNK_SIZE:
+                                # finalize current message
+                                msg = await msg.edit(content=chunk_content)
 
-                    # edit-streaming logic
-                    if token_type == "tool_calls":
-                        for tc in token.get("tool_calls"):
-                            accumulated_toolcalls.append(self._chan.tc_manager.display_call(tc))
+                                msg = await self.send_to_main("...")
+                                chunk_content = ""
 
-                    if token_type == "reasoning":
-                        reasoning_content_full += token_content
+                        # this checks if the timer has elapsed
+                        if (time.time() - timer) >= edit_interval:
+                            if reasoning_content:
+                                if self._chan.config.get("show_reasoning"):
+                                    msg = await msg.edit(content=toolcalls_str+reasoning_content)
+                                elif msg.content != toolcalls_str+"thinking..":
+                                    msg = await msg.edit(content=toolcalls_str+"thinking..")
+                            elif chunk_content.strip():
+                                msg = await msg.edit(content=chunk_content)
 
-                        # stream only part of the reasoning
-                        reasoning_snippet = "\n".join(
-                            # every line truncated to 100 chars max
-                            f"> {"..."+line[-244:].rstrip()+"..." if len(line) > 250 else line}"
-                            # last 5 lines of reasoning
-                            for line in "".join(reasoning_content_full).splitlines()[-5:]
-                        )
+                            timer = time.time()
+                    except Exception as e:
+                        self._chan.log(self._chan.name, f"error: {core.detail_error(e)}")
+                        await self.send_to_main(f"✖ ERROR: {core.detail_error(e)}")
 
-                        reasoning_content = "## thinking..\n"+reasoning_snippet
-                    elif token_type == "content":
-                        if reasoning_content:
-                            # erase it from display
-                            reasoning_content = None
+                if background:
+                    if should_stream_text and chunk_content.strip():
+                        await msg.edit(content=chunk_content)
+                    else:
+                        # discord won't let us edit a message to be empty, so remove the placeholder instead
+                        await msg.delete()
 
-                        chunk_content += token_content
-                        response_content += token_content
-
-                        # if response content length exceeds chunk size, start a new chunk message
-                        if len(chunk_content) >= CHUNK_SIZE:
-                            # finalize current message
-                            msg = await msg.edit(content=chunk_content)
-
-                            msg = await self.send_to_main("...")
-                            chunk_content = ""
-
-                    # this checks if the timer has elapsed
-                    if (time.time() - timer) >= edit_interval:
-                        if reasoning_content:
-                            if self._chan.config.get("show_reasoning"):
-                                msg = await msg.edit(content=toolcalls_str+reasoning_content)
-                            elif msg.content != toolcalls_str+"thinking..":
-                                msg = await msg.edit(content=toolcalls_str+"thinking..")
-                        elif chunk_content.strip():
-                            msg = await msg.edit(content=chunk_content)
-
-                        timer = time.time()
-                except Exception as e:
-                    self._chan.log(self._chan.name, f"error: {core.detail_error(e)}")
-                    await self.send_to_main(f"✖ ERROR: {core.detail_error(e)}")
-
-            if background:
-                if should_stream_text and chunk_content.strip():
-                    await msg.edit(content=chunk_content)
+                elif should_stream_text:
+                    # do a final edit at the end
+                    if chunk_content.strip():
+                        msg = await msg.edit(content=chunk_content)
+                    else:
+                        await msg.delete()
                 else:
-                    # discord won't let us edit a message to be empty, so remove the placeholder instead
-                    await msg.delete()
+                    # apply the same logic as non-streaming mode
+                    if not response_content.strip():
+                        await msg.delete()
+                    elif len(response_content) < CHUNK_SIZE:
+                        msg = await msg.edit(content=response_content)
+                    else:
+                        offset = 0
+                        while offset < len(response_content):
+                            chunk = response_content[offset:(offset+CHUNK_SIZE)]
+                            if offset == 0:
+                                msg = await msg.edit(content=chunk)
+                            else:
+                                await self.send_to_main(chunk, message=source_message)
 
-            elif should_stream_text:
-                # do a final edit at the end
-                if chunk_content.strip():
-                    msg = await msg.edit(content=chunk_content)
-                else:
+                            offset += CHUNK_SIZE
+        except asyncio.CancelledError:
+            # the request was cancelled (e.g. via /stop, which bypasses the
+            # queue). a placeholder that never received real content - so a
+            # plain "processing" text or a queue label - is meaningless now,
+            # remove it; a half-streamed reply stays visible so the partial
+            # answer can still be read
+            if msg is not None and not response_content.strip() and not chunk_content.strip():
+                try:
                     await msg.delete()
-            else:
-                # apply the same logic as non-streaming mode
-                if not response_content.strip():
-                    await msg.delete()
-                elif len(response_content) < CHUNK_SIZE:
-                    msg = await msg.edit(content=response_content)
-                else:
-                    offset = 0
-                    while offset < len(response_content):
-                        chunk = response_content[offset:(offset+CHUNK_SIZE)]
-                        if offset == 0:
-                            msg = await msg.edit(content=chunk)
-                        else:
-                            await self.send_to_main(chunk, message=source_message)
-
-                        offset += CHUNK_SIZE
+                except BaseException:
+                    pass
+            raise
+        finally:
+            # always unregister the queue placeholder, even on cancellation
+            # (the applier's pruning would also sweep it, but this is exact)
+            if queue_record is not None:
+                self._drop_queue_record(chat_id, queue_record)
 
 
 # the openlumara channel that sends to/from the actual discord client
@@ -474,4 +609,17 @@ class DiscordBot(core.channel.Channel):
                 pass
             return
 
-        await bot.render_stream(stream)
+        await bot.render_stream(stream, chat_id=str(chat.get("id")) if chat is not None else None)
+
+    async def on_request_queue(self, chat_ids):
+        """called by the core api whenever the queue changes. hook tasks can
+        complete out of order (discord edits are slow and rate limited), so
+        they never edit directly: they deposit the latest snapshot and a
+        single applier task on the bot renders it"""
+        bot = getattr(self, "bot", None)
+        if bot is None:
+            return
+
+        bot._latest_queue = list(chat_ids or [])
+        if bot._queue_applier is None or bot._queue_applier.done():
+            bot._queue_applier = asyncio.get_running_loop().create_task(bot._queue_applier_loop())

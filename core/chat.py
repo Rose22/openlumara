@@ -26,6 +26,9 @@ class Chat:
         self._chain_idle = asyncio.Event()
         self._chain_idle.set()
 
+        # makes sure only one request can be sent at a time per chat
+        self._send_lock = asyncio.Lock()
+
         # start the "push queue" which handles messages that are pushed to chats without
         # the user first sending a message. this is what powers announcements and the like
         self.push_queue = asyncio.Queue()
@@ -229,13 +232,41 @@ class Chat:
             if not drained:
                 return
 
-        self._chain_idle.clear()
-        self.sending_message = True
+        # let interrupt-style commands like /stop bypass the queue
+        if isinstance(message, str):
+            _, cmd_name, _ = await self.channel.commands._extract_cmd(message)
+            if cmd_name and cmd_name.lower().strip() in self.channel.commands.INTERRUPT_COMMANDS:
+                return await self._send_inner(message, files=files, commands_authorized=commands_authorized, add_to_context=add_to_context, **kwargs)
+
+        # if interrupt is off, queue the message if another one is still being streamed.
+        # a real wait is registered with the api queue so channels can show
+        # the queued label; a free lock skips registration entirely
+        api = self.channel.manager.API
+        wait_handle = None
+        if self._send_lock.locked():
+            wait_handle = core.api.APIHandle(owner=self)
+            wait_handle.task = asyncio.current_task()
+            api.register_chat_wait(wait_handle)
         try:
-            return await self._send_inner(message, files=files, commands_authorized=commands_authorized, add_to_context=add_to_context, **kwargs)
+            await self._send_lock.acquire()
+        except BaseException:
+            if wait_handle is not None:
+                api.unregister_chat_wait(wait_handle)
+            raise
+        if wait_handle is not None:
+            api.unregister_chat_wait(wait_handle)
+        try:
+            if wait_handle is not None and wait_handle.cancelled:
+                return
+            self._chain_idle.clear()
+            self.sending_message = True
+            try:
+                return await self._send_inner(message, files=files, commands_authorized=commands_authorized, add_to_context=add_to_context, **kwargs)
+            finally:
+                self._chain_idle.set()
+                self.sending_message = False
         finally:
-            self._chain_idle.set()
-            self.sending_message = False
+            self._send_lock.release()
         
 
     async def _send_inner(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, **kwargs):
@@ -303,13 +334,33 @@ class Chat:
     async def send_stream(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, interrupt=False, **kwargs):
         """sends a message to the AI from within the current channel, streaming version"""
         if self.sending_message and interrupt:
-            if not interrupt:
-                self.channel.log(self.channel.name, "a message is already being sent")
-                return
             drained = await self.abort()
             if not drained:
                 return
 
+        # let interrupt-style commands like /stop bypass the queue
+        if isinstance(message, str):
+            _, cmd_name, _ = await self.channel.commands._extract_cmd(message)
+            if cmd_name and cmd_name.lower().strip() in self.channel.commands.INTERRUPT_COMMANDS:
+                async for token in self._send_stream_inner(message, files=files, commands_authorized=commands_authorized, add_to_context=add_to_context, **kwargs):
+                    yield token
+                return
+
+        # if interrupt is off, queue the message if another one is still being streamed
+        api = self.channel.manager.API
+        wait_handle = None
+        if self._send_lock.locked():
+            wait_handle = core.api.APIHandle(owner=self)
+            wait_handle.task = asyncio.current_task()
+            api.register_chat_wait(wait_handle)
+        try:
+            await self._send_lock.acquire()
+        except BaseException:
+            if wait_handle is not None:
+                api.unregister_chat_wait(wait_handle)
+            raise
+        if wait_handle is not None:
+            api.unregister_chat_wait(wait_handle)
 
         # reset push defer flag
         self._chain_idle.clear()
@@ -318,11 +369,14 @@ class Chat:
         self.sending_message = True
         
         try:
+            if wait_handle is not None and wait_handle.cancelled:
+                return
             async for token in self._send_stream_inner(message, files=files, commands_authorized=commands_authorized, add_to_context=add_to_context, use_tools=(not self.force_disable_tools), tools=self.override_tools, **kwargs):
                 yield token
         finally:
             self.sending_message = False
             self._chain_idle.set()
+            self._send_lock.release()
 
     async def _send_stream_inner(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, emit_user_message=True, **kwargs):
         # preprocessing (API connection logic, command processing, user message module hooks, etc)

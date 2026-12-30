@@ -8,6 +8,14 @@ import ssl
 import time
 import urllib.parse
 
+def request_queue_label(ahead):
+    """status text for a queued request"""
+    if ahead <= 0:
+        return "Queued: up next"
+    if ahead == 1:
+        return "Queued: 1 request pending"
+    return f"Queued: {ahead} requests pending"
+
 class APIHandle:
     """
     a handle for streams and API responses, used to handle concurrent requests
@@ -82,8 +90,9 @@ class APIClient():
         self._active_requests = []
         self._request_gate = None
         self._request_gate_limit = None
-        # requests that are past the gate right now
-        self._gate_held = 0
+        # requests standing in line, in arrival order.
+        # contains requests across chats and also queued requests within the same chat
+        self._gate_waiting = []
         self.connected = False
 
         self._messages = []
@@ -447,32 +456,56 @@ class APIClient():
 
     async def _gate_acquire(self, handle):
         """register the request's arrival, wait for a gate slot, then mark it
-        as running."""
+        as running. the waiting list doubles as the queue view for channels"""
         gate = self._get_request_gate()
 
         self._active_requests.append(handle)
+        self._gate_waiting.append(handle)
+        # track the consumer task while waiting so api.cancel() works
+        handle.task = asyncio.current_task()
         self._notify_request_queue()
         try:
             await gate.acquire()
         except BaseException:
+            if handle in self._gate_waiting:
+                self._gate_waiting.remove(handle)
             if handle in self._active_requests:
                 self._active_requests.remove(handle)
             self._notify_request_queue()
             raise
 
-        self._gate_held += 1
+        # slot granted, no longer standing in line
+        if handle in self._gate_waiting:
+            self._gate_waiting.remove(handle)
         self._notify_request_queue()
         return gate
 
     def _gate_release(self, gate):
-        self._gate_held -= 1
         gate.release()
+
+    def register_chat_wait(self, handle):
+        """register a request waiting on its chat's send lock (display only).
+        it has not reached the api gate yet, but it belongs in the queue view
+        so channels can show the queued label for same-chat waits too"""
+        self._active_requests.append(handle)
+        self._gate_waiting.append(handle)
+        self._notify_request_queue()
+
+    def unregister_chat_wait(self, handle):
+        """remove a chat-wait registration (lock acquired or wait cancelled)"""
+        removed = handle in self._gate_waiting
+        if removed:
+            self._gate_waiting.remove(handle)
+        if handle in self._active_requests:
+            self._active_requests.remove(handle)
+        if removed:
+            self._notify_request_queue()
 
     def _request_queue_snapshot(self):
         """chat_id of each request standing in line, in order"""
         return [
             str(handle.owner.get("id")) if callable(getattr(handle.owner, "get", None)) else None
-            for handle in self._active_requests[self._gate_held:]
+            for handle in self._gate_waiting
         ]
 
     def _notify_request_queue(self):
