@@ -353,9 +353,10 @@ async function handleWebSocketMessage(data) {
 
         case "request_queue":
             // full-state push of the api concurrency gate queue:
-            // [{chat_id, position, total}], empty array clears everything
-            stream.requestQueue = Array.isArray(data.queue) ? data.queue : [];
-            if (stream.queuedInfo(chat.selectedChat)) {
+            // {chat_id: "Queued: next in line"}; backend owns the label text.
+            // an empty object clears everything
+            stream.requestQueue = data.queued ?? {};
+            if (stream.requestQueue[chat.selectedChat]) {
                 await ui.scrollToBottom();
             }
             break;

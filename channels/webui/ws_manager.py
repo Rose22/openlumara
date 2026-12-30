@@ -26,8 +26,8 @@ class WebSocketManager:
         self._next_stream_id = 0
         self.stacks = {}
         self.pending_asks = {}
-        # mirror of the core api request gate queue: [{chat_id, position, total}]
-        self.request_queue = []
+        # mirror of the core's waiting line, keyed by chat: {chat_id: "Queued: 2nd of 3 in line"}
+        self.request_queue = {}
 
     def is_streaming_chat(self, chat_id):
         return chat_id is not None and chat_id in self.streaming_chat_ids
@@ -166,14 +166,32 @@ class WebSocketManager:
         except Exception as e:
             self.channel.log(self.channel.name, f"error pushing context update: {core.detail_error(e)}")
 
-    def set_request_queue(self, queue):
-        """store the core's request gate queue state and push it to all clients.
+    @staticmethod
+    def _ordinal(n):
+        if 11 <= n % 100 <= 13:
+            return f"{n}th"
+        return f"{n}" + {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+
+    def set_request_queue(self, chat_ids):
+        """store the core's waiting line and push it to all clients as labeled text.
         called by the channel's on_request_queue hook, which the core api calls
-        whenever a request enters or leaves the concurrency gate queue"""
-        self.request_queue = list(queue or [])
+        whenever a request enters or leaves the concurrency gate queue.
+        chat_ids is the ordered list of waiting chats (None = a request with no
+        chat, kept so positions stay honest); the labels are built here so the
+        frontend never has to compute queue text itself"""
+        queued = {}
+        chat_ids = list(chat_ids or [])
+        for index, chat_id in enumerate(chat_ids):
+            if not chat_id:
+                continue
+            if index == 0:
+                queued[chat_id] = "Queued: next in line"
+            else:
+                queued[chat_id] = f"Queued: {self._ordinal(index + 1)} of {len(chat_ids)} in line"
+        self.request_queue = queued
         try:
             loop = asyncio.get_running_loop()
-            loop.create_task(self.broadcast({"type": "request_queue", "queue": self.request_queue}))
+            loop.create_task(self.broadcast({"type": "request_queue", "queued": self.request_queue}))
         except RuntimeError:
             pass
 
@@ -253,7 +271,7 @@ class WebSocketManager:
             "chat_titles": await self.resolve_chat_titles(),
             "chat_states": dict(self.stream_states),
         })
-        await websocket.send_json({"type": "request_queue", "queue": self.request_queue})
+        await websocket.send_json({"type": "request_queue", "queued": self.request_queue})
         await self.send_chat_snapshot(websocket, chat_id)
 
     async def connect(self, websocket: fastapi.WebSocket):

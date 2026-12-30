@@ -238,7 +238,7 @@
     </template>
 
     <!-- typing indicator -->
-    <template x-if="($store.stream.state === 'message_sending' || $store.stream.state === 'message_received') && !$store.stream.queuedInfo($store.chat.selectedChat)">
+    <template x-if="($store.stream.state === 'message_sending' || $store.stream.state === 'message_received') && !$store.stream.queuedLabel($store.chat.selectedChat)">
         <div class="message-wrapper">
             <div class="typing-indicator" id="typing" aria-label="AI is typing" x-ignore>
                 <span></span><span></span><span></span>
@@ -247,11 +247,11 @@
     </template>
 
     <!-- queued request placeholder (api concurrency gate) -->
-    <template x-if="$store.stream.queuedInfo($store.chat.selectedChat) && ($store.stream.state === 'message_sending' || $store.stream.state === 'message_received')">
+    <template x-if="$store.stream.queuedLabel($store.chat.selectedChat) && ($store.stream.state === 'message_sending' || $store.stream.state === 'message_received')">
         <div class="message-wrapper">
             <div class="queued-indicator" aria-label="Message is queued">
                 <span class="queued-dot"></span>
-                <span x-text="$store.stream.queuedInfo($store.chat.selectedChat).label"></span>
+                <span x-text="$store.stream.queuedLabel($store.chat.selectedChat)"></span>
             </div>
         </div>
     </template>

@@ -429,11 +429,11 @@ Edit the config file for this, or use /config
             "content": message
         })
 
-    async def on_request_queue(self, queue):
+    async def on_request_queue(self, chat_ids):
         """called by the core api client whenever the concurrency gate queue
-        changes, with the full queue state: [ {chat_id, position, total}, ... ]
-        in fifo order"""
-        self.websocket_manager.set_request_queue(queue)
+        changes, with the ordered chat_ids of all waiting requests
+        (None = a request that belongs to no chat)"""
+        self.websocket_manager.set_request_queue(chat_ids)
 
     async def _resolve_prompt(self, event: dict):
         ws_mgr = self.websocket_manager

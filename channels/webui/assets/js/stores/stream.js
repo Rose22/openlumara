@@ -1,14 +1,3 @@
-function ordinal(n) {
-    const mod100 = n % 100;
-    if (mod100 >= 11 && mod100 <= 13) return n + 'th';
-    switch (n % 10) {
-        case 1: return n + 'st';
-        case 2: return n + 'nd';
-        case 3: return n + 'rd';
-        default: return n + 'th';
-    }
-}
-
 let STREAM_STORE = {
     state: 'idle',
     generation: 0,
@@ -46,16 +35,8 @@ let STREAM_STORE = {
         return Boolean(this.entryVisible[chatId]);
     },
 
-    queuedInfo(chatId) {
-        if (!chatId) return null;
-        const entry = (this.requestQueue ?? []).find(q => q && q.chat_id === chatId);
-        if (!entry) return null;
-        const position = Math.max(1, Number(entry.position) || 1);
-        const total = Math.max(position, Number(entry.total) || 1);
-        const label = total <= 1
-            ? 'Queued: next in line'
-            : `Queued: ${ordinal(position)} of ${total} in line`;
-        return { position, total, label };
+    queuedLabel(chatId) {
+        return (chatId && this.requestQueue[chatId]) || "";
     },
 
     // attach_step 0 == spawned before the parent's first step
@@ -77,10 +58,11 @@ let STREAM_STORE = {
     // queue of pending confirmation prompts ({id, prompt}), appended by the confirm ws event
     confirmQueue: [],
 
-    // api request gate queue: [{chat_id, position, total}], full-state pushes
-    // from the request_queue ws event. deliberately not touched by clear():
-    // the backend is the source of truth and re-syncs via the stream snapshot
-    requestQueue: [],
+    // api request gate queue: {chat_id: "Queued: 2nd of 3 in line"}, full-state
+    // pushes from the request_queue ws event; the backend builds the label text.
+    // deliberately not touched by clear(): the backend is the source of truth
+    // and re-syncs via the stream snapshot
+    requestQueue: {},
 
     // pending ui.wizard flow ({id, title, description, steps}), set by the wizard ws event
     pendingWizard: null,

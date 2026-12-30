@@ -82,6 +82,8 @@ class APIClient():
         self._active_requests = []
         self._request_gate = None
         self._request_gate_limit = None
+        # requests that are past the gate right now
+        self._gate_held = 0
         self.connected = False
 
         self._messages = []
@@ -443,6 +445,60 @@ class APIClient():
 
         return self._request_gate
 
+    async def _gate_acquire(self, handle):
+        """register the request's arrival, wait for a gate slot, then mark it
+        as running."""
+        gate = self._get_request_gate()
+
+        self._active_requests.append(handle)
+        self._notify_request_queue()
+        try:
+            await gate.acquire()
+        except BaseException:
+            if handle in self._active_requests:
+                self._active_requests.remove(handle)
+            self._notify_request_queue()
+            raise
+
+        self._gate_held += 1
+        self._notify_request_queue()
+        return gate
+
+    def _gate_release(self, gate):
+        self._gate_held -= 1
+        gate.release()
+
+    def _request_queue_snapshot(self):
+        """chat_id of each request standing in line, in order"""
+        return [
+            str(handle.owner.get("id")) if callable(getattr(handle.owner, "get", None)) else None
+            for handle in self._active_requests[self._gate_held:]
+        ]
+
+    def _notify_request_queue(self):
+        """fire-and-forget the current queue state to channels that implement on_request_queue"""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        snapshot = self._request_queue_snapshot()
+
+        for channel in getattr(self.manager, "channels", {}).values():
+            hook = getattr(channel, "on_request_queue", None)
+            if hook is None:
+                continue
+
+            async def _safe(hook=hook, snapshot=snapshot):
+                try:
+                    await hook(snapshot)
+                except Exception as e:
+                    self.manager.log("api", f"on_request_queue hook failed: {core.detail_error(e)}")
+
+            task = loop.create_task(_safe())
+            self.manager._async_tasks.add(task)
+            task.add_done_callback(self.manager._remove_async_task)
+
     # -------------------
     # Requests
     # -------------------
@@ -677,10 +733,7 @@ class APIClient():
 
         # concurrency n stuff
         handle = APIHandle(owner=owner)
-        self._active_requests.append(handle)
-
-        gate = self._get_request_gate()
-        await gate.acquire()
+        gate = await self._gate_acquire(handle)
 
         # this handles concurrent streams happening in the same chat
         # (such as when triggered by push_stream())
@@ -708,7 +761,7 @@ class APIClient():
             except Exception as e:
                 raise APIError("While processing response from AI", e) from e
         finally:
-            gate.release()
+            self._gate_release(gate)
             if handle in self._active_requests:
                 self._active_requests.remove(handle)
 
@@ -717,10 +770,7 @@ class APIClient():
 
         # concurrency n stuff
         handle = APIHandle(owner=owner)
-        self._active_requests.append(handle)
-
-        gate = self._get_request_gate()
-        await gate.acquire()
+        gate = await self._gate_acquire(handle)
         gate_released = False
 
         # this handles concurrent streams happening in the same chat
@@ -791,7 +841,7 @@ class APIClient():
                         self.manager.log("debug:stream", json.dumps(token, ensure_ascii=True))
 
                     if token.get("type") == "tool_calls" and not gate_released:
-                        gate.release()
+                        self._gate_release(gate)
                         gate_released = True
 
                     # let the channel calling send_stream() handle token processing
@@ -810,7 +860,7 @@ class APIClient():
                     response.close()
         finally:
             if not gate_released:
-                gate.release()
+                self._gate_release(gate)
             if handle in self._active_requests:
                 self._active_requests.remove(handle)
 
