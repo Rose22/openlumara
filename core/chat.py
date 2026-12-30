@@ -224,10 +224,7 @@ class Chat:
 
     async def send(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, interrupt=False, **kwargs):
         """sends a message to the AI from within the current channel"""
-        if self.sending_message:
-            if not interrupt:
-                self.channel.log(self.channel.name, "a message is already being sent")
-                return
+        if self.sending_message and interrupt:
             drained = await self.abort()
             if not drained:
                 return
@@ -305,7 +302,7 @@ class Chat:
 
     async def send_stream(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, interrupt=False, **kwargs):
         """sends a message to the AI from within the current channel, streaming version"""
-        if self.sending_message:
+        if self.sending_message and interrupt:
             if not interrupt:
                 self.channel.log(self.channel.name, "a message is already being sent")
                 return
