@@ -187,6 +187,27 @@
     transition: height 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
+#messages .turn .message.user:not(:has(.editing)) {
+    height: calc-size(auto, size);
+    width: calc-size(fit-content, size);
+    transform-origin: bottom right;
+    transition:
+        height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+        width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+        opacity 0.3s ease,
+        border-style 0.3s ease,
+        border-color 0.3s ease,
+        background-color 0.3s ease,
+        box-shadow 0.3s ease;
+    transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #messages .turn .message.user:not(:has(.editing)) {
+        transition: none;
+    }
+}
+
 #messages .turn .message-wrapper.user > .message-buttons {
     transition: opacity 0.2s ease, height 0.3s ease;
 }

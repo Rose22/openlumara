@@ -104,6 +104,7 @@ async function connectWebSocket() {
             const stream = Alpine.store('stream');
             releaseLiveTurn();
             await stream.clear();
+            Alpine.store('chat').clearPendingUserMessage();
 
             await scheduleWsReconnect();
         }
@@ -303,6 +304,38 @@ function updateChatPeek(data) {
     }
 }
 
+// the "calling <tool>" label on the sidebar stream cards. raw tool_call
+// tokens used to drive this; step snapshots carry the same tool calls and
+// arrive for background chats too, so the pills derive from the chain now.
+// a step without tool calls or a real final clears it, mirroring the old
+// content/reasoning token clearing.
+function updateChatToolName(data) {
+    if (data.chat_id == null || data.parent_id != null) return;
+    const stream = Alpine.store('stream');
+    const current = stream.chatToolNames[data.chat_id];
+
+    if (data.type === 'turn_step' && data.step) {
+        const first = (data.step.tool_calls ?? [])[0];
+        if (first && !first.function?.name) return; // name not resolved yet: leave the pill alone
+        const name = first?.function?.name;
+        if (name) {
+            if (name !== current) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
+            return;
+        }
+    } else if (data.type === 'turn_final') {
+        // an empty final is a retract: the chain keeps going, keep the pill
+        if (!(data.messages ?? []).length) return;
+    } else {
+        return;
+    }
+
+    if (current != null) {
+        const tn = { ...stream.chatToolNames };
+        delete tn[data.chat_id];
+        stream.chatToolNames = tn;
+    }
+}
+
 async function handleWebSocketMessage(data) {
     // we store all the stream-related data in an Alpine store
     const stream = Alpine.store("stream");
@@ -416,15 +449,29 @@ async function handleWebSocketMessage(data) {
             // this is now just here for a memory, this data type doesn't actually get broadcast anymore
             break;
 
+        // the message was accepted but is still being preprocessed (module
+        // hooks, context build): echo it right away with a pending bubble
+        // instead of waiting for the authoritative one
+        case "user_message_pending":
+            if (!belongsToActiveChat(data)) break;
+            chat.setPendingUserMessage(data.message);
+            await ui.forceScrollToBottom();
+            break;
+
         case "user_message_added":
             if (!belongsToActiveChat(data)) {
+                chat.clearPendingUserMessage();
                 await chat.reloadChats();
                 break;
             }
 
             const titleBefore = chat.chat?.title;
             stream.userMsg = data.message;
+            // holds the echo on screen until this reload lands the stored
+            // message, which may differ from what was typed (module hooks)
+            chat.supersedePendingUserMessage();
             await chat.queueReloadChat();
+            chat.clearPendingUserMessage();
             if ((chat.chat?.title ?? '') !== (titleBefore ?? '')) {
                 await chat.reloadChats();
             }
@@ -438,6 +485,7 @@ async function handleWebSocketMessage(data) {
         case "turn_step":
         case "turn_final": {
             updateChatPeek(data);
+            updateChatToolName(data);
             if (!belongsToActiveChat(data)) break;
 
             const { turn, nested } = ensureLaneTurn(stream, chat, data);
@@ -445,6 +493,12 @@ async function handleWebSocketMessage(data) {
             let grew = false;
             if (data_type === "turn_step") {
                 grew = applyStep(turn, data.step);
+                // root snapshot carrying a tool response: a tool is executing
+                // (the raw 'tool' token used to drive this sound)
+                if (data.parent_id == null &&
+                        (data.step.tool_calls ?? []).some(t => (t._metadata ?? {}).response != null)) {
+                    AudioManager.playProcessingSound();
+                }
                 if (data.step.is_cmd) {
                     await chat.reloadChats();
                     await chat.reloadCategories();
@@ -546,6 +600,12 @@ async function handleWebSocketMessage(data) {
             stream.modelLoad = null;
             AudioManager.stopProcessingSound();
             AudioManager.play("token");
+
+            // tool response chunks re-arm the processing sound between the
+            // sparse snapshots (the raw 'tool' token's old job)
+            if (data.parent_id == null && (delta.append || []).some(a => a.field === "tool_response")) {
+                AudioManager.playProcessingSound();
+            }
             if (!responseSoundPlayed) {
                 AudioManager.play("response_start");
                 responseSoundPlayed = true;
@@ -643,21 +703,14 @@ async function handleWebSocketMessage(data) {
             }
             break;
 
+        // control/data tokens only: displayable content, reasoning and tool
+        // traffic arrives as turn_step/final events, which now also drive the
+        // chat state, the tool pills and the tool-execution sound
         case "token":
             if (!belongsToActiveChat(data)) {
-                if (data.chat_id != null && data.parent_id == null && data_content) {
-                    if (data_content.type === "prompt_progress") {
-                        stream.chatProgress = { ...stream.chatProgress, [data.chat_id]: data_content.content };
-                    } else if (data_content.type === "tool_call_delta" || data_content.type === "tool_calls") {
-                        const name = data_content.tool_calls?.[0]?.function?.name;
-                        if (name) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
-                    } else if (data_content.type === "content" || data_content.type === "reasoning") {
-                        if (stream.chatToolNames[data.chat_id] != null) {
-                            const tn = { ...stream.chatToolNames };
-                            delete tn[data.chat_id];
-                            stream.chatToolNames = tn;
-                        }
-                    }
+                if (data.chat_id != null && data.parent_id == null &&
+                        data_content && data_content.type === "prompt_progress") {
+                    stream.chatProgress = { ...stream.chatProgress, [data.chat_id]: data_content.content };
                 }
                 break;
             }
@@ -676,10 +729,8 @@ async function handleWebSocketMessage(data) {
                     if (!chat.user_input && chat.last_user_input) {
                         chat.user_input = chat.last_user_input;
                     }
+                    chat.clearPendingUserMessage();
                     await chat.reloadChat();
-                    break;
-                case "tool":
-                    AudioManager.playProcessingSound();
                     break;
                 case "prompt_progress":
                     // prompt eval started, so any model-load progress is done
@@ -700,28 +751,6 @@ async function handleWebSocketMessage(data) {
                     break;
                 case "token_usage":
                     chat.currentTokenUsage = token_content;
-                    break;
-                case "tool_call_delta":
-                    stream.processing = {};
-                    stream.modelLoad = null;
-                    if (data.chat_id != null) {
-                        const name = token.tool_calls?.[0]?.function?.name;
-                        if (name) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
-                    }
-                    break;
-                case "tool_calls":
-                    if (data.chat_id != null) {
-                        const name = token.tool_calls?.[0]?.function?.name;
-                        if (name) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
-                    }
-                    break;
-                case "content":
-                case "reasoning":
-                    if (data.chat_id != null && stream.chatToolNames[data.chat_id] != null) {
-                        const tn = { ...stream.chatToolNames };
-                        delete tn[data.chat_id];
-                        stream.chatToolNames = tn;
-                    }
                     break;
             }
 
@@ -857,11 +886,20 @@ async function handleWebSocketMessage(data) {
 
             if (stream.generation !== gen) break;
 
+            // the turn is over, so the echo has done its job one way or the
+            // other (stored by now, or eaten by a module hook). this runs after
+            // the fold animation so nothing shifts underneath it, and the tail
+            // below is rebuilt from the authoritative stream.userMsg instead
+            chat.clearPendingUserMessage();
+
             const hist = chat.turnHistory;
             const hasLiveTail = hist.length > 0 && hist[hist.length - 1] && hist[hist.length - 1].live === true;
             const lastTurn = hist[hist.length - 1 - (hasLiveTail ? 1 : 0)];
+            // an echo still on screen counts as this message being shown: it has
+            // no index to match on, so without this the tail would double it up
             const userAlreadyShown = lastTurn && lastTurn.role === 'user' &&
-                stream.userMsg && lastTurn.messages?.[0]?.index === stream.userMsg.index;
+                (lastTurn.pending === true ||
+                    (stream.userMsg && lastTurn.messages?.[0]?.index === stream.userMsg.index));
 
             if (!userAlreadyShown && stream.userMsg) {
                 const userTurn = {"role": "user", "messages": [stream.userMsg]};

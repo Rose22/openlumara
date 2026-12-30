@@ -276,12 +276,6 @@
         &.pending {
             border: 1px dashed var(--border-user);
             opacity: 0.7;
-
-            .status {
-                font-size: 0.75rem;
-                color: var(--text-muted);
-                font-style: italic;
-            }
         }
 
         .msg-timestamp {

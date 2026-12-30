@@ -379,6 +379,8 @@ class Chat:
             self._send_lock.release()
 
     async def _send_stream_inner(self, message: str, files: list = None, commands_authorized=False, add_to_context=True, emit_user_message=True, **kwargs):
+        yield {"type": "user_message_pending", "content": message}
+
         # preprocessing (API connection logic, command processing, user message module hooks, etc)
         # this also adds the user's message to context, so we don't need to do that in this function
         processed = await self._send_preprocess(message, files, commands_authorized)

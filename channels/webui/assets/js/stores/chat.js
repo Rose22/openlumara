@@ -214,6 +214,8 @@ CHAT_STORE = {
     },
 
     turnHistory: [],
+    // provisional echo of a user message that is still being preprocessed
+    pendingUserTurn: null,
     turnStart: 0,
     totalTurns: 0,
     hasMoreOlder: false,
@@ -488,6 +490,7 @@ CHAT_STORE = {
         this.invalidateMarkerPositions();
 
         this.turnHistory = [];
+        this.pendingUserTurn = null;
         this.turnStart = 0;
         this.totalTurns = 0;
         this.hasMoreOlder = false;
@@ -501,7 +504,8 @@ CHAT_STORE = {
 
     windowSize() {
         const last = this.turnHistory[this.turnHistory.length - 1];
-        const loaded = this.turnHistory.length - (last && last.live === true ? 1 : 0);
+        const echoed = this.pendingUserTurn && this.turnHistory.includes(this.pendingUserTurn) ? 1 : 0;
+        const loaded = this.turnHistory.length - (last && last.live === true ? 1 : 0) - echoed;
         return Math.max(this.turnPageSize, loaded);
     },
 
@@ -524,6 +528,112 @@ CHAT_STORE = {
 
         this.totalTurns = total;
         this.hasMoreOlder = this.turnStart > 0;
+        this._reattachPendingUserTurn();
+    },
+
+    /* ----------------------
+     * pending user message echo
+     *
+     * the backend emits user_message_pending the moment a message is accepted,
+     * and the authoritative user_message once preprocessing settled it (module
+     * hooks are allowed to rewrite the content). in between, reloads rebuild
+     * turnHistory from the server page - which does not carry the message yet -
+     * so the echo is re-attached after every page merge, and dropped the moment
+     * the server page does carry it.
+     * ----------------------- */
+    _pendingText(content) {
+        if (typeof content === 'string') return content;
+
+        if (Array.isArray(content)) {
+            return content
+                .filter(block => block && typeof block.text === 'string')
+                .map(block => block.text)
+                .join('\n\n');
+        }
+
+        if (content && typeof content === 'object') {
+            const inner = content.content ?? content.text ?? '';
+            return typeof inner === 'string' ? inner : this._pendingText(inner);
+        }
+
+        return '';
+    },
+
+    setPendingUserMessage(content) {
+        // a new send replaces an echo that never got confirmed
+        this.clearPendingUserMessage();
+
+        // the newest real user turn as it stands right now: the echo is only
+        // superseded when the server page gains a *newer* one, otherwise sending
+        // the same text twice in a row would consider the previous message the
+        // real one. keep the absolute index, not the object: a reload can rebuild
+        // turn history from fresh objects with the same content
+        let baselineIndex = null;
+        for (let i = this.turnHistory.length - 1; i >= 0; i--) {
+            const turn = this.turnHistory[i];
+            if (turn && turn.role === 'user' && turn.pending !== true && turn.live !== true) {
+                baselineIndex = this.turnStart + i;
+                break;
+            }
+        }
+
+        this.pendingUserTurn = {
+            role: 'user',
+            pending: true,
+            first_message_index: -1,
+            baselineIndex: baselineIndex,
+            messages: [{ role: 'user', content: this._pendingText(content) }]
+        };
+
+        this._reattachPendingUserTurn();
+    },
+
+    _reattachPendingUserTurn() {
+        const pending = this.pendingUserTurn;
+        if (!pending || pending.superseded === true) return;
+
+        const index = this.turnHistory.indexOf(pending);
+
+        // newest user turn the server knows about, the echo excluded
+        let newest = null;
+        let newestIndex = -1;
+        for (let i = this.turnHistory.length - 1; i >= 0; i--) {
+            const turn = this.turnHistory[i];
+            if (turn === pending || !turn || turn.role !== 'user' || turn.live === true) continue;
+            newest = turn;
+            newestIndex = this.turnStart + i;
+            break;
+        }
+
+        if (newest && (pending.baselineIndex == null || newestIndex > pending.baselineIndex) &&
+                (newest.messages?.[0]?.content ?? '') === (pending.messages?.[0]?.content ?? '')) {
+            // the real message arrived: replace the echo instead of doubling up
+            if (index >= 0) this.turnHistory.splice(index, 1);
+            this.pendingUserTurn = null;
+            return;
+        }
+
+        if (index >= 0) return;
+
+        // sits above the live assistant turn the stream is building
+        const last = this.turnHistory[this.turnHistory.length - 1];
+        if (last && last.live === true) this.turnHistory.splice(this.turnHistory.length - 1, 0, pending);
+        else this.turnHistory.push(pending);
+    },
+
+    // the authoritative user_message has arrived: stop re-attaching the echo,
+    // but keep it on screen until the reload carrying the real message landed
+    supersedePendingUserMessage() {
+        if (this.pendingUserTurn) this.pendingUserTurn.superseded = true;
+    },
+
+    clearPendingUserMessage() {
+        const pending = this.pendingUserTurn;
+        this.pendingUserTurn = null;
+        if (!pending) return;
+
+        const index = this.turnHistory.indexOf(pending);
+        if (index >= 0) this.turnHistory.splice(index, 1);
     },
 
     async loadOlderTurns() {
@@ -573,6 +683,7 @@ CHAT_STORE = {
         if (keepCount === 0) this.turnStart = result.start;
         this.totalTurns = result.total;
         this.hasMoreOlder = this.turnStart > 0;
+        this._reattachPendingUserTurn();
     },
 
     loadOlderTurnsFromIntersect() {

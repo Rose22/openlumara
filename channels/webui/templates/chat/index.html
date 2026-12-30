@@ -60,12 +60,16 @@
 
             <!-- user turn (always one message) -->
             <template x-if="turn.role === 'user'">
-                <div class="message-wrapper user" x-data="{ get message() { return turn.messages[0] }, msgMenu: { open: false, top: 0, left: 0 }, openMsgMenu(x, y) { this.msgMenu.left = Math.max(8, Math.min(x, window.innerWidth - 220)); this.msgMenu.top = Math.min(y, window.innerHeight - 220); this.msgMenu.open = true; } }">
+                <div class="message-wrapper user" x-data="{ get message() { return turn.messages[0] }, msgMenu: { open: false, top: 0, left: 0 }, openMsgMenu(x, y) { if (turn.pending === true) return; this.msgMenu.left = Math.max(8, Math.min(x, window.innerWidth - 220)); this.msgMenu.top = Math.min(y, window.innerHeight - 220); this.msgMenu.open = true; } }">
                     <div class="message user"
+                        :class="{ pending: turn.pending === true }"
                         x-long-press
                         @long-press="window.dispatchEvent(new CustomEvent('msg-menu-opening')); openMsgMenu($event.detail.x, $event.detail.y + 32)"
                         @contextmenu.prevent="window.dispatchEvent(new CustomEvent('msg-menu-opening')); openMsgMenu($event.clientX, $event.clientY)">
                         {% include 'chat/turns/user.html' %}
+                        <!-- provisional echo of a message that is still being
+                             preprocessed: dashed border only, cleared by the
+                             authoritative user_message event -->
                         <div x-data="{ get targetIndex() { return turn.first_message_index } }" class="fullwidth">
                         </div>
                         {% include 'chat/message_timestamp.html' %}
@@ -239,8 +243,10 @@
         </div>
     </template>
 
-    <!-- typing indicator -->
-    <template x-if="($store.stream.state === 'message_sending' || $store.stream.state === 'message_received') && !$store.stream.queuedLabel($store.chat.selectedChat)">
+    <!-- typing indicator: shown from send until the first root step/control
+         token moves the state (thinking/streaming/calling_tools/processing).
+         nested lanes that render early (/compress) unstick it server-side too -->
+    <template x-if="$store.stream.state === 'message_sending' && !$store.stream.queuedLabel($store.chat.selectedChat)">
         <div class="message-wrapper">
             <div class="typing-indicator" id="typing" aria-label="AI is typing" x-ignore>
                 <span></span><span></span><span></span>
@@ -249,7 +255,7 @@
     </template>
 
     <!-- queued request placeholder (api concurrency gate) -->
-    <template x-if="$store.stream.queuedLabel($store.chat.selectedChat) && ($store.stream.state === 'message_sending' || $store.stream.state === 'message_received')">
+    <template x-if="$store.stream.queuedLabel($store.chat.selectedChat) && $store.stream.state === 'message_sending'">
         <div class="message-wrapper">
             <div class="queued-indicator" aria-label="Message is queued">
                 <span class="queued-dot"></span>

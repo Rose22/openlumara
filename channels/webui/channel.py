@@ -534,6 +534,25 @@ Edit the config file for this, or use /config
                             except Exception as e:
                                 self.log(self.name, f"error sending user message: {core.detail_error(e)}")
                                 return
+                        case "user_message_pending":
+                            # emitted before preprocessing: the message was
+                            # accepted, so echo it immediately instead of making
+                            # the UI wait on the context build. the authoritative
+                            # user_message token further down replaces the echo
+                            # once preprocessing settled the final content
+                            # (module hooks are allowed to rewrite it).
+                            # not forwarded as a generic token on purpose: that
+                            # would run the `case _` branch and fire
+                            # user_message_confirmed before the message is even
+                            # in the store
+                            await self.websocket_manager.set_stream_state("message_sending", chat_id)
+                            pending_payload = payload.get("content") or {}
+                            await self.websocket_manager.broadcast({
+                                "type": "user_message_pending",
+                                "chat_id": chat_id,
+                                "message": pending_payload.get("content"),
+                            })
+                            continue
                         case "error":
                             await self.websocket_manager.set_stream_state("idle", chat_id)
 
@@ -562,25 +581,23 @@ Edit the config file for this, or use /config
                                     "index": index,
                                     "chat_id": chat_id,
                                 })
-                                await self.websocket_manager.set_stream_state("message_received", chat_id)
+
+                            # displayable token types (content, reasoning, tool
+                            # calls) render through step/final events, and the
+                            # chat state derives from those steps: forwarding
+                            # the raw payload would ship the same text a second
+                            # time next to the deltas. only control/data tokens
+                            # keep the raw path
+                            if token_type not in ("prompt_progress", "model_load_progress", "token_usage"):
+                                continue
 
                             push_context_size = False
                             match token_type:
-                                case "reasoning":
-                                    await self.websocket_manager.set_stream_state("thinking", chat_id)
-                                case "content":
-                                    await self.websocket_manager.set_stream_state("streaming", chat_id)
                                 case "prompt_progress":
                                     if self.websocket_manager.get_stream_state(chat_id) != "processing_tools":
                                         await self.websocket_manager.set_stream_state("processing", chat_id)
                                 case "model_load_progress":
                                     await self.websocket_manager.set_stream_state("processing", chat_id)
-                                case "tool":
-                                    await self.websocket_manager.set_stream_state("processing_tools", chat_id)
-                                case "tool_call_delta":
-                                    await self.websocket_manager.set_stream_state("calling_tools", chat_id)
-                                case "tool_calls":
-                                    await self.websocket_manager.set_stream_state("calling_tools", chat_id)
                                 case "token_usage":
                                     push_context_size = True
 
@@ -608,6 +625,14 @@ Edit the config file for this, or use /config
 
                     self.websocket_manager.record_step_snapshot(stream_id, step)
 
+                    # the chat state follows the rendered root chain; nested
+                    # lanes never drive it, they can only unstick a root that
+                    # hasn't produced anything yet
+                    if is_root:
+                        await self._apply_step_state(chat_id, step)
+                    else:
+                        await self._unstick_message_sending(chat_id)
+
                     await self.websocket_manager.broadcast({
                         "type": "turn_step",
                         "step": step,
@@ -617,6 +642,18 @@ Edit the config file for this, or use /config
                 elif event.get("type") == "final":
                     messages = payload.get("content") or []
                     self.websocket_manager.record_final_snapshot(stream_id, messages)
+
+                    # a provisional final with content means the model is
+                    # writing the answer; an empty list is a retract, and the
+                    # step that caught the folded content already set the state
+                    if is_root:
+                        if messages:
+                            await self.websocket_manager.set_stream_state("streaming", chat_id)
+                    elif messages:
+                        # compaction lanes are pure content: they can render
+                        # finals without ever emitting a step, so they need
+                        # the unstick here too
+                        await self._unstick_message_sending(chat_id)
 
                     await self.websocket_manager.broadcast({
                         "type": "turn_final",
@@ -666,6 +703,49 @@ Edit the config file for this, or use /config
                     "stream_id": stream_id,
                     "chat_id": chat_id,
                 })
+
+    async def _apply_step_state(self, chat_id, step: dict):
+        """derive the chat stream state from a rendered root-chain step.
+
+        the old machine read raw content/reasoning/tool tokens and could drift
+        from what the chain actually showed (steps are the single source of
+        truth now). control tokens that fire before any step exists - model
+        load, prompt progress - still drive 'processing' from the raw path in
+        on_stream; this fills in the per-step states:
+
+          thinking         reasoning is live, nothing else pending
+          calling_tools    tool calls exist, none has returned yet (args
+                           streaming and/or calls silently executing)
+          processing_tools at least one call has started returning
+          streaming        a content-bearing step (cmd push, retracted final)
+        """
+        tool_calls = step.get("tool_calls") or []
+
+        if tool_calls:
+            # first response chunk flips calling -> processing, mirroring the
+            # old tool_call_delta/tool token mapping. while no call has a
+            # response the step can't tell streamed args from silent execution,
+            # and the old machine showed calling_tools in both cases too
+            responded = any((t.get("_metadata") or {}).get("response") is not None
+                            for t in tool_calls)
+            await self.websocket_manager.set_stream_state(
+                "processing_tools" if responded else "calling_tools", chat_id)
+        elif step.get("reasoning_live"):
+            # live thought wins even on a step with older folded content
+            await self.websocket_manager.set_stream_state("thinking", chat_id)
+        elif step.get("content"):
+            # a visible content step without tools (cmd push or retracted final)
+            await self.websocket_manager.set_stream_state("streaming", chat_id)
+
+    async def _unstick_message_sending(self, chat_id):
+        # a nested lane rendering while the root chain has produced nothing
+        # yet (/compress: the compaction lane streams during the command turn,
+        # which only folds into the chain once the command returns). flip the
+        # stuck pre-first-token state so the typing dots give way to real
+        # work. gated on message_sending: a live root's state is never
+        # overwritten by a lane.
+        if self.websocket_manager.get_stream_state(chat_id) == "message_sending":
+            await self.websocket_manager.set_stream_state("thinking", chat_id)
 
     def on_log(self, category, message):
         if not hasattr(self, 'websocket_manager'):
