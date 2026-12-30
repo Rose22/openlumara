@@ -58,8 +58,9 @@ let STREAM_STORE = {
     // queue of pending confirmation prompts ({id, prompt}), appended by the confirm ws event
     confirmQueue: [],
 
-    // api request gate queue: {chat_id: "Queued: 2nd of 3 in line"}, full-state
-    // pushes from the request_queue ws event; the backend builds the label text.
+    // api request gate queue: {chat_id: "Queued: 2 requests pending"},
+    // full-state pushes from the request_queue ws event; the backend builds the
+    // label text.
     // deliberately not touched by clear(): the backend is the source of truth
     // and re-syncs via the stream snapshot
     requestQueue: {},

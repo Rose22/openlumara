@@ -353,7 +353,7 @@ async function handleWebSocketMessage(data) {
 
         case "request_queue":
             // full-state push of the api concurrency gate queue:
-            // {chat_id: "Queued: next in line"}; backend owns the label text.
+            // {chat_id: "Queued: 2 requests pending"}; backend owns the text.
             // an empty object clears everything
             stream.requestQueue = data.queued ?? {};
             if (stream.requestQueue[chat.selectedChat]) {
