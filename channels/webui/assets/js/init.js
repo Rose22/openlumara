@@ -10,7 +10,7 @@ document.addEventListener('contextmenu', (event) => event.preventDefault(), true
 history.pushState(null, '', location.href);
 window.addEventListener('popstate', () => history.pushState(null, '', location.href));
 
-document.addEventListener('alpine:init', async () => {
+async function initializeOpenLumara() {
     Alpine.store("system", SYSTEM_STORE);
     Alpine.store("ui", UI_STORE);
     Alpine.store("settings", SETTINGS_STORE);
@@ -118,4 +118,15 @@ document.addEventListener('alpine:init', async () => {
     document.getElementById('user-input')?.focus();
 
     await registerKeyboardShortcuts();
+}
+
+document.addEventListener('alpine:init', async () => {
+    try {
+        await initializeOpenLumara();
+    } catch (error) {
+        console.error('OpenLumara initialization failed:', error);
+        window.hidePageLoader?.();
+    } finally {
+        Alpine.nextTick(() => window.hidePageLoader?.());
+    }
 });
