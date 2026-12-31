@@ -853,7 +853,7 @@ CHAT_STORE = {
     /*
      * opens a chat at its end without ever showing the top of it first
      */
-    async anchorToBottom() {
+    async anchorToBottom(beforeReveal = null) {
         const ui = Alpine.store('ui');
         const el = document.getElementById('messages');
 
@@ -870,6 +870,7 @@ CHAT_STORE = {
             await ui.forceScrollToBottom();
 
             this.recomputePromptPin();
+            if (beforeReveal) beforeReveal();
         } finally {
             el.classList.remove('anchor-hidden');
         }
@@ -1138,8 +1139,7 @@ CHAT_STORE = {
                 await this.reloadCategories();
                 await this.reloadChats(true);
             }
-            await this.anchorToBottom();
-            this.staggerTurnEntry(previous, chatId);
+            await this.anchorToBottom(() => this.staggerTurnEntry(previous, chatId));
             await this.ensureChatVisible(chatId);
 
             await simpleSocketSend({ type: 'attach_stream', chat_id: chatId });
