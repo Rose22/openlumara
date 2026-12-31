@@ -980,10 +980,10 @@ CHAT_STORE = {
         _turnStaggerBlocks = [];
     },
 
-    staggerTurnEntry(previous, chatId) {
+    staggerTurnEntry(previous, chatId, force = false) {
         if (this.selectedChat !== chatId) return;
         this.clearTurnEntryStagger();
-        if (!previous || previous === chatId
+        if (((!previous || previous === chatId) && !force)
             || window.animationPreferences?.isEnabled() === false
             || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             return;
@@ -1120,7 +1120,11 @@ CHAT_STORE = {
         };
 
         this.chatSwitchLoading = false;
-        if (!previous || previous === targetId()) {
+        const fromEmpty = !previous;
+        // same chat reselected, or a no-settle caller (new chat) with nothing to slide in
+        // from: just load it, no transition. new chat auto-created from the empty state on
+        // send lands here too, which is why it must stay animation-free.
+        if (previous === targetId() || (fromEmpty && !settle)) {
             const result = await load();
             if (result && isCurrent()) await update(result);
             if (result && settle && isCurrent()) await settle();
@@ -1144,6 +1148,10 @@ CHAT_STORE = {
         timer = setTimeout(() => {
             const id = targetId();
             if (settled || !isCurrent() || !id || id === previous) return;
+            if (fromEmpty) {
+                this.chatSwitchLoading = true;
+                return;
+            }
             loadingTransition = this.runChatCarousel(async () => {
                 if (!isCurrent()) return;
                 this.chatSwitchLoading = true;
@@ -1163,17 +1171,26 @@ CHAT_STORE = {
                         if (!isCurrent()) return;
                         await update(result);
                     }, previous, targetId(), false, true);
-                } else if (this.chatSwitchLoading) {
-                    // loader is up so the messages stay hidden; render + settle OUTSIDE a
-                    // view transition (a pending transition freezes the page). then reveal on
-                    // the live dom: clearing the loader and arming the stagger in the same tick
-                    // makes the turns bubble in bottom-first the instant loading finishes.
-                    await update(result);
-                    if (!isCurrent()) return;
-                    await settle();
-                    if (!isCurrent()) return;
-                    this.chatSwitchLoading = false;
-                    this.staggerTurnEntry(previous, targetId());
+                } else if (fromEmpty || this.chatSwitchLoading) {
+                    // loader up (or nothing to slide from, so we raise our own cover).
+                    // render + settle OUTSIDE a view transition (a pending one freezes the
+                    // page); a fast load from empty has no loader so hide with anchor-hidden.
+                    // then reveal on the live dom: clearing the loader and arming the stagger
+                    // in the same tick bubbles the turns in bottom-first once loading is done.
+                    const el = document.getElementById('messages');
+                    const hide = el && !this.chatSwitchLoading;
+                    if (hide) el.classList.add('anchor-hidden');
+                    try {
+                        await update(result);
+                        if (!isCurrent()) return;
+                        await settle();
+                        if (!isCurrent()) return;
+                        this.chatSwitchLoading = false;
+                        this.staggerTurnEntry(previous, targetId(), true);
+                        await Alpine.nextTick();
+                    } finally {
+                        if (hide) el.classList.remove('anchor-hidden');
+                    }
                 } else {
                     await this.runChatCarousel(async () => {
                         if (!isCurrent()) return;
