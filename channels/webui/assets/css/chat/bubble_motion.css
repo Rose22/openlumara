@@ -13,6 +13,36 @@
         animation: bubble-leave 200ms ease-in var(--bubble-delay, 0ms) forwards;
         pointer-events: none;
     }
+
+    #messages .typing-indicator {
+        transform-origin: bottom left;
+        animation: bubble-enter 380ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .pp-enter,
+    .pp-leave {
+        transition: opacity 480ms cubic-bezier(0.16, 1, 0.3, 1), transform 480ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .pp-enter-start {
+        opacity: 0;
+        transform: translateX(-28px);
+    }
+
+    .pp-enter-end {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    .pp-leave-start {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    .pp-leave-end {
+        opacity: 0;
+        transform: translateX(28px);
+    }
 }
 
 @keyframes bubble-enter {

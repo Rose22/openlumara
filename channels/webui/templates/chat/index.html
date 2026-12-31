@@ -268,12 +268,12 @@
     </template>
 
     <!-- prompt processing indicator (works with llama.cpp and derivatives) -->
-    <template x-if="$store.stream.state === 'processing'">
-        <div class="message-wrapper">
-            {% set pp_variant = 'prompt' %}
-            {% include 'chat/prompt_processing.html' %}
-        </div>
-    </template>
+    <div class="message-wrapper" x-cloak x-show="$store.stream.state === 'processing'"
+         x-transition:enter="pp-enter" x-transition:enter-start="pp-enter-start" x-transition:enter-end="pp-enter-end"
+         x-transition:leave="pp-leave" x-transition:leave-start="pp-leave-start" x-transition:leave-end="pp-leave-end">
+        {% set pp_variant = 'prompt' %}
+        {% include 'chat/prompt_processing.html' %}
+    </div>
 
     {{ extension_slot("below_chat_history") }}
 </div>
