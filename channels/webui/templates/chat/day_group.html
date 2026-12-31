@@ -10,8 +10,8 @@
     </button>
 
     <template x-if="!({{ dg_collapsed }})">
-        <div class="day-chats" x-animate.duration.150ms>
-            <template x-for="chat in group.chats" :key="chat.id">
+        <div class="day-chats">
+            <template x-for="(chat, i) in group.chats" :key="chat.id">
                 {% include 'chat/list_item.html' %}
             </template>
             {% if dg_loader | default(false) %}

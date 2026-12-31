@@ -1,4 +1,13 @@
 @media (prefers-reduced-motion: no-preference) {
+    #messages .turn-block.turn-load-in .turn {
+        transform-origin: bottom left;
+        animation: bubble-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) var(--turn-load-delay, 0ms) backwards;
+    }
+
+    #messages .turn-block.turn-load-in .turn:has(> .message-wrapper.user) {
+        transform-origin: bottom right;
+    }
+
     #messages .turn-block.bubble-enter .turn {
         transform-origin: bottom left;
         animation: bubble-enter 380ms cubic-bezier(0.16, 1, 0.3, 1);

@@ -869,6 +869,17 @@ CHAT_STORE = {
         }
     },
 
+    staggerTurnEntry() {
+        const blocks = Array.from(document.querySelectorAll('#messages .turn-block'));
+        const last = blocks.length - 1;
+        blocks.forEach((block, idx) => {
+            block.classList.remove('turn-load-in');
+            block.style.setProperty('--turn-load-delay', `${Math.min((last - idx) * 24, 360)}ms`);
+        });
+        void document.body.offsetHeight;
+        blocks.forEach((block) => block.classList.add('turn-load-in'));
+    },
+
     async loadChat(chatId) {
         this.clearChatSelection();
         if (this.selectedChat === chatId || this._switchingTo === chatId) { return; }
@@ -918,6 +929,7 @@ CHAT_STORE = {
             }
 
             await this.anchorToBottom();
+            this.staggerTurnEntry();
             await this.ensureChatVisible(chatId);
 
             await simpleSocketSend({ type: 'attach_stream', chat_id: chatId });
