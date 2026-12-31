@@ -5,7 +5,8 @@
         renameValue: '',
         menuOpen: false,
         menuTop: 0,
-        menuLeft: 0
+        menuLeft: 0,
+        staggerIn: !$store.chat.staggerSeenChats.has(chat.id)
     }, peekVisibilityData(chat.id))"
     @contextmenu.prevent="$store.chat.menuSelectChat(chat.id); window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
     x-long-press
@@ -18,7 +19,8 @@
         'active': chat.id === $store.chat.selectedChat,
         'selected': $store.chat.isChatSelected(chat.id),
         'renaming': renaming,
-        'is-streaming': $store.stream.isStreamingChat(chat.id)
+        'is-streaming': $store.stream.isStreamingChat(chat.id),
+        'stagger-in': staggerIn
     }"
     @click="
         if (!renaming) {
@@ -33,7 +35,8 @@
             }
         }
     "
-    x-init="initPeek($el)"
+    @animationend.self="if ($event.animationName === 'chat-item-in') { staggerIn = false; }"
+    x-init="initPeek($el); $store.chat.staggerSeenChats.add(chat.id)"
 >
     <div>
         <div class="title-row">

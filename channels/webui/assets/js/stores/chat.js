@@ -78,6 +78,7 @@ function peekFitLine(line, ctx, maxWidth, ellipsisWidth) {
 
 CHAT_STORE = {
     dayGroups: [],
+    staggerSeenChats: new Set(),
     chatLimit: 10,
 
     serverRevision: null,
@@ -1135,33 +1136,38 @@ CHAT_STORE = {
 
         const incoming = groupList ?? [];
 
-        const sameStructure = this.dayGroups.length > 0 &&
-            this.dayGroups.length === incoming.length &&
-            this.dayGroups.every((g, i) => g.key === incoming[i].key && g.count === incoming[i].count);
+        const previousGroups = new Map(this.dayGroups.map(g => [g.key, g]));
 
-        if (sameStructure) {
-            for (const g of this.dayGroups) {
-                const touched = g.key === this.todayKey() ||
-                    g.chats.some(c => c.id === this.selectedChat);
-                if (!touched) continue;
-
-                g.swapNext = true;
-                g.offset = 0;
-                g.hasMore = g.count > 0;
-                g.loaded = false;
+        this.dayGroups = incoming.map(g => {
+            const previous = previousGroups.get(g.key);
+            if (!previous) {
+                return {
+                    key: g.key,
+                    label: g.label,
+                    count: g.count,
+                    chats: [],
+                    offset: 0,
+                    hasMore: g.count > 0,
+                    loading: false,
+                    loaded: false
+                };
             }
-        } else {
-            this.dayGroups = incoming.map(g => ({
-                key: g.key,
-                label: g.label,
-                count: g.count,
-                chats: [],
-                offset: 0,
-                hasMore: g.count > 0,
-                loading: false,
-                loaded: false
-            }));
-        }
+
+            const countChanged = previous.count !== g.count;
+            previous.label = g.label;
+            previous.count = g.count;
+
+            const touched = countChanged || g.key === this.todayKey() ||
+                previous.chats.some(c => c.id === this.selectedChat);
+            if (touched) {
+                previous.swapNext = true;
+                previous.offset = 0;
+                previous.hasMore = g.count > 0;
+                previous.loaded = false;
+            }
+
+            return previous;
+        });
 
         const needsFetch = g => !g.loaded && g.hasMore &&
             !this.isGroupCollapsed(g) && this.groupTab(g.key) === this.timeTab;
@@ -1171,8 +1177,10 @@ CHAT_STORE = {
         );
 
         await Alpine.nextTick();
+        const canFill = g => g.hasMore &&
+            !this.isGroupCollapsed(g) && this.groupTab(g.key) === this.timeTab;
         await Promise.all(
-            this.dayGroups.filter(needsFetch).map(g => this.ensureDayChatsFilled(g))
+            this.dayGroups.filter(canFill).map(g => this.ensureDayChatsFilled(g))
         );
 
         await this.loadCustomChats();
@@ -1246,7 +1254,8 @@ CHAT_STORE = {
 
         if (!result) { group.hasMore = false; return false; }
 
-        if (group.swapNext) {
+        const swapped = group.swapNext;
+        if (swapped) {
             group.swapNext = false;
             group.chats = result.messages;
         } else {
@@ -1256,7 +1265,7 @@ CHAT_STORE = {
         group.hasMore = result.has_more;
         group.loaded = true;
 
-        return group.chats.length > before;
+        return swapped || group.chats.length > before;
     },
 
     setSearchInContent(on) {
