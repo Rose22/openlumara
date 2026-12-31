@@ -981,12 +981,13 @@ CHAT_STORE = {
             return;
         }
 
-        if (waitForFinish) {
-            try {
+        try {
+            await transition.ready;
+            if (waitForFinish) {
                 await transition.finished;
-            } catch (err) {
-                if (err?.name !== 'AbortError') throw err;
             }
+        } catch (err) {
+            if (err?.name !== 'AbortError') throw err;
         }
     },
 
