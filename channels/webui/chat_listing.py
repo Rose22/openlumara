@@ -186,7 +186,9 @@ def _message_text(message):
 def latest_snippet(chat_obj, limit=140):
     """text of the newest non-tool message, for sidebar service previews"""
     try:
-        turns = chat_obj.messages.get()
+        # .data is already loaded by channel.chats.get(); Messages.get() is async and
+        # just returns self.data anyway, so reading it directly avoids an un-awaited coroutine
+        turns = chat_obj.messages.data
     except Exception:
         return ""
 
