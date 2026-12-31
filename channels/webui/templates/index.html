@@ -187,6 +187,19 @@
              same-origin /api requests. X-OpenLumara protects the API endpoints from being hit by simple GET requests using malicious injected markdown.
  			 must load before every other script. -->
         <script src="{{ url_for('assets', path='js/services/fetch_gate.js') }}"></script>
+        <script>
+            (() => {
+                try {
+                    if (localStorage.getItem('themeMode') === 'light') {
+                        const root = document.documentElement;
+                        root.style.setProperty('--bg-primary', '#fafafa');
+                        root.style.setProperty('--text-primary', '#18181b');
+                        root.style.setProperty('--accent', '#3f3f46');
+                        root.style.setProperty('--border-color', '#e4e4e7');
+                    }
+                } catch (e) {}
+            })();
+        </script>
         <link rel="manifest" href="/manifest.json" />
 
         <!-- 
