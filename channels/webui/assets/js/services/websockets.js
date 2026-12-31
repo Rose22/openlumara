@@ -277,6 +277,22 @@ function releaseLiveTurn() {
     }
 }
 
+// a new user message ends the stream that owned the live turn (it was aborted
+// before the new send's events started flowing). while the turn stays live,
+// mergeTurnPage keeps re-attaching it behind the newest user turn and the reload
+// brings a stored copy of the same chain along: the chain shows up twice
+function closeInterruptedLiveTurn() {
+    const stream = Alpine.store('stream');
+    const turn = stream.turn;
+
+    if (!turn || turn.live !== true) return;
+
+    settleSteps(turn);
+    turn.live = false;
+    stream.turn = [];
+    stream.nestedChains = {};
+}
+
 function belongsToActiveChat(data) {
     return data.chat_id == null || data.chat_id === Alpine.store('chat').selectedChat;
 }
@@ -454,6 +470,7 @@ async function handleWebSocketMessage(data) {
         // instead of waiting for the authoritative one
         case "user_message_pending":
             if (!belongsToActiveChat(data)) break;
+            closeInterruptedLiveTurn();
             chat.setPendingUserMessage(data.message);
             await ui.forceScrollToBottom();
             break;
@@ -464,6 +481,8 @@ async function handleWebSocketMessage(data) {
                 await chat.reloadChats();
                 break;
             }
+
+            closeInterruptedLiveTurn();
 
             const titleBefore = chat.chat?.title;
             stream.userMsg = data.message;

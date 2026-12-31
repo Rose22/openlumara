@@ -171,7 +171,10 @@
                         <template x-if="(turn.steps ?? []).length > 0">
                             <div class="agent-chain" x-data="{ collapsed: true, mounted: false,
                                      // tool-less chain (just reasoning/content)
-                                     get thoughtsOnly() { return turn.steps.every(s => s.status === 'thoughts') } }">
+                                     get thoughtsOnly() { return turn.steps.every(s => s.status === 'thoughts') },
+                                     // a turn whose only content is the thought itself: no answer underneath it
+                                     get thoughtsAlone() { return this.thoughtsOnly && (turn.final_messages ?? []).filter(m => !m._metadata?.hide).length === 0 }{% if config.get('enable_chain_expansion') %},
+                                     init() { if (this.thoughtsAlone) { this.collapsed = false; this.mounted = true; } }{% endif %} }">
                                 {# lock the chain from being expanded if it's turned off - useful in public UI exposure #}
                                 {% if not config.get('enable_chain_expansion') %}
                                 <div class="agent-chain-header locked">
