@@ -853,6 +853,30 @@ CHAT_STORE = {
     /*
      * opens a chat at its end without ever showing the top of it first
      */
+    async waitForMessageImages(el) {
+        const images = [...el.querySelectorAll('img')];
+        await Promise.all(images.map(img => {
+            if (img.complete) return Promise.resolve();
+            return new Promise(resolve => {
+                let timer = null;
+                let settled = false;
+                const done = () => {
+                    if (settled) return;
+                    settled = true;
+                    if (timer) clearTimeout(timer);
+                    img.removeEventListener('load', done);
+                    img.removeEventListener('error', done);
+                    resolve();
+                };
+                img.addEventListener('load', done);
+                img.addEventListener('error', done);
+                timer = setTimeout(done, 3000);
+                img.loading = 'eager';
+                if (img.complete) done();
+            });
+        }));
+    },
+
     async anchorToBottom(beforeReveal = null) {
         const ui = Alpine.store('ui');
         const el = document.getElementById('messages');
@@ -868,6 +892,7 @@ CHAT_STORE = {
             await ui.forceScrollToBottom();
             await this.fillViewport();
             await ui.forceScrollToBottom();
+            await this.waitForMessageImages(el);
 
             this.recomputePromptPin();
             el.scrollTop = el.scrollHeight;
