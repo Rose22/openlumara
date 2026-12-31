@@ -19,12 +19,16 @@
 # Official github: https://github.com/Rose22/openlumara
 
 import os
+import sys
 import asyncio
 import core
 import subprocess
 import argparse
 
 async def main_loop(arg_list):
+    global core
+    import core
+
     # parse the --config arg
     arg_pre_parser = argparse.ArgumentParser(add_help=False)
     arg_pre_parser.add_argument("--config")
@@ -95,6 +99,19 @@ async def main_loop(arg_list):
 
     return result
 
+def hard_restart():
+    """
+    replaces this process with a brand new one. os.execve only really works on posix,
+    so on windows we spawn the replacement and then get out of the way instead.
+    """
+    if os.name == "nt":
+        sys.stdout.flush()
+        sys.stderr.flush()
+        subprocess.Popen(list(sys.orig_argv), env=dict(os.environ))
+        os._exit(0)
+
+    os.execve(sys.executable, list(sys.orig_argv), os.environ)
+
 def run_from_args(arg_list: list = []):
     while True:
         result = None
@@ -106,9 +123,10 @@ def run_from_args(arg_list: list = []):
         if result == "restart":
             # run the loop again
             print("-" * 40, flush=True)
-            pass
+            purged = core.modules.purge_loaded_modules()
+            print(f"[CORE] purged {purged} cached modules for restart", flush=True)
         elif result == "hard_restart":
-            os.execve(sys.executable, list(sys.orig_argv), os.environ)
+            hard_restart()
         else:
             exit()
 
