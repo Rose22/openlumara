@@ -249,13 +249,14 @@
     <!-- typing indicator: shown from send until the first root step/control
          token moves the state (thinking/streaming/calling_tools/processing).
          nested lanes that render early (/compress) unstick it server-side too -->
-    <template x-if="$store.stream.state === 'message_sending' && !$store.stream.queuedLabel($store.chat.selectedChat)">
-        <div class="message-wrapper">
-            <div class="typing-indicator" id="typing" aria-label="AI is typing" x-ignore>
-                <span></span><span></span><span></span>
-            </div>
+    <div class="message-wrapper" x-cloak
+         x-show="$store.stream.state === 'message_sending' && !$store.stream.queuedLabel($store.chat.selectedChat)"
+         x-hold-on-leave.out-of-flow="ti-leave"
+         x-transition:leave="ti-leave" x-transition:leave-start="ti-leave-start" x-transition:leave-end="ti-leave-end">
+        <div class="typing-indicator" id="typing" aria-label="AI is typing" x-ignore>
+            <span></span><span></span><span></span>
         </div>
-    </template>
+    </div>
 
     <!-- queued request placeholder (api concurrency gate) -->
     <template x-if="$store.stream.queuedLabel($store.chat.selectedChat) && $store.stream.state === 'message_sending'">
@@ -268,7 +269,7 @@
     </template>
 
     <!-- prompt processing indicator (works with llama.cpp and derivatives) -->
-    <div class="message-wrapper" x-cloak x-show="$store.stream.state === 'processing'"
+    <div class="message-wrapper" x-cloak x-show="$store.stream.state === 'processing'" x-hold-on-leave="pp-leave"
          x-transition:enter="pp-enter" x-transition:enter-start="pp-enter-start" x-transition:enter-end="pp-enter-end"
          x-transition:leave="pp-leave" x-transition:leave-start="pp-leave-start" x-transition:leave-end="pp-leave-end">
         {% set pp_variant = 'prompt' %}

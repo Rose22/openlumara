@@ -52,6 +52,20 @@
         opacity: 0;
         transform: translateX(28px);
     }
+
+    .ti-leave {
+        transition: opacity 240ms ease-in, transform 240ms ease-in;
+    }
+
+    .ti-leave-start {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    .ti-leave-end {
+        opacity: 0;
+        transform: translateY(10px);
+    }
 }
 
 @keyframes bubble-enter {

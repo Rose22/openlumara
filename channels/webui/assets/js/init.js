@@ -34,7 +34,7 @@ document.addEventListener('alpine:init', async () => {
     Alpine.store('keyboard').init();
 
     Alpine.store('notifications', NOTIFY_STORE);
-    await Alpine.store('notifications').init();
+    Alpine.store('notifications').init();
 
     // pass Alpine's cleanup hook through, or autoScroll's teardown is ignored and its listeners leak per element
     Alpine.directive('auto-scroll', (el, modifiers, { cleanup }) => cleanup(autoScroll(el)));
@@ -50,6 +50,11 @@ document.addEventListener('alpine:init', async () => {
     // bubbles only grow during a stream, never shrink - makes step/toolcall collapse look seamless
     Alpine.directive('height-ratchet', (el, { expression }, { evaluateLater, effect, cleanup }) =>
         heightRatchet(el, evaluateLater(expression), effect, cleanup));
+
+    // fading indicators hold their vertical spot instead of being shoved down by the
+    // bubble that replaces them. that bubble lands in the same tick as the leave
+    // classes, so the spot is only knowable from the frame before: track it per frame
+    Alpine.directive('hold-on-leave', (el, { expression, modifiers }, { cleanup }) => cleanup(holdOnLeave(el, expression, modifiers.includes('out-of-flow'))));
 
     // sticky user message floating above the assistant message being viewed
     Alpine.directive('prompt-marker', (el, { expression }, { evaluateLater, cleanup }) => {
