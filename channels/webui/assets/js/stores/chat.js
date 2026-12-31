@@ -1055,7 +1055,7 @@ CHAT_STORE = {
                 await Alpine.nextTick();
             }, previous, id, true);
             loadingTransition.catch(() => {});
-        }, 100);
+        }, 300);
 
         try {
             const result = await loadPromise;
