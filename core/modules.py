@@ -1,4 +1,5 @@
 import os
+import gc
 import regex as re
 import ast
 import core
@@ -202,6 +203,55 @@ def import_entry(package, module_name, reload=False):
 
     setattr(package, module_name, module)
     return module
+
+PURGE_ROOTS = ("core", "modules", "user_modules", "channels", "user_channels")
+REIMPORT_ROOTS = ("core",)
+
+def purge_loaded_modules(roots = PURGE_ROOTS, reimport_roots = REIMPORT_ROOTS):
+    """
+    drops every module/channel - and all of their submodules - out of sys.modules, then
+    clears the process-global registries that a soft restart would otherwise inherit from
+    the session that just shut down. returns how many modules were purged.
+
+    only call this outside the main event loop! (in main.py)
+    """
+    prefixes = tuple(f"{root}." for root in roots)
+    purged = 0
+
+    core.module._command_registry.clear()
+    core.search._word_count_cache.clear()
+    core.tool_loader._TOOL_DICT_CACHE.clear()
+    reported_missing.clear()
+    reported_broken.clear()
+    reported_init.clear()
+
+    for name in list(sys.modules.keys()):
+        if not name.startswith(prefixes):
+            continue
+
+        stale_module = sys.modules.pop(name)
+        purged += 1
+
+        parent_name, _, child_name = name.rpartition(".")
+        parent_package = sys.modules.get(parent_name)
+        if parent_package is not None and getattr(parent_package, child_name, None) is stale_module:
+            try:
+                delattr(parent_package, child_name)
+            except AttributeError:
+                pass
+
+    for name in reimport_roots:
+        if sys.modules.pop(name, None) is not None:
+            purged += 1
+
+    for finder in list(sys.meta_path):
+        if getattr(type(finder), "__module__", "").split(".")[0] in reimport_roots:
+            sys.meta_path.remove(finder)
+
+    gc.collect()
+
+    return purged
+
 
 class _EntryFileFinder:
     """meta path finder that resolves `import modules.<name>` / `import channels.<name>` etc to folder entry files (module.py/channel.py),
