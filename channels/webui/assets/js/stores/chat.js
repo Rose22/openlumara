@@ -99,6 +99,8 @@ CHAT_STORE = {
     chat: {},
     selectedChat: null,
     _switchingTo: null,
+    chatSwitchLoading: false,
+    _chatLoadGeneration: 0,
     selectedCategory: localStorage.getItem('sidebarCategory') || 'general',
 
     chatView: localStorage.getItem('sidebarChatView') || '',
@@ -935,7 +937,7 @@ CHAT_STORE = {
             && window.animationPreferences?.isEnabled() !== false;
     },
 
-    async runChatCarousel(update, previous, chatId) {
+    async runChatCarousel(update, previous, chatId, waitForFinish = false) {
         if (!previous || previous === chatId || !this.chatAnimationsAllowed()) {
             await update();
             return;
@@ -943,7 +945,10 @@ CHAT_STORE = {
 
         if (typeof document.startViewTransition !== 'function') {
             await update();
-            this.playChatCarouselFallback(previous, chatId);
+            const animation = this.playChatCarouselFallback(previous, chatId);
+            if (waitForFinish && animation) {
+                await animation.finished.catch(() => {});
+            }
             return;
         }
 
@@ -966,9 +971,22 @@ CHAT_STORE = {
         try {
             await transition.updateCallbackDone;
         } catch (err) {
+            if (err?.name === 'AbortError' && waitForFinish) return;
             if (err?.name !== 'TimeoutError') throw err;
             if (updateDone) await updateDone;
-            this.playChatCarouselFallback(previous, chatId);
+            const animation = this.playChatCarouselFallback(previous, chatId);
+            if (waitForFinish && animation) {
+                await animation.finished.catch(() => {});
+            }
+            return;
+        }
+
+        if (waitForFinish) {
+            try {
+                await transition.finished;
+            } catch (err) {
+                if (err?.name !== 'AbortError') throw err;
+            }
         }
     },
 
@@ -996,12 +1014,79 @@ CHAT_STORE = {
             duration: 300 / speed,
             easing: 'cubic-bezier(0.4, 0, 0.2, 1)'
         });
+        return element._chatCarouselAnimation;
+    },
+
+    async runChatLoadCarousel(load, update, previous, chatId, generation) {
+        const targetId = () => typeof chatId === 'function' ? chatId() : chatId;
+        const isCurrent = () => {
+            if (generation !== this._chatLoadGeneration) return false;
+            if (typeof chatId !== 'function') return this.selectedChat === chatId;
+            return this.selectedChat === previous || this.selectedChat === targetId();
+        };
+
+        this.chatSwitchLoading = false;
+        if (!previous || previous === targetId()) {
+            const result = await load();
+            if (result && isCurrent()) await update(result);
+            return result;
+        }
+
+        let timer = null;
+        let loadingTransition = null;
+        let settled = false;
+        const loadPromise = (async () => {
+            try {
+                const result = await load();
+                settled = true;
+                return result;
+            } catch (error) {
+                settled = true;
+                throw error;
+            }
+        })();
+
+        timer = setTimeout(() => {
+            const id = targetId();
+            if (settled || !isCurrent() || !id || id === previous) return;
+            loadingTransition = this.runChatCarousel(async () => {
+                if (!isCurrent()) return;
+                this.chatSwitchLoading = true;
+                await Alpine.nextTick();
+            }, previous, id, true);
+            loadingTransition.catch(() => {});
+        }, 100);
+
+        try {
+            const result = await loadPromise;
+            if (timer) clearTimeout(timer);
+            if (loadingTransition) await loadingTransition.catch(() => {});
+
+            if (result && isCurrent()) {
+                await this.runChatCarousel(async () => {
+                    if (!isCurrent()) return;
+                    this.chatSwitchLoading = false;
+                    await update(result);
+                }, previous, targetId());
+            } else if (generation === this._chatLoadGeneration) {
+                this.chatSwitchLoading = false;
+            }
+            return result;
+        } catch (error) {
+            if (timer) clearTimeout(timer);
+            if (loadingTransition) await loadingTransition.catch(() => {});
+            if (generation === this._chatLoadGeneration) this.chatSwitchLoading = false;
+            throw error;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
     },
 
     async loadChat(chatId) {
         this.clearChatSelection();
         if (this.selectedChat === chatId || this._switchingTo === chatId) { return; }
 
+        const generation = ++this._chatLoadGeneration;
         const stream = Alpine.store('stream');
         const previous = this.selectedChat;
         const previousCategory = this.selectedCategory;
@@ -1010,42 +1095,44 @@ CHAT_STORE = {
         this._switchingTo = chatId;
         this.selectedChat = chatId;
         this.clearChatActivity(chatId);
-        await stream.clear();
 
         try {
-            const result = await simpleApiFetch(`/api/chat/load/${chatId}?limit=${this.turnPageSize}`);
+            await stream.clear();
+            if (generation !== this._chatLoadGeneration || this.selectedChat !== chatId) return;
+
+            const result = await this.runChatLoadCarousel(
+                () => simpleApiFetch(`/api/chat/load/${chatId}?limit=${this.turnPageSize}`),
+                async (result) => {
+                    if (this.selectedChat !== chatId) return;
+                    if (Array.isArray(result.streaming_chat_ids)) {
+                        stream.streamingChatIds = result.streaming_chat_ids;
+                    }
+                    this.resetWindow();
+                    this.chat = result;
+                    if (!result.custom) this.selectedCategory = result.category;
+                    if (typeof result.revision === 'number') this.serverRevision = result.revision;
+                    this.applyTurnPage(result, false);
+                    this.currentTokenUsage = result.token_usage;
+
+                    // chat/load just recorded this chat as seen on the backend -
+                    // sync the local list so it drops out of the special area now
+                    this.syncSpecialSeen(chatId);
+                    await Alpine.nextTick();
+                },
+                previous,
+                chatId,
+                generation
+            );
+
+            if (this.selectedChat !== chatId) return;
             if (!result) {
-                if (this.selectedChat === chatId) {
-                    this._switchingTo = null;
-                    this.selectedChat = previous;
-                    if (previous) { await this.reloadChat(); }
-                }
-                return;
-            }
-
-            if (Array.isArray(result.streaming_chat_ids)) {
-                stream.streamingChatIds = result.streaming_chat_ids;
-            }
-
-            if (this.selectedChat !== chatId) {
+                this._switchingTo = null;
+                this.selectedChat = previous;
+                if (previous) { await this.reloadChat(); }
                 return;
             }
 
             const categoryChanged = !result.custom && result.category !== previousCategory;
-            await this.runChatCarousel(async () => {
-                this.resetWindow();
-                this.chat = result;
-                if (!result.custom) this.selectedCategory = result.category;
-                if (typeof result.revision === 'number') this.serverRevision = result.revision;
-                this.applyTurnPage(result, false);
-                this.currentTokenUsage = result.token_usage;
-
-                // chat/load just recorded this chat as seen on the backend -
-                // sync the local list so it drops out of the special area now
-                this.syncSpecialSeen(chatId);
-                await Alpine.nextTick();
-            }, previous, chatId);
-
             if (categoryChanged) {
                 await this.reloadCategories();
                 await this.reloadChats(true);
@@ -1055,11 +1142,13 @@ CHAT_STORE = {
             await this.ensureChatVisible(chatId);
 
             await simpleSocketSend({ type: 'attach_stream', chat_id: chatId });
-
             document.getElementById('user-input')?.focus();
         } finally {
             if (this._switchingTo === chatId) {
                 this._switchingTo = null;
+            }
+            if (generation === this._chatLoadGeneration) {
+                this.chatSwitchLoading = false;
             }
         }
     },
@@ -1490,37 +1579,55 @@ CHAT_STORE = {
         this.clearChatSelection();
         const stream = Alpine.store('stream');
         const previous = this.selectedChat;
+        const generation = ++this._chatLoadGeneration;
         this.clearTurnEntryStagger();
         const body = { category: category ?? this.selectedCategory };
         if (title) { body.title = title; }
         if (tags && tags.length > 0) { body.tags = tags; }
+        let targetId = '__new_chat__';
 
-        const created = await simpleApiPost('/api/chat/new', body);
-        if (created?.id) {
-            this._switchingTo = created.id;
-            this.selectedChat = created.id;
-            await stream.clear();
-        }
+        const result = await this.runChatLoadCarousel(
+            async () => {
+                const created = await simpleApiPost('/api/chat/new', body);
+                if (generation !== this._chatLoadGeneration) return null;
+                if (created?.id) {
+                    targetId = created.id;
+                    this._switchingTo = created.id;
+                    this.selectedChat = created.id;
+                    await stream.clear();
+                    if (generation !== this._chatLoadGeneration) return null;
+                }
+                const current = await simpleApiFetch(`/api/chat/current?limit=${this.turnPageSize}`);
+                if (current?.id) {
+                    targetId = current.id;
+                    if (generation === this._chatLoadGeneration) this.selectedChat = targetId;
+                }
+                return current;
+            },
+            async (result) => {
+                if (Array.isArray(result.streaming_chat_ids)) {
+                    stream.streamingChatIds = result.streaming_chat_ids;
+                }
+                this.chat = result;
+                this.selectedChat = result.id;
+                this.selectedCategory = result.category;
+                this.currentTokenUsage = result.token_usage;
+                this.applyTurnPage(result, false);
+                await Alpine.nextTick();
+            },
+            previous,
+            () => targetId,
+            generation
+        );
 
-        const result = await simpleApiFetch(`/api/chat/current?limit=${this.turnPageSize}`);
         if (!result) {
-            this._switchingTo = null;
+            if (generation === this._chatLoadGeneration) {
+                this._switchingTo = null;
+                this.chatSwitchLoading = false;
+            }
             return;
         }
-
-        if (Array.isArray(result.streaming_chat_ids)) {
-            stream.streamingChatIds = result.streaming_chat_ids;
-        }
-
-        await this.runChatCarousel(async () => {
-            this.chat = result;
-
-            this.selectedChat = result.id;
-            this.selectedCategory = result.category;
-            this.currentTokenUsage = result.token_usage;
-            this.applyTurnPage(result, false);
-            await Alpine.nextTick();
-        }, previous, result.id);
+        if (generation !== this._chatLoadGeneration || this.selectedChat !== result.id) return;
 
         await this.reloadCategories();
         this.collapsedDays[this.todayKey()] = false;

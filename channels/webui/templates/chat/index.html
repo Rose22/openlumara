@@ -7,8 +7,13 @@
 
 <!-- the main message view -->
 <div id="messages" class="{{ 'chat-bubbles' if config.get('message_style') == 'chat' }}" x-ref="messages" x-cloak
+    :class="{ 'chat-switch-loading': $store.chat.chatSwitchLoading }"
     @scroll.throttle.100ms="$store.ui.onScroll()"
 >
+    <div id="chat-switch-loading" role="status" aria-live="polite">
+        <span class="chat-switch-loading-spinner" aria-hidden="true"></span>
+        <span class="chat-switch-loading-label">loading chat...</span>
+    </div>
     <!--
         a "turn" is:
             when it's a user turn:
