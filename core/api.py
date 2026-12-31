@@ -528,9 +528,9 @@ class APIClient():
                 except Exception as e:
                     self.manager.log("api", f"on_request_queue hook failed: {core.detail_error(e)}")
 
-            task = loop.create_task(_safe())
+            task = loop.create_task(_safe(), name="request-queue-notify")
             self.manager._async_tasks.add(task)
-            task.add_done_callback(self.manager._remove_async_task)
+            task.add_done_callback(lambda t: self.manager._async_tasks.discard(t))
 
     # -------------------
     # Requests
