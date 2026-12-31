@@ -184,7 +184,7 @@ THEME_STORE = {
         localStorage.setItem('fontFamily', font);
 
         if (font && font !== 'default') {
-            this.loadGoogleFont(font);
+            this.loadLocalFont(font);
             root.style.setProperty('--font-primary', `'${font}', sans-serif`);
         } else {
             root.style.setProperty('--font-primary', "Arial, sans-serif");
@@ -198,15 +198,26 @@ THEME_STORE = {
         root.style.setProperty('--font-size-base', `${size}px`);
     },
 
-    loadGoogleFont(fontName) {
-        const id = `font-${fontName.replace(/\s+/g, '-').toLowerCase()}`;
+    loadLocalFonts() {
+        const id = 'local-font-faces';
         if (document.getElementById(id)) return;
 
         const link = document.createElement('link');
         link.id = id;
         link.rel = 'stylesheet';
-        link.href = `https://fonts.googleapis.com/css2?family=${fontName.replace(/ /g, '+')}:wght@400;500;600;700&display=swap`;
+        link.href = '/assets/fonts/fonts.css';
         document.head.appendChild(link);
+    },
+
+    loadLocalFont(fontName) {
+        const localFonts = [
+            'Inter', 'Roboto', 'Roboto Mono', 'Lato', 'Open Sans',
+            'Ubuntu', 'Poppins', 'Montserrat', 'Nunito', 'Source Sans 3',
+            'Inconsolata', 'Raleway', 'Quicksand', 'Comfortaa', 'Fredoka',
+            'Pacifico', 'Lobster', 'Dancing Script', 'Caveat'
+        ];
+        if (!localFonts.includes(fontName)) return;
+        this.loadLocalFonts();
     },
 
     // theme families grouped by the word before the first hyphen

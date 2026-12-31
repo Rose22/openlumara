@@ -1,0 +1,183 @@
+:root {
+    --futuristic-grid: linear-gradient(color-mix(in srgb, var(--accent) 8%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent) 1px, transparent 1px), radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--accent-secondary) 12%, transparent), transparent 38%), radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 42%);
+    --futuristic-grid-size: 32px 32px, 32px 32px, 100% 100%, 100% 100%;
+    --futuristic-panel: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+    --futuristic-panel-strong: color-mix(in srgb, var(--bg-primary) 94%, transparent);
+    --futuristic-line: color-mix(in srgb, var(--accent) 28%, var(--border-color));
+}
+
+#chat-window {
+    background-image: var(--futuristic-grid);
+    background-size: var(--futuristic-grid-size);
+    background-position: 0 0, 0 0, center, center;
+}
+
+#chat-window::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), var(--accent-secondary), transparent);
+    opacity: 0.65;
+    pointer-events: none;
+    z-index: 50;
+}
+
+#sidebar {
+    border-right-color: var(--futuristic-line);
+    box-shadow: inset -1px 0 0 color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.sidebar-tabbar {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--bg-sidebar)), transparent);
+    border-right: 1px solid var(--futuristic-line);
+}
+
+.sidebar-tab.active,
+.sidebar-tab:hover {
+    color: var(--accent);
+    box-shadow: inset 2px 0 0 var(--accent), 0 0 16px var(--accent-glow);
+}
+
+#chat-list .masthead-title .cat-name {
+    color: var(--accent);
+    letter-spacing: 0.12em;
+}
+
+#chat-list .day-header {
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+    border-radius: 0;
+    color: var(--text-muted);
+}
+
+#chat-list .chats .item {
+    border-radius: var(--radius-sm);
+}
+
+#chat-list .chats .item.active {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent);
+    border-color: var(--futuristic-line);
+    box-shadow: inset 2px 0 0 var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.new-pill {
+    border: 1px solid var(--futuristic-line);
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--bg-secondary)), color-mix(in srgb, var(--accent-secondary) 10%, var(--bg-secondary)));
+    color: var(--accent);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+#chat-window #input .input-wrapper {
+    border: 1px solid var(--futuristic-line);
+    border-radius: var(--radius-md);
+    background: var(--futuristic-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent), 0 8px 28px rgba(0, 0, 0, 0.18);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#chat-window #input .input-wrapper:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-glow);
+}
+
+#chat-window #input #user-input {
+    background: transparent;
+}
+
+#chat-window #input #send {
+    color: var(--accent);
+}
+
+#chat-window #input #send:hover {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent-light);
+    box-shadow: 0 0 18px var(--accent-glow);
+}
+
+#messages .message-wrapper .message.user {
+    border: 1px solid var(--border-user);
+    border-radius: var(--radius-md) var(--radius-md) 3px var(--radius-md);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+#messages.chat-bubbles .message-wrapper .message.assistant {
+    border-color: var(--futuristic-line);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--accent-secondary) 7%, transparent);
+}
+
+#messages .message-wrapper .message pre {
+    border-color: var(--futuristic-line);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+#messages .message-wrapper .message blockquote {
+    border-left-color: var(--accent-secondary);
+    background: color-mix(in srgb, var(--accent-secondary) 8%, var(--bg-tertiary));
+}
+
+#messages .message-wrapper .message a {
+    color: var(--accent);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.modal,
+.confirm-modal,
+.chat-wizard,
+.popup-menu,
+.category-menu,
+.filter-menu {
+    border-color: var(--futuristic-line);
+    box-shadow: var(--shadow-strong), var(--shadow-glow);
+}
+
+.modal .header,
+.chat-wizard > .header {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg-secondary)), var(--bg-secondary));
+}
+
+.agent-chain-header,
+.tool-call-header {
+    border-color: var(--futuristic-line);
+}
+
+.agent-chain-header .label,
+.tool-call-header .label {
+    color: var(--accent);
+    letter-spacing: 0.04em;
+}
+
+.typing-indicator span,
+.indicator-dot {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+}
+
+.welcome-icon,
+.welcome-model-badge {
+    color: var(--accent);
+}
+
+.welcome-model-badge {
+    border-color: var(--futuristic-line);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #chat-window #input .input-wrapper,
+    #chat-list .chats .item,
+    .sidebar-tab {
+        transition: none;
+    }
+}

@@ -160,41 +160,53 @@
         </div>
 
         <!-- Typography Settings -->
-        <div class="typography-section">
+        <div class="typography-section" x-init="Alpine.store('theme').loadLocalFonts()">
             <h4>Typography</h4>
             
             <!-- Font Family -->
             <div class="setting-item">
-                <select name="font-family" x-model="fontFamily" @change="handleFontChange($event.target.value)">
-                    <option value="default">System Default</option>
-                    <option value="Arial">Arial</option>
-                    <option value="Helvetica">Helvetica</option>
-                    <option value="Calibri">Calibri</option>
-                    <option value="Segoe UI">Segoe UI</option>
-                    <option value="Georgia">Georgia</option>
-                    <option value="Verdana">Verdana</option>
-                    <option value="Consolas">Consolas</option>
-                    <option value="Courier New">Courier New</option>
-                    <option value="Inter">Inter</option>
-                    <option value="Roboto">Roboto</option>
-                    <option value="Roboto Mono">Roboto Mono</option>
-                    <option value="Lato">Lato</option>
-                    <option value="Open Sans">Open Sans</option>
-                    <option value="Ubuntu">Ubuntu</option>
-                    <option value="Poppins">Poppins</option>
-                    <option value="Montserrat">Montserrat</option>
-                    <option value="Nunito">Nunito</option>
-                    <option value="Source Sans 3">Source Sans 3</option>
-                    <option value="Inconsolata">Inconsolata</option>
-                    <option value="Raleway">Raleway</option>
-                    <option value="Quicksand">Quicksand</option>
-                    <option value="Comfortaa">Comfortaa</option>
-                    <option value="Fredoka">Fredoka</option>
-                    <option value="Pacifico">Pacifico</option>
-                    <option value="Lobster">Lobster</option>
-                    <option value="Dancing Script">Dancing Script</option>
-                    <option value="Caveat">Caveat</option>
-                </select>
+                <div class="font-family-picker" x-data="{ open: false, top: 0, left: 0, width: 0 }" @resize.window="open = false">
+                    <button type="button" class="font-family-select" x-ref="fontButton"
+                        :aria-expanded="open" aria-haspopup="listbox"
+                        @click.stop="
+                            const r = $el.getBoundingClientRect();
+                            const menuHeight = Math.min(320, window.innerHeight * 0.6);
+                            width = Math.min(r.width, window.innerWidth - 16);
+                            left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+                            top = r.bottom + 4 + menuHeight > window.innerHeight - 8
+                                ? Math.max(8, r.top - menuHeight - 4)
+                                : r.bottom + 4;
+                            open = !open;
+                        ">
+                        <span x-text="fontFamily === 'default' ? 'System Default' : fontFamily"></span>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M6 8L1 3h10z"/></svg>
+                    </button>
+
+                    <template x-teleport="body">
+                        <div class="popup-menu font-family-menu" x-show="open" x-cloak
+                            role="listbox" aria-label="Font family"
+                            :style="`top: ${top}px; left: ${left}px; --font-menu-width: ${width}px`"
+                            x-transition:enter="cam-slide"
+                            x-transition:enter-start="cam-slide-down"
+                            x-transition:enter-end="cam-slide-up"
+                            x-transition:leave="cam-slide"
+                            x-transition:leave-start="cam-slide-up"
+                            x-transition:leave-end="cam-slide-down"
+                            @click.stop @click.away="open = false"
+                            @keydown.escape.window="open = false">
+                            <template x-for="font in fontFamilyOptions" :key="font.value">
+                                <button type="button" class="font-family-option"
+                                    :data-font="font.value"
+                                    :class="{ active: fontFamily === font.value }"
+                                    :aria-selected="fontFamily === font.value ? 'true' : 'false'"
+                                    role="option"
+                                    @click="handleFontChange(font.value); open = false">
+                                    <span x-text="font.label"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
             </div>
             
             <!-- Font Size Slider -->

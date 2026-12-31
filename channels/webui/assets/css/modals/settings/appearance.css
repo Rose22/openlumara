@@ -161,6 +161,199 @@
     cursor: pointer;
 }
 
+.font-family-picker {
+    position: relative;
+}
+
+.font-family-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--font-primary);
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.font-family-select:hover,
+.font-family-select:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+
+.font-family-select:focus {
+    box-shadow: 0 0 0 3px var(--accent-glow, rgba(0, 123, 255, 0.25));
+}
+
+.font-family-select svg {
+    flex-shrink: 0;
+}
+
+.popup-menu.font-family-menu {
+    z-index: 1200;
+    width: var(--font-menu-width, 240px);
+    max-height: 60vh;
+    max-height: min(320px, 60dvh);
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.font-family-menu .font-family-option {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+}
+
+.font-family-menu .font-family-option:hover,
+.font-family-menu .font-family-option:focus {
+    background: var(--button-bg);
+    color: var(--button-text);
+    outline: none;
+}
+
+.font-family-menu .font-family-option.active {
+    background: var(--button-bg);
+    color: var(--button-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+@media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
+    .popup-menu.font-family-menu {
+        width: 100%;
+    }
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="default"] {
+    font-family: Arial, sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Arial"] {
+    font-family: Arial, sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Helvetica"] {
+    font-family: Helvetica, Arial, sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Calibri"] {
+    font-family: Calibri, sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Segoe UI"] {
+    font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Georgia"] {
+    font-family: Georgia, serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Verdana"] {
+    font-family: Verdana, sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Consolas"] {
+    font-family: Consolas, monospace;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Courier New"] {
+    font-family: "Courier New", monospace;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Inter"] {
+    font-family: "Inter", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Roboto"] {
+    font-family: "Roboto", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Roboto Mono"] {
+    font-family: "Roboto Mono", monospace;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Lato"] {
+    font-family: "Lato", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Open Sans"] {
+    font-family: "Open Sans", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Ubuntu"] {
+    font-family: "Ubuntu", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Poppins"] {
+    font-family: "Poppins", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Montserrat"] {
+    font-family: "Montserrat", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Nunito"] {
+    font-family: "Nunito", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Source Sans 3"] {
+    font-family: "Source Sans 3", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Inconsolata"] {
+    font-family: "Inconsolata", monospace;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Raleway"] {
+    font-family: "Raleway", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Quicksand"] {
+    font-family: "Quicksand", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Comfortaa"] {
+    font-family: "Comfortaa", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Fredoka"] {
+    font-family: "Fredoka", sans-serif;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Pacifico"] {
+    font-family: "Pacifico", cursive;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Lobster"] {
+    font-family: "Lobster", cursive;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Dancing Script"] {
+    font-family: "Dancing Script", cursive;
+}
+
+.popup-menu.font-family-menu .font-family-option[data-font="Caveat"] {
+    font-family: "Caveat", cursive;
+}
+
 .slider-header {
     display: flex;
     justify-content: space-between;
