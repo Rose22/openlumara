@@ -90,7 +90,7 @@ function settingsModal() {
         streamPeekActiveEnabled: localStorage.getItem('streamPeekActiveEnabled') === 'true',
         tokenFadeMs: localStorage.getItem('tokenFadeMs') || '750',
         animationsEnabled: localStorage.getItem('animationsEnabled') !== 'false',
-        animationSpeed: Math.max(-5, Math.min(5, Number.parseFloat(localStorage.getItem('animationSpeed') || '0') || 0)),
+        animationSpeed: Math.max(-2, Math.min(2, Number.parseFloat(localStorage.getItem('animationSpeed') || '0') || 0)),
         autoUpdateCheck: localStorage.getItem('autoUpdateCheck') !== 'false',
 
         get activeNavCategory() {

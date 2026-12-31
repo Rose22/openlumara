@@ -4,7 +4,7 @@
     const storedSpeed = Number.parseFloat(localStorage.getItem('animationSpeed') || '0');
     const state = {
         enabled: localStorage.getItem('animationsEnabled') !== 'false',
-        speed: Number.isFinite(storedSpeed) ? Math.max(-5, Math.min(5, storedSpeed)) : 0
+        speed: Number.isFinite(storedSpeed) ? Math.max(-2, Math.min(2, storedSpeed)) : 0
     };
 
     const factor = () => Math.pow(2, state.speed);
@@ -82,7 +82,7 @@
         setSpeed(value) {
             const next = Number(value);
             if (! Number.isFinite(next)) return;
-            state.speed = Math.max(-5, Math.min(5, next));
+            state.speed = Math.max(-2, Math.min(2, next));
             localStorage.setItem('animationSpeed', String(state.speed));
             apply();
         },
