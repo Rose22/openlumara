@@ -923,9 +923,10 @@ CHAT_STORE = {
      * chat manipulation
      * ----------------------- */
     /*
-     * opens a chat at its end without ever showing the top of it first
+     * scrolls the rendered chat to its end, loading older turns + waiting for
+     * images to settle. leaves visibility to the caller (loader / anchor-hidden)
      */
-    async anchorToBottom(beforeReveal = null) {
+    async settleToBottom() {
         const ui = Alpine.store('ui');
         const el = document.getElementById('messages');
 
@@ -934,19 +935,29 @@ CHAT_STORE = {
             return;
         }
 
+        await Alpine.nextTick();
+        await ui.forceScrollToBottom();
+        await this.fillViewport();
+        await ui.forceScrollToBottom();
+
+        this.recomputePromptPin();
+        el.scrollTop = el.scrollHeight;
+        await Alpine.nextTick();
+        el.scrollTop = el.scrollHeight;
+        ui.shouldScroll = true;
+        ui.showScrollButton = false;
+    },
+
+    async anchorToBottom(beforeReveal = null) {
+        const el = document.getElementById('messages');
+        if (!el) {
+            await Alpine.store('ui').forceScrollToBottom();
+            return;
+        }
         el.classList.add('anchor-hidden');
         try {
-            await Alpine.nextTick();
-            await ui.forceScrollToBottom();
-            await this.fillViewport();
-            await ui.forceScrollToBottom();
-
-            this.recomputePromptPin();
-            el.scrollTop = el.scrollHeight;
-            await Alpine.nextTick();
-            el.scrollTop = el.scrollHeight;
-            ui.shouldScroll = true;
-            ui.showScrollButton = false;
+            await this.settleToBottom();
+            this.chatSwitchLoading = false;
             if (beforeReveal) beforeReveal();
         } finally {
             el.classList.remove('anchor-hidden');
@@ -1100,7 +1111,7 @@ CHAT_STORE = {
         return element._chatCarouselAnimation;
     },
 
-    async runChatLoadCarousel(load, update, previous, chatId, generation) {
+    async runChatLoadCarousel(load, update, previous, chatId, generation, settle = null) {
         const targetId = () => typeof chatId === 'function' ? chatId() : chatId;
         const isCurrent = () => {
             if (generation !== this._chatLoadGeneration) return false;
@@ -1112,6 +1123,7 @@ CHAT_STORE = {
         if (!previous || previous === targetId()) {
             const result = await load();
             if (result && isCurrent()) await update(result);
+            if (result && settle && isCurrent()) await settle();
             return result;
         }
 
@@ -1146,11 +1158,31 @@ CHAT_STORE = {
             if (loadingTransition) await loadingTransition.catch(() => {});
 
             if (result && isCurrent()) {
-                await this.runChatCarousel(async () => {
+                if (!settle) {
+                    await this.runChatCarousel(async () => {
+                        if (!isCurrent()) return;
+                        await update(result);
+                    }, previous, targetId(), false, true);
+                } else if (this.chatSwitchLoading) {
+                    // loader is up so the messages stay hidden; render + settle OUTSIDE a
+                    // view transition (a pending transition freezes the page). then reveal on
+                    // the live dom: clearing the loader and arming the stagger in the same tick
+                    // makes the turns bubble in bottom-first the instant loading finishes.
+                    await update(result);
+                    if (!isCurrent()) return;
+                    await settle();
                     if (!isCurrent()) return;
                     this.chatSwitchLoading = false;
-                    await update(result);
-                }, previous, targetId(), false, true);
+                    this.staggerTurnEntry(previous, targetId());
+                } else {
+                    await this.runChatCarousel(async () => {
+                        if (!isCurrent()) return;
+                        await update(result);
+                    }, previous, targetId(), false, true);
+                    if (isCurrent()) {
+                        await this.anchorToBottom(() => this.staggerTurnEntry(previous, targetId()));
+                    }
+                }
             } else if (generation === this._chatLoadGeneration) {
                 this.chatSwitchLoading = false;
             }
@@ -1208,7 +1240,8 @@ CHAT_STORE = {
                 },
                 previous,
                 chatId,
-                generation
+                generation,
+                () => this.settleToBottom()
             );
 
             if (this.selectedChat !== chatId) return;
@@ -1224,7 +1257,6 @@ CHAT_STORE = {
                 await this.reloadCategories();
                 await this.reloadChats(true);
             }
-            await this.anchorToBottom(() => this.staggerTurnEntry(previous, chatId));
             await this.ensureChatVisible(chatId);
 
             await simpleSocketSend({ type: 'attach_stream', chat_id: chatId });

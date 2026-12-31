@@ -245,18 +245,24 @@
 }
 
 #messages.chat-switch-loading > :not(#chat-switch-loading) {
-    display: none !important;
+    visibility: hidden;
 }
 
 #messages.chat-switch-loading #chat-switch-loading {
+    position: sticky;
+    top: 45%;
+    align-self: center;
+    z-index: 6;
     display: flex;
-    flex: 1;
-    min-height: 240px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 14px;
     color: var(--text-primary, #fafafa);
+}
+
+#messages.anchor-hidden #chat-switch-loading {
+    visibility: visible;
 }
 
 .chat-switch-loading-spinner {
