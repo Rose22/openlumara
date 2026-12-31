@@ -25,7 +25,7 @@
         border: none;
         border-radius: var(--radius-sm);
         color: var(--text-primary);
-        font-size: 0.78rem;
+        font-size: var(--font-size-base, 16px);
         font-family: inherit;
         text-align: left;
         cursor: pointer;
