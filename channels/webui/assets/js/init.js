@@ -114,6 +114,7 @@ async function initializeOpenLumara() {
     // never depends on alpine's tree-walk timing
     const messagesEl = document.getElementById('messages');
     if (messagesEl) bubbleIn(messagesEl);
+    if (messagesEl) Alpine.nextTick(() => Alpine.store('chat').observeOlderTurns());
 
     document.getElementById('user-input')?.focus();
 

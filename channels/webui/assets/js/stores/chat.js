@@ -230,6 +230,13 @@ CHAT_STORE = {
     olderTriggerPx: 300,
     olderPrefetchPx: 600,
     _olderIntersecting: false,
+    _olderSwitchActive: false,
+    _olderSwitchGeneration: 0,
+    _olderAnimationPromise: null,
+    _olderObserver: null,
+    _olderObserverEl: null,
+    _olderAutoFollow: false,
+    _olderSwitchCancels: null,
     _unloadQueued: false,
     _lastUnloadAt: 0,
 
@@ -692,8 +699,73 @@ CHAT_STORE = {
         this._reattachPendingUserTurn();
     },
 
+    observeOlderTurns() {
+        const root = document.getElementById('messages');
+        const el = root?.querySelector('.older-turns');
+        if (!root || !el) return;
+
+        if (this._olderObserver) this._olderObserver.disconnect();
+
+        this._olderObserverEl = el;
+        this._olderObserver = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) this.loadOlderTurnsFromIntersect();
+                else this.olderTurnsLeftIntersect();
+            }
+        }, { root, rootMargin: `${this.olderPrefetchPx}px 0px 0px 0px` });
+        this._olderObserver.observe(el);
+    },
+
+    rearmOlderIntersect() {
+        if (!this._olderObserver) {
+            this.observeOlderTurns();
+            return;
+        }
+
+        if (!this._olderObserverEl || !this._olderObserverEl.isConnected) {
+            this.observeOlderTurns();
+            return;
+        }
+
+        this._olderObserver.unobserve(this._olderObserverEl);
+        this._olderObserver.observe(this._olderObserverEl);
+    },
+
+    _armSwitchFollow() {
+        this._olderAutoFollow = true;
+        if (this._olderSwitchCancels) return;
+        const el = document.getElementById('messages');
+        if (!el) return;
+        const cancel = () => { this._olderAutoFollow = false; };
+        const opts = { passive: true };
+        el.addEventListener('wheel', cancel, opts);
+        el.addEventListener('touchmove', cancel, opts);
+        el.addEventListener('keydown', cancel);
+        this._olderSwitchCancels = { el, cancel, opts };
+    },
+
+    _disarmSwitchFollow() {
+        if (!this._olderSwitchCancels) return;
+        const { el, cancel, opts } = this._olderSwitchCancels;
+        el.removeEventListener('wheel', cancel, opts);
+        el.removeEventListener('touchmove', cancel, opts);
+        el.removeEventListener('keydown', cancel);
+        this._olderSwitchCancels = null;
+    },
+
+    _finishOlderSwitch(generation) {
+        if (this._olderSwitchGeneration !== generation) return;
+        this._olderSwitchActive = false;
+        this.rearmOlderIntersect();
+        const follow = this._olderAutoFollow;
+        this._disarmSwitchFollow();
+        this._olderAutoFollow = false;
+        if (follow) Alpine.store('ui').forceScrollToBottom();
+    },
+
     loadOlderTurnsFromIntersect() {
         this._olderIntersecting = true;
+        if (this._olderSwitchActive) return;
         this._fillOlderWhileIntersecting();
     },
 
@@ -702,12 +774,12 @@ CHAT_STORE = {
     },
 
     async _fillOlderWhileIntersecting() {
-        while (this._olderIntersecting && this.hasMoreOlder) {
+        while (this._olderIntersecting && this.hasMoreOlder && !this._olderSwitchActive) {
             const sinceUnload = performance.now() - this._lastUnloadAt;
 
             if (sinceUnload < 300) {
                 await new Promise(resolve => setTimeout(resolve, 300 - sinceUnload + 1));
-                if (!this._olderIntersecting) return;
+                if (!this._olderIntersecting || this._olderSwitchActive) return;
                 continue;
             }
 
@@ -853,30 +925,6 @@ CHAT_STORE = {
     /*
      * opens a chat at its end without ever showing the top of it first
      */
-    async waitForMessageImages(el) {
-        const images = [...el.querySelectorAll('img')];
-        await Promise.all(images.map(img => {
-            if (img.complete) return Promise.resolve();
-            return new Promise(resolve => {
-                let timer = null;
-                let settled = false;
-                const done = () => {
-                    if (settled) return;
-                    settled = true;
-                    if (timer) clearTimeout(timer);
-                    img.removeEventListener('load', done);
-                    img.removeEventListener('error', done);
-                    resolve();
-                };
-                img.addEventListener('load', done);
-                img.addEventListener('error', done);
-                timer = setTimeout(done, 3000);
-                img.loading = 'eager';
-                if (img.complete) done();
-            });
-        }));
-    },
-
     async anchorToBottom(beforeReveal = null) {
         const ui = Alpine.store('ui');
         const el = document.getElementById('messages');
@@ -892,7 +940,6 @@ CHAT_STORE = {
             await ui.forceScrollToBottom();
             await this.fillViewport();
             await ui.forceScrollToBottom();
-            await this.waitForMessageImages(el);
 
             this.recomputePromptPin();
             el.scrollTop = el.scrollHeight;
@@ -968,8 +1015,9 @@ CHAT_STORE = {
             && window.animationPreferences?.isEnabled() !== false;
     },
 
-    async runChatCarousel(update, previous, chatId, waitForFinish = false) {
+    async runChatCarousel(update, previous, chatId, waitForFinish = false, trackFinish = false) {
         if (!previous || previous === chatId || !this.chatAnimationsAllowed()) {
+            if (trackFinish) this._olderAnimationPromise = Promise.resolve();
             await update();
             return;
         }
@@ -980,6 +1028,7 @@ CHAT_STORE = {
             if (waitForFinish && animation) {
                 await animation.finished.catch(() => {});
             }
+            if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
             return;
         }
 
@@ -999,6 +1048,7 @@ CHAT_STORE = {
         });
         transition.ready.catch(() => {});
         transition.finished.catch(() => {});
+        if (trackFinish) this._olderAnimationPromise = transition.finished.catch(() => {});
         try {
             await transition.updateCallbackDone;
         } catch (err) {
@@ -1009,6 +1059,7 @@ CHAT_STORE = {
             if (waitForFinish && animation) {
                 await animation.finished.catch(() => {});
             }
+            if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
             return;
         }
 
@@ -1099,7 +1150,7 @@ CHAT_STORE = {
                     if (!isCurrent()) return;
                     this.chatSwitchLoading = false;
                     await update(result);
-                }, previous, targetId());
+                }, previous, targetId(), false, true);
             } else if (generation === this._chatLoadGeneration) {
                 this.chatSwitchLoading = false;
             }
@@ -1125,6 +1176,10 @@ CHAT_STORE = {
         this.clearTurnEntryStagger();
 
         this._switchingTo = chatId;
+        this._olderSwitchActive = true;
+        this._olderSwitchGeneration = generation;
+        this._olderAnimationPromise = null;
+        this._armSwitchFollow();
         this.selectedChat = chatId;
         this.clearChatActivity(chatId);
 
@@ -1180,6 +1235,15 @@ CHAT_STORE = {
             }
             if (generation === this._chatLoadGeneration) {
                 this.chatSwitchLoading = false;
+            }
+            if (this._olderSwitchGeneration === generation) {
+                const olderAnimation = this._olderAnimationPromise;
+                if (olderAnimation) {
+                    this._olderAnimationPromise = null;
+                    olderAnimation.then(() => this._finishOlderSwitch(generation));
+                } else {
+                    this._finishOlderSwitch(generation);
+                }
             }
         }
     },
