@@ -7,9 +7,11 @@
     width: 100%;
     min-width: 40%;
     max-height: 100%;
+    overflow: hidden;
     background-color: var(--bg-primary);
 
     #messages {
+        view-transition-name: chat-card;
         /* the area where message bubbles show up.. duh */
         display: flex;
         flex: 1;

@@ -75,6 +75,7 @@
         </div>
     </nav>
 
+<div class="sidebar-panels">
 <div id="chat-list" x-ref="chat-list" x-cloak x-show="$store.ui.sidebarTab === '' && ($store.ui.isMobile || !$store.ui.sidebarCollapsed)"
     @keydown.escape.window="$store.chat.clearChatSelection()" x-data="{
     tagPanel: false,
@@ -209,7 +210,13 @@
         </button>
 
         <template x-teleport="body">
-            <div class="services-menu" x-show="servicesOpen" x-transition.opacity.duration.120ms
+            <div class="services-menu" x-show="servicesOpen"
+                x-transition:enter="cam-slide"
+                x-transition:enter-start="cam-slide-down"
+                x-transition:enter-end="cam-slide-up"
+                x-transition:leave="cam-slide"
+                x-transition:leave-start="cam-slide-up"
+                x-transition:leave-end="cam-slide-down"
                 :style="`top: ${servicesTop}px; left: ${servicesLeft}px`"
                 @click.stop @click.away="servicesOpen = false"
                 @keydown.escape.window="servicesOpen = false">
@@ -273,7 +280,13 @@
         </template>
 
         <template x-teleport="body">
-            <div class="category-menu" x-show="open" x-transition.opacity.duration.120ms
+            <div class="category-menu" x-show="open"
+                x-transition:enter="cam-slide"
+                x-transition:enter-start="cam-slide-down"
+                x-transition:enter-end="cam-slide-up"
+                x-transition:leave="cam-slide"
+                x-transition:leave-start="cam-slide-up"
+                x-transition:leave-end="cam-slide-down"
                 :style="`top: ${top}px; left: ${left}px`"
                 @click.stop @click.away="open = false"
                 @keydown.escape.window="open = false">
@@ -393,7 +406,13 @@
 
         <template x-teleport="body">
             <div class="filter-menu"
-                x-show="tagPanel" x-transition.opacity.duration.120ms
+                x-show="tagPanel"
+                x-transition:enter="cam-slide"
+                x-transition:enter-start="cam-slide-down"
+                x-transition:enter-end="cam-slide-up"
+                x-transition:leave="cam-slide"
+                x-transition:leave-start="cam-slide-up"
+                x-transition:leave-end="cam-slide-down"
                 :style="`top: ${filterTop}px; left: ${filterLeft}px`"
                 @click.stop @click.away="tagPanel = false"
                 @keydown.escape.window="tagPanel = false">
@@ -523,4 +542,5 @@
         {% include panel.template %}
     </div>
     {% endfor %}
+</div>
 </div>

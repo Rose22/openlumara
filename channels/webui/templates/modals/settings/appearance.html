@@ -269,6 +269,15 @@
 
             <div class="item" x-show="animationsEnabled">
                 <div class="toggle-row">
+                    <label>Chat switching animation</label>
+                    <button class="toggle" type="button" :class="{ active: chatSwitchAnimationsEnabled }" @click="handleChatSwitchAnimationsToggle()">
+                    </button>
+                </div>
+                <span class="description">Makes switching chats use a fancy 3D carousel animation</span>
+            </div>
+
+            <div class="item" x-show="animationsEnabled">
+                <div class="toggle-row">
                     <label>Fade tokens</label>
                     <button class="toggle" type="button" :class="{ active: tokenFadeEnabled }" @click="handleTokenFadeToggle()">
                     </button>

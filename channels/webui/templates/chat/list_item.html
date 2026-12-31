@@ -78,6 +78,12 @@
                     {% include 'svg/tag.svg' %}
                     <template x-teleport="body">
                         <div class="tag-popup" x-show="open"
+                            x-transition:enter="cam-slide"
+                            x-transition:enter-start="cam-slide-down"
+                            x-transition:enter-end="cam-slide-up"
+                            x-transition:leave="cam-slide"
+                            x-transition:leave-start="cam-slide-up"
+                            x-transition:leave-end="cam-slide-down"
                             :style="`top: ${top}px; left: ${left}px`"
                             @mouseenter="open = true" @mouseleave="open = false"
                             @click.stop>

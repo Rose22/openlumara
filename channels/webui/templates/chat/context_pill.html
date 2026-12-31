@@ -70,8 +70,13 @@
         <span class="pill-pct" x-text="Math.round(percentage) + '%'"></span>
     </button>
 
-    <template x-if="open">
-        <div class="context-popup">
+    <div class="context-popup" x-show="open" x-cloak
+        x-transition:enter="cam-slide"
+        x-transition:enter-start="cam-slide-down"
+        x-transition:enter-end="cam-slide-up"
+        x-transition:leave="cam-slide"
+        x-transition:leave-start="cam-slide-up"
+        x-transition:leave-end="cam-slide-down">
             <div class="popup-header">
                 <span class="popup-title">Context</span>
             </div>
@@ -158,6 +163,5 @@
                     </div>
                 </div>
             </template>
-        </div>
-    </template>
+    </div>
 </div>

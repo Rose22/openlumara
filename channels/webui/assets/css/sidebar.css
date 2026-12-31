@@ -102,6 +102,15 @@ body:has(.sidebar-resizer:active) {
     overflow: hidden;
 }
 
+.sidebar-panels {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
 .sidebar-tabbar {
     display: flex;
     flex-direction: column;

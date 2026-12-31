@@ -48,6 +48,9 @@ function parseStoredTags() {
 let _peekCanvas = null;
 let _peekCtx = null;
 let _peekMetrics = null;
+let _turnStaggerTimer = null;
+let _turnStaggerBlocks = [];
+let _turnStaggerGeneration = 0;
 
 function peekMeasureContext(font) {
     if (!_peekCanvas) {
@@ -870,15 +873,129 @@ CHAT_STORE = {
         }
     },
 
-    staggerTurnEntry() {
-        const blocks = Array.from(document.querySelectorAll('#messages .turn-block'));
+    clearTurnEntryStagger() {
+        _turnStaggerGeneration += 1;
+        if (_turnStaggerTimer !== null) {
+            clearTimeout(_turnStaggerTimer);
+            _turnStaggerTimer = null;
+        }
+
+        const blocks = new Set(_turnStaggerBlocks);
+        document.querySelectorAll('#messages > .turn-block.turn-load-in').forEach(block => blocks.add(block));
+        for (const block of blocks) {
+            block.classList.remove('turn-load-in');
+            block.style.removeProperty('--turn-load-delay');
+        }
+        _turnStaggerBlocks = [];
+    },
+
+    staggerTurnEntry(previous, chatId) {
+        if (this.selectedChat !== chatId) return;
+        this.clearTurnEntryStagger();
+        if (!previous || previous === chatId
+            || window.animationPreferences?.isEnabled() === false
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+
+        const blocks = Array.from(document.querySelectorAll('#messages > .turn-block'));
+        if (blocks.length === 0) return;
+
         const last = blocks.length - 1;
         blocks.forEach((block, idx) => {
             block.classList.remove('turn-load-in');
             block.style.setProperty('--turn-load-delay', `${Math.min((last - idx) * 24, 360)}ms`);
         });
         void document.body.offsetHeight;
-        blocks.forEach((block) => block.classList.add('turn-load-in'));
+        blocks.forEach(block => block.classList.add('turn-load-in'));
+
+        _turnStaggerBlocks = blocks;
+        const generation = _turnStaggerGeneration;
+        _turnStaggerTimer = setTimeout(() => {
+            if (generation === _turnStaggerGeneration) {
+                this.clearTurnEntryStagger();
+            }
+        }, 3000);
+    },
+
+    chatCarouselDirection(previous, chatId) {
+        const cards = Array.from(document.querySelectorAll('#chat-list .item[id^="chat-"]'));
+        const fromIndex = cards.findIndex(card => card.id === `chat-${previous}`);
+        const toIndex = cards.findIndex(card => card.id === `chat-${chatId}`);
+        return fromIndex >= 0 && toIndex >= 0 && toIndex < fromIndex ? -1 : 1;
+    },
+
+    chatCarouselMode() {
+        return localStorage.getItem('chatSwitchAnimationsEnabled') === 'false' ? 'off' : 'horizontal';
+    },
+
+    chatAnimationsAllowed() {
+        return this.chatCarouselMode() !== 'off'
+            && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            && window.animationPreferences?.isEnabled() !== false;
+    },
+
+    async runChatCarousel(update, previous, chatId) {
+        if (!previous || previous === chatId || !this.chatAnimationsAllowed()) {
+            await update();
+            return;
+        }
+
+        if (typeof document.startViewTransition !== 'function') {
+            await update();
+            this.playChatCarouselFallback(previous, chatId);
+            return;
+        }
+
+        const direction = this.chatCarouselDirection(previous, chatId);
+        const root = document.documentElement;
+        const speed = window.animationPreferences?.factor() || 1;
+        root.style.setProperty('--chat-card-in-x', `${direction * 75}%`);
+        root.style.setProperty('--chat-card-in-angle', `${direction * 30}deg`);
+        root.style.setProperty('--chat-card-out-end-x', `${-direction * 75}%`);
+        root.style.setProperty('--chat-card-out-end-angle', `${-direction * 30}deg`);
+        root.style.setProperty('--chat-card-duration', `${300 / speed}ms`);
+
+        let updateDone;
+        const transition = document.startViewTransition(() => {
+            updateDone = Promise.resolve(update());
+            return updateDone;
+        });
+        transition.ready.catch(() => {});
+        transition.finished.catch(() => {});
+        try {
+            await transition.updateCallbackDone;
+        } catch (err) {
+            if (err?.name !== 'TimeoutError') throw err;
+            if (updateDone) await updateDone;
+            this.playChatCarouselFallback(previous, chatId);
+        }
+    },
+
+    playChatCarouselFallback(previous, chatId) {
+        const element = document.getElementById('messages');
+        if (!element || previous === chatId || typeof element.animate !== 'function' || !this.chatAnimationsAllowed()) return;
+
+        const direction = this.chatCarouselDirection(previous, chatId);
+        const speed = window.animationPreferences?.factor() || 1;
+        const sideTransform = `perspective(1400px) translate3d(${direction * 140}px, 0, -160px) rotateY(${direction * 30}deg) scale(0.8)`;
+        const endTransform = 'perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1)';
+        element._chatCarouselAnimation?.cancel();
+        element._chatCarouselAnimation = element.animate([
+            {
+                opacity: 0.4,
+                transform: sideTransform,
+                offset: 0
+            },
+            {
+                opacity: 1,
+                transform: endTransform,
+                offset: 1
+            }
+        ], {
+            duration: 300 / speed,
+            easing: 'cubic-bezier(0.4, 0, 0.2, 1)'
+        });
     },
 
     async loadChat(chatId) {
@@ -888,6 +1005,7 @@ CHAT_STORE = {
         const stream = Alpine.store('stream');
         const previous = this.selectedChat;
         const previousCategory = this.selectedCategory;
+        this.clearTurnEntryStagger();
 
         this._switchingTo = chatId;
         this.selectedChat = chatId;
@@ -913,24 +1031,27 @@ CHAT_STORE = {
                 return;
             }
 
-            this.resetWindow();
-            this.chat = result;
-            if (!result.custom) this.selectedCategory = result.category;
-            if (typeof result.revision === 'number') this.serverRevision = result.revision;
-            this.applyTurnPage(result, false);
-            this.currentTokenUsage = result.token_usage;
+            const categoryChanged = !result.custom && result.category !== previousCategory;
+            await this.runChatCarousel(async () => {
+                this.resetWindow();
+                this.chat = result;
+                if (!result.custom) this.selectedCategory = result.category;
+                if (typeof result.revision === 'number') this.serverRevision = result.revision;
+                this.applyTurnPage(result, false);
+                this.currentTokenUsage = result.token_usage;
 
-            // chat/load just recorded this chat as seen on the backend -
-            // sync the local list so it drops out of the special area now
-            this.syncSpecialSeen(chatId);
+                // chat/load just recorded this chat as seen on the backend -
+                // sync the local list so it drops out of the special area now
+                this.syncSpecialSeen(chatId);
+                await Alpine.nextTick();
+            }, previous, chatId);
 
-            if (!result.custom && result.category !== previousCategory) {
+            if (categoryChanged) {
                 await this.reloadCategories();
                 await this.reloadChats(true);
             }
-
             await this.anchorToBottom();
-            this.staggerTurnEntry();
+            this.staggerTurnEntry(previous, chatId);
             await this.ensureChatVisible(chatId);
 
             await simpleSocketSend({ type: 'attach_stream', chat_id: chatId });
@@ -1368,6 +1489,8 @@ CHAT_STORE = {
     async newChat(category = null, title = null, tags = []) {
         this.clearChatSelection();
         const stream = Alpine.store('stream');
+        const previous = this.selectedChat;
+        this.clearTurnEntryStagger();
         const body = { category: category ?? this.selectedCategory };
         if (title) { body.title = title; }
         if (tags && tags.length > 0) { body.tags = tags; }
@@ -1379,7 +1502,7 @@ CHAT_STORE = {
             await stream.clear();
         }
 
-        result = await simpleApiFetch(`/api/chat/current?limit=${this.turnPageSize}`);
+        const result = await simpleApiFetch(`/api/chat/current?limit=${this.turnPageSize}`);
         if (!result) {
             this._switchingTo = null;
             return;
@@ -1389,19 +1512,22 @@ CHAT_STORE = {
             stream.streamingChatIds = result.streaming_chat_ids;
         }
 
-        this.chat = result;
+        await this.runChatCarousel(async () => {
+            this.chat = result;
 
-        this.selectedChat = result.id;
-        this.selectedCategory = result.category;
-        this.currentTokenUsage = result.token_usage;
-        this.applyTurnPage(result, false);
+            this.selectedChat = result.id;
+            this.selectedCategory = result.category;
+            this.currentTokenUsage = result.token_usage;
+            this.applyTurnPage(result, false);
+            await Alpine.nextTick();
+        }, previous, result.id);
 
         await this.reloadCategories();
-
         this.collapsedDays[this.todayKey()] = false;
-
         await this.reloadChats(true);
         await this.reloadChat();
+        await Alpine.nextTick();
+        this.staggerTurnEntry(previous, result.id);
 
         if (this._switchingTo === result.id) {
             this._switchingTo = null;

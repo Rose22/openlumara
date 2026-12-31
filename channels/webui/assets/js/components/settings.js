@@ -90,6 +90,7 @@ function settingsModal() {
         streamPeekActiveEnabled: localStorage.getItem('streamPeekActiveEnabled') === 'true',
         tokenFadeMs: localStorage.getItem('tokenFadeMs') || '750',
         animationsEnabled: localStorage.getItem('animationsEnabled') !== 'false',
+        chatSwitchAnimationsEnabled: localStorage.getItem('chatSwitchAnimationsEnabled') !== 'false',
         animationSpeed: Math.max(-2, Math.min(2, Number.parseFloat(localStorage.getItem('animationSpeed') || '0') || 0)),
         autoUpdateCheck: localStorage.getItem('autoUpdateCheck') !== 'false',
 
@@ -332,6 +333,12 @@ function settingsModal() {
             if (! Number.isFinite(next)) return;
             this.animationSpeed = next;
             window.animationPreferences.setSpeed(next);
+        },
+
+        handleChatSwitchAnimationsToggle() {
+            this.chatSwitchAnimationsEnabled = !this.chatSwitchAnimationsEnabled;
+            localStorage.setItem('chatSwitchAnimationsEnabled', String(this.chatSwitchAnimationsEnabled));
+            localStorage.removeItem('chatSwitchAnimationMode');
         },
 
         handleTokenFadeToggle() {

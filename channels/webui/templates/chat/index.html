@@ -342,6 +342,12 @@
 
     <div id="autocomplete-anchor" x-data="commandAutocomplete()" x-cloak style="position: absolute; left: 0; bottom: 0; z-index: 60;">
         <div class="autocomplete-dropdown" x-show="visible" style="position: absolute;"
+             x-transition:enter="cam-slide"
+             x-transition:enter-start="cam-slide-down"
+             x-transition:enter-end="cam-slide-up"
+             x-transition:leave="cam-slide"
+             x-transition:leave-start="cam-slide-up"
+             x-transition:leave-end="cam-slide-down"
              @click.outside="hide()"
              x-effect="$el.closest('#input').querySelector('.input-wrapper')?.classList.toggle('ac-open', visible); syncPos()">
             <div class="autocomplete-header">
