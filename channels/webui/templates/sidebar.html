@@ -448,10 +448,10 @@
 
     {{ extension_slot("above_chat_list") }}
 
-    <div class="chats" x-show="$store.chat.chatView === ''">
+    <div class="chats" x-animate.duration.150ms x-show="$store.chat.chatView === ''">
         {{ extension_slot("top_of_chat_list") }}
 
-        <div class="special-area" x-cloak
+        <div class="special-area" x-animate.duration.150ms x-cloak
             x-show="!$store.chat.searching && $store.chat.updatedSpecialChats().length > 0">
             <template x-for="chat in $store.chat.updatedSpecialChats()" :key="'pinned-' + chat.id">
                 {% include 'chat/list_item.html' %}
@@ -496,7 +496,7 @@
     </div>
     {% endfor %}
 
-    <div class="stream-jump-stack" x-data="{
+    <div class="stream-jump-stack" x-animate.duration.150ms x-data="{
             fallbackChats() {
                 return ($store.stream.streamingChatIds ?? []).filter(id => id !== $store.chat.selectedChat && !$store.stream.isEntryVisible(id));
             }

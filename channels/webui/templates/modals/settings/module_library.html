@@ -1,7 +1,7 @@
 <!-- YOUR SKILLS tab: install skills packs from git repos and manage the skills
      on disk. Logic lives in js/components/module_library.js (repoManager) -->
 <template x-if="activeCategory === 'your_skills'">
-    <div class="module-library" x-data="repoManager('skill')">
+    <div class="module-library" x-data="repoManager('skill')" x-animate.duration.140ms>
         <h3 class="section-title">Your Skills</h3>
         <p class="section-desc">Skills are instruction files your AI can use</p>
 

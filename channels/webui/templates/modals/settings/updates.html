@@ -1,5 +1,5 @@
 <template x-if="activeCategory === 'system_updates' && !activeModule && !activeChannel">
-    <div class="section updates-panel">
+    <div class="section updates-panel" x-animate.duration.140ms>
         <h3 class="section-title">Updates</h3>
 
         <div class="update-message error" x-show="$store.system.update.error" x-cloak>

@@ -475,6 +475,8 @@ UI_STORE = {
         }
 
         this.settingsCategory = (name === 'settings') ? category : null;
+        this._modalSession = (this._modalSession ?? 0) + 1;
+        document.body.classList.remove('modal-leaving');
         this.currentModal = name;
 
         if (name === 'logs') {
@@ -485,6 +487,25 @@ UI_STORE = {
         }
     },
     async closeModal() {
+        const modal = this.currentModal;
+        if (!modal || this._modalLeaving) return;
+
+        const motionOk = window.matchMedia('(prefers-reduced-motion: no-preference)').matches &&
+            document.querySelector('.modal');
+
+        if (!motionOk) {
+            this.currentModal = null;
+            return;
+        }
+
+        const session = this._modalSession;
+        this._modalLeaving = true;
+        document.body.classList.add('modal-leaving');
+        await new Promise(resolve => setTimeout(resolve, 190));
+        this._modalLeaving = false;
+        document.body.classList.remove('modal-leaving');
+
+        if (this.currentModal !== modal || this._modalSession !== session) return;
         this.currentModal = null;
     },
 

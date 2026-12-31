@@ -792,6 +792,8 @@ async function handleWebSocketMessage(data) {
 
             await stream.clear();
             await chat.resyncWindow();
+            await Alpine.nextTick();
+            document.querySelectorAll('#messages .turn-leaving').forEach(el => el.classList.remove('turn-leaving'));
 
             if (ui.scrollToTurnIndex !== null) {
                 await ui.scrollToTurn(ui.scrollToTurnIndex);

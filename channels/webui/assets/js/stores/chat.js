@@ -1735,9 +1735,28 @@ CHAT_STORE = {
         });
     },
 
+    async _fadeOutTurnsFrom(turnIndex) {
+        const rows = Array.from(document.querySelectorAll('#messages .turn[data-turn-index]'))
+            .filter(el => Number(el.dataset.turnIndex) >= turnIndex);
+        if (rows.length === 0) return true;
+        if (rows[0].classList.contains('turn-leaving')) return false;
+        if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return true;
+
+        let lastDelay = 0;
+        rows.forEach((el, i) => {
+            lastDelay = Math.min(i * 30, 180);
+            el.style.setProperty('--bubble-delay', `${lastDelay}ms`);
+            el.classList.add('turn-leaving');
+        });
+        await new Promise(resolve => setTimeout(resolve, lastDelay + 230));
+        return true;
+    },
+
     async deleteMessage(turnIndex) {
         const turn = this.turnAt(turnIndex);
         if (!turn) return;
+
+        if (!await this._fadeOutTurnsFrom(turnIndex)) return;
         await simpleSocketSend({
             "type": "message_delete",
             "index": turn.first_message_index
@@ -1754,12 +1773,20 @@ CHAT_STORE = {
             return;
         }
 
+        let fadeStart = turnIndex;
+        for (let i = turnIndex; i >= 0; i--) {
+            if (this.turnHistory[i]?.role === 'user') {
+                fadeStart = i;
+                break;
+            }
+        }
+
         stream.userMsg = null;
-        Alpine.nextTick(async () => {
-            await simpleSocketSend({
-                "type": "message_regenerate",
-                "index": turn.first_message_index
-            });
+        if (!await this._fadeOutTurnsFrom(fadeStart)) return;
+        await Alpine.nextTick();
+        await simpleSocketSend({
+            "type": "message_regenerate",
+            "index": turn.first_message_index
         });
     },
 

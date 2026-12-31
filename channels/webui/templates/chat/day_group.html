@@ -1,4 +1,4 @@
-<div class="day-group">
+<div class="day-group" x-animate.duration.150ms>
     <button type="button" class="day-header"
         {% if dg_header_show | default('') %}x-show="{{ dg_header_show }}"{% endif %}
         :class="{ 'expanded': !({{ dg_collapsed }}) }"
@@ -10,7 +10,7 @@
     </button>
 
     <template x-if="!({{ dg_collapsed }})">
-        <div class="day-chats">
+        <div class="day-chats" x-animate.duration.150ms>
             <template x-for="chat in group.chats" :key="chat.id">
                 {% include 'chat/list_item.html' %}
             </template>

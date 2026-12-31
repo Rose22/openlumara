@@ -1,5 +1,5 @@
 <template x-if="activeCategory === 'system_logs' && !activeModule && !activeChannel">
-    <div class="system-logs" id="log-container" x-ref="logContainer" x-auto-scroll>
+    <div class="system-logs" id="log-container" x-ref="logContainer" x-auto-scroll x-animate.duration.120ms>
         <template x-for="(entry, index) in $store.system.logs" :key="index">
             <div class="entry">
                 <div class="category" x-text="entry.category"></div>

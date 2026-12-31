@@ -105,6 +105,11 @@ document.addEventListener('alpine:init', async () => {
         document.getElementById('messages')?.classList.remove('anchor-hidden');
     }
 
+    // static element: attached here rather than via directive, so this
+    // never depends on alpine's tree-walk timing
+    const messagesEl = document.getElementById('messages');
+    if (messagesEl) bubbleIn(messagesEl);
+
     document.getElementById('user-input')?.focus();
 
     await registerKeyboardShortcuts();

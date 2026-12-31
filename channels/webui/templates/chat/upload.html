@@ -1,6 +1,6 @@
 <template x-if="$store.upload.files.length > 0">
     <div id="upload-queue-container" class="upload-queue">
-        <div class="upload-section">
+        <div class="upload-section" x-animate.duration.140ms>
             <template x-for="(file, index) in $store.upload.files" :key="'pending-' + index">
                 <div class="item">
                     <div class="file-info">

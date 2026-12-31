@@ -1,0 +1,60 @@
+@media (prefers-reduced-motion: no-preference) {
+    .modal-overlay,
+    .cmd-palette-overlay {
+        animation: modal-fade 240ms ease-out;
+    }
+
+    .modal,
+    .cmd-palette {
+        animation: modal-glide 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.modal-leaving .modal-overlay {
+        animation: modal-fade-out 170ms ease-in forwards;
+    }
+
+    body.modal-leaving .modal {
+        animation: modal-glide-out 170ms ease-in forwards;
+    }
+
+    body.palette-leaving .cmd-palette-overlay {
+        animation: modal-fade-out 170ms ease-in forwards;
+    }
+
+    body.palette-leaving .cmd-palette {
+        animation: modal-glide-out 170ms ease-in forwards;
+    }
+}
+
+@keyframes modal-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes modal-glide {
+    from {
+        opacity: 0;
+        transform: translateY(18px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes modal-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes modal-glide-out {
+    to {
+        opacity: 0;
+        transform: translateY(18px) scale(0.985);
+    }
+}

@@ -1,0 +1,38 @@
+@media (prefers-reduced-motion: no-preference) {
+    #messages .turn-block.bubble-enter .turn {
+        transform-origin: bottom left;
+        animation: bubble-enter 380ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #messages .turn-block.bubble-enter .turn:has(> .message-wrapper.user) {
+        transform-origin: bottom right;
+        animation-duration: 230ms;
+    }
+
+    #messages .turn.turn-leaving {
+        animation: bubble-leave 200ms ease-in var(--bubble-delay, 0ms) forwards;
+        pointer-events: none;
+    }
+}
+
+@keyframes bubble-enter {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes bubble-leave {
+    from {
+        opacity: 1;
+        transform: none;
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+}

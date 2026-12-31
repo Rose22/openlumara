@@ -53,7 +53,7 @@
                        aria-label="Command palette">
             </div>
 
-            <div class="cmd-list" id="cmd-list">
+            <div class="cmd-list" id="cmd-list" x-animate.duration.120ms>
                 <template x-for="(row, i) in $store.palette.rows" :key="row.id">
                     <div class="cmd-row">
                         <div class="cmd-group-label" x-show="row.header" x-text="row.label"></div>
