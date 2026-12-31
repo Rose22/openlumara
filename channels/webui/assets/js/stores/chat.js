@@ -870,6 +870,11 @@ CHAT_STORE = {
             await ui.forceScrollToBottom();
 
             this.recomputePromptPin();
+            el.scrollTop = el.scrollHeight;
+            await Alpine.nextTick();
+            el.scrollTop = el.scrollHeight;
+            ui.shouldScroll = true;
+            ui.showScrollButton = false;
             if (beforeReveal) beforeReveal();
         } finally {
             el.classList.remove('anchor-hidden');
