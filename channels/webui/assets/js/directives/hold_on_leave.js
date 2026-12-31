@@ -6,6 +6,7 @@ function holdOnLeave(el, duringClass, outOfFlow) {
     let spot = null;
     let frameId = null;
     let holding = false;
+    let chatId = Alpine.store('chat')?.selectedChat ?? null;
 
     const measure = (raw = false) => {
         const parent = el.offsetParent;
@@ -61,6 +62,19 @@ function holdOnLeave(el, duringClass, outOfFlow) {
         el.style.removeProperty('pointer-events');
     };
 
+    const resetForChat = () => {
+        if (! outOfFlow) return false;
+
+        const currentChat = Alpine.store('chat')?.selectedChat ?? null;
+        if (currentChat === chatId) return false;
+
+        chatId = currentChat;
+        stop();
+        release();
+        el.classList.remove(duringClass, `${duringClass}-start`, `${duringClass}-end`);
+        return true;
+    };
+
     const compensatePin = (current) => {
         if (current === null || spot === null) return;
 
@@ -76,11 +90,16 @@ function holdOnLeave(el, duringClass, outOfFlow) {
     };
 
     const loop = () => {
+        if (resetForChat()) {
+            sync();
+            return;
+        }
+
         const current = measure();
 
         if (current === null) {
-            spot = null;
             frameId = null;
+            release();
             return;
         }
 
@@ -96,13 +115,15 @@ function holdOnLeave(el, duringClass, outOfFlow) {
     };
 
     const sync = () => {
+        if (resetForChat() && el.offsetParent === null) return;
+
         const leaving = el.classList.contains(duringClass);
 
         if (! leaving && holding) release();
 
-        if (! leaving && el.offsetParent === null) {
+        if (el.offsetParent === null) {
             stop();
-            spot = null;
+            release();
             return;
         }
 
@@ -129,13 +150,9 @@ function holdOnLeave(el, duringClass, outOfFlow) {
             }
         }
 
-        if (el.offsetParent === null) {
-            stop();
-        } else {
-            if (! leaving && ! holding && spot === null) spot = measure();
-            if (frameId === null && ! (outOfFlow && holding)) {
-                frameId = requestAnimationFrame(loop);
-            }
+        if (! leaving && ! holding) spot = measure();
+        if (frameId === null && ! (outOfFlow && holding)) {
+            frameId = requestAnimationFrame(loop);
         }
     };
 
@@ -147,8 +164,6 @@ function holdOnLeave(el, duringClass, outOfFlow) {
     return () => {
         observer.disconnect();
         stop();
-        holding = false;
-        el.style.removeProperty('translate');
-        unpin();
+        release();
     };
 }
