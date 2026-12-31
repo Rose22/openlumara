@@ -225,6 +225,74 @@
                        @input="handleChatWidth($event.target.value)">
             </div>
 
+        </div>
+
+        <div class="animation-section">
+            <h4>Animations</h4>
+
+            <div class="item">
+                <div class="toggle-row">
+                    <label>Enable animations</label>
+                    <button class="toggle" type="button" :class="{ active: animationsEnabled }" @click="handleAnimationsToggle()">
+                    </button>
+                </div>
+            </div>
+
+            <div class="setting-item" x-show="animationsEnabled">
+                <div class="slider-header">
+                    <span class="slider-label">Animation speed</span>
+                    <span class="slider-value" x-text="animationSpeed.toFixed(1)"></span>
+                </div>
+                <div class="animation-speed-slider">
+                    <svg class="slider-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 14a8 8 0 0 1 16 0"/>
+                        <path d="M3 14h16v2H3z"/>
+                        <path d="M19 10h1a2 2 0 0 1 2 2v2h-3"/>
+                        <path d="M6 16v3M11 16v3M16 16v3"/>
+                        <path d="M8 14V9M12 14V7M16 14V9"/>
+                    </svg>
+                    <input type="range"
+                           x-model.number="animationSpeed"
+                           min="-5"
+                           max="5"
+                           step="0.1"
+                           :style="'--fill: ' + ((animationSpeed + 5) / 10 * 100) + '%'"
+                           @input="handleAnimationSpeed($event.target.value)">
+                    <svg class="slider-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="13" r="7"/>
+                        <path d="M9 3h6M12 3v3M18 7l2-2"/>
+                        <path d="M12 13l3-2"/>
+                    </svg>
+                </div>
+                <span class="description">0 is normal speed. Negative values are slower, positive values are faster.</span>
+            </div>
+
+            <div class="item" x-show="animationsEnabled">
+                <div class="toggle-row">
+                    <label>Fade tokens</label>
+                    <button class="toggle" type="button" :class="{ active: tokenFadeEnabled }" @click="handleTokenFadeToggle()">
+                    </button>
+                </div>
+                <span class="description">Apply a nice, gentle fade animation to every token that comes in.</span>
+            </div>
+
+            <div class="setting-item" x-show="animationsEnabled && tokenFadeEnabled">
+                <div class="slider-header">
+                    <span class="slider-label">Fade Duration</span>
+                    <span class="slider-value" x-text="tokenFadeMs + 'ms'"></span>
+                </div>
+                <input type="range"
+                       x-model.number="tokenFadeMs"
+                       min="50"
+                       max="1000"
+                       step="50"
+                       :style="'--fill: ' + ((tokenFadeMs - 50) / 950 * 100) + '%'"
+                       @input="handleTokenFadeSpeed($event.target.value)"
+                >
+            </div>
+        </div>
+
+        <div class="preferences-section">
             <h4>Preferences</h4>
 
             <div class="item">
@@ -282,30 +350,6 @@
                     </button>
                 </div>
                 <span class="description">Keep the user message above the response you're reading pinned to the top of the chat, shrunk to a single line. Only shows while no user message is visible in the chat itself, and grows back once you scroll it into view.</span>
-            </div>
-
-            <div class="item">
-                <div class="toggle-row">
-                    <label>Fade tokens</label>
-                    <button class="toggle" type="button" :class="{ active: tokenFadeEnabled }" @click="handleTokenFadeToggle()">
-                    </button>
-                </div>
-                <span class="description">Apply a nice, gentle fade animation to every token that comes in.</span>
-            </div>
-
-            <div class="setting-item" x-show="tokenFadeEnabled">
-                <div class="slider-header">
-                    <span class="slider-label">Fade Duration</span>
-                    <span class="slider-value" x-text="tokenFadeMs + 'ms'"></span>
-                </div>
-                <input type="range"
-                       x-model.number="tokenFadeMs"
-                       min="50"
-                       max="1000"
-                       step="50"
-                       :style="'--fill: ' + ((tokenFadeMs - 50) / 950 * 100) + '%'"
-                       @input="handleTokenFadeSpeed($event.target.value)"
-                >
             </div>
 
             {{ extension_slot("settings") }}

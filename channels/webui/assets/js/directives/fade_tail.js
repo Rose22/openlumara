@@ -15,8 +15,10 @@ const TOKEN_FADE_DEFAULT_MS = 350;
 // read fresh every paint so setting changes apply without reload; 0 = no fade
 function tokenFadeDuration() {
     if (localStorage.getItem('tokenFadeEnabled') === 'false') return 0;
+    if (window.animationPreferences?.isEnabled() === false) return 0;
     const ms = parseInt(localStorage.getItem('tokenFadeMs'), 10);
-    return Number.isNaN(ms) ? TOKEN_FADE_DEFAULT_MS : ms;
+    const speed = window.animationPreferences?.factor() || 1;
+    return (Number.isNaN(ms) ? TOKEN_FADE_DEFAULT_MS : ms) / speed;
 }
 
 class TailFadeTimeline {

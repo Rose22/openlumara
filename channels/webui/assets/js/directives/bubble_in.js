@@ -12,6 +12,8 @@ function bubbleIn(el) {
         const blocks = queued;
         queued = [];
 
+        if (window.animationPreferences?.isEnabled() === false) return;
+
         for (const block of blocks) {
             if (!block.isConnected) continue;
             if (animated.has(block)) continue;

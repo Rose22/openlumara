@@ -89,6 +89,8 @@ function settingsModal() {
         streamPeekEnabled: localStorage.getItem('streamPeekEnabled') !== 'false',
         streamPeekActiveEnabled: localStorage.getItem('streamPeekActiveEnabled') === 'true',
         tokenFadeMs: localStorage.getItem('tokenFadeMs') || '750',
+        animationsEnabled: localStorage.getItem('animationsEnabled') !== 'false',
+        animationSpeed: Math.max(-5, Math.min(5, Number.parseFloat(localStorage.getItem('animationSpeed') || '0') || 0)),
         autoUpdateCheck: localStorage.getItem('autoUpdateCheck') !== 'false',
 
         get activeNavCategory() {
@@ -318,6 +320,18 @@ function settingsModal() {
             this.chatWidth = width;
             localStorage.setItem('chatContentWidth', width);
             document.documentElement.style.setProperty('--chat-content-width', `${width}%`);
+        },
+
+        handleAnimationsToggle() {
+            this.animationsEnabled = ! this.animationsEnabled;
+            window.animationPreferences.setEnabled(this.animationsEnabled);
+        },
+
+        handleAnimationSpeed(speed) {
+            const next = Number(speed);
+            if (! Number.isFinite(next)) return;
+            this.animationSpeed = next;
+            window.animationPreferences.setSpeed(next);
         },
 
         handleTokenFadeToggle() {

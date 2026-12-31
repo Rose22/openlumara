@@ -1752,15 +1752,16 @@ CHAT_STORE = {
             .filter(el => Number(el.dataset.turnIndex) >= turnIndex);
         if (rows.length === 0) return true;
         if (rows[0].classList.contains('turn-leaving')) return false;
-        if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return true;
+        if (window.animationPreferences?.isEnabled() === false || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return true;
 
+        const speed = window.animationPreferences?.factor() || 1;
         let lastDelay = 0;
         rows.forEach((el, i) => {
             lastDelay = Math.min(i * 30, 180);
             el.style.setProperty('--bubble-delay', `${lastDelay}ms`);
             el.classList.add('turn-leaving');
         });
-        await new Promise(resolve => setTimeout(resolve, lastDelay + 230));
+        await new Promise(resolve => setTimeout(resolve, (lastDelay + 230) / speed));
         return true;
     },
 

@@ -90,6 +90,12 @@ function holdOnLeave(el, duringClass, outOfFlow) {
     };
 
     const loop = () => {
+        if (window.animationPreferences?.isEnabled() === false) {
+            stop();
+            release();
+            return;
+        }
+
         if (resetForChat()) {
             sync();
             return;
@@ -116,6 +122,12 @@ function holdOnLeave(el, duringClass, outOfFlow) {
 
     const sync = () => {
         if (resetForChat() && el.offsetParent === null) return;
+
+        if (window.animationPreferences?.isEnabled() === false) {
+            stop();
+            release();
+            return;
+        }
 
         const leaving = el.classList.contains(duringClass);
 
@@ -156,12 +168,15 @@ function holdOnLeave(el, duringClass, outOfFlow) {
         }
     };
 
+    const onPreferenceChange = () => sync();
+    window.addEventListener('animation-preferences-changed', onPreferenceChange);
     sync();
 
     const observer = new MutationObserver(sync);
     observer.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'x-cloak'] });
 
     return () => {
+        window.removeEventListener('animation-preferences-changed', onPreferenceChange);
         observer.disconnect();
         stop();
         release();

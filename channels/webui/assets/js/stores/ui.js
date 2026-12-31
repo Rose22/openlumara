@@ -93,7 +93,7 @@ UI_STORE = {
     },
 
     _pumpScrollToBottom(el) {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (window.animationPreferences?.isEnabled() === false || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             this._stopPump();
             // instant: global scroll-behavior:smooth would animate this jump
             el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
@@ -490,7 +490,8 @@ UI_STORE = {
         const modal = this.currentModal;
         if (!modal || this._modalLeaving) return;
 
-        const motionOk = window.matchMedia('(prefers-reduced-motion: no-preference)').matches &&
+        const motionOk = window.animationPreferences?.isEnabled() !== false &&
+            window.matchMedia('(prefers-reduced-motion: no-preference)').matches &&
             document.querySelector('.modal');
 
         if (!motionOk) {
@@ -501,7 +502,8 @@ UI_STORE = {
         const session = this._modalSession;
         this._modalLeaving = true;
         document.body.classList.add('modal-leaving');
-        await new Promise(resolve => setTimeout(resolve, 190));
+        const speed = window.animationPreferences?.factor() || 1;
+        await new Promise(resolve => setTimeout(resolve, 190 / speed));
         this._modalLeaving = false;
         document.body.classList.remove('modal-leaving');
 

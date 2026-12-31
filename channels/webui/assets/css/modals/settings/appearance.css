@@ -71,7 +71,9 @@
 }
 
 .color-theme-section h4,
-.typography-section h4 {
+.typography-section h4,
+.animation-section h4,
+.preferences-section h4 {
     color: var(--text-primary);
     margin: 0 0 12px 0;
 }
@@ -180,8 +182,33 @@
     width: 100%;
 }
 
+.animation-speed-slider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.animation-speed-slider input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+}
+
+.animation-speed-slider .slider-icon {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
 #step-display-mode {
     width: 30% !important;
+}
+
+.typography-section,
+.animation-section,
+.preferences-section {
+    margin-bottom: 22px;
 }
 
 .bg-section {
