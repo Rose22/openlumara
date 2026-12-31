@@ -603,14 +603,25 @@ class APIClient():
             "model": core.config.get("model", "name"),
             "messages": context,
             "stream": stream,
-            "temperature": core.config.get("model", {}).get("temperature", 0.7),
             "max_completion_tokens": core.config.get("api", {}).get("max_output_tokens", 8192),
         }
+        
+        if core.config.get("model", "send_temperature"):
+            req["temperature"] = core.config.get("model", {}).get("temperature", 0.7)
+
+        if core.config.get("model", "send_advanced_sampler_settings"):
+            req["top_k"] = core.config.get("model", "top_k")
+            req["top_p"] = core.config.get("model", "top_p")
+            req["min_p"] = core.config.get("model", "min_p")
+            req["presence_penalty"] = core.config.get("model", "presence_penalty")
+            req["repetition_penalty"] = core.config.get("model", "repetition_penalty")
+
+        config_thinking_enabled = core.config.get("model", "enable_thinking", default=use_thinking)
 
         # send llamacpp-specific extra args
         if not self._extras_rejected:
             req["chat_template_kwargs"] = {
-                "enable_thinking": core.config.get("model", "enable_thinking", default=use_thinking)
+                "enable_thinking": config_thinking_enabled
             }
             req["return_progress"] = True
 
@@ -623,7 +634,7 @@ class APIClient():
             req[key] = value
 
         reasoning_effort = core.config.get("model", {}).get("reasoning_effort")
-        if reasoning_effort and reasoning_effort != "none":
+        if config_thinking_enabled and reasoning_effort and reasoning_effort != "none":
             req["reasoning_effort"] = reasoning_effort
 
         # allow inserting custom request fields

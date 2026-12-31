@@ -46,7 +46,8 @@ core_settings_schema = {
         },
         "concurrent_streams": {
             "default": 2,
-            "description": "How many concurrent streams to allow. Beyond this limit, requests will be queued"
+            "description": "How many concurrent streams to allow. Beyond this limit, requests will be queued",
+            "depends": "enable_concurrency"
         },
         "cmd_prefix": {
             "default": "/",
@@ -97,10 +98,24 @@ core_settings_schema = {
             "default": "",
             "description": "The name of the AI model to use."
         },
+        "send_temperature": {
+            "description": "Whether to send a custom model temperature to the model. If you leave this off (recommended), it uses the temperature configured in the API server you're connecting to.\nTemperature controls how creative your AI is. The higher the number, the more creative it will be, but the less it will stick to your prompt. The lower the number, the more closely it will follow your prompt, but at the cost of how creative its output is.",
+            "default": False
+        },
         "temperature": {
             "default": 0.7,
-            "description": "Sampling temperature for the model (0.0 to 2.0)."
+            "description": "Sampling temperature for the model (0.0 to 2.0).",
+            "depends": "send_temperature",
         },
+        "send_advanced_sampler_settings": {
+            "description": "Whether to send advanced sampler settings (stuff like top_p, top_k, and so on). In modern times, this is better done in your inference engine's settings, so that you don't have to adjust this every time you switch models. But if you're on a legacy setup, you can turn this on and send these. You can find settings like these in the model's model card on huggingface, modelscope, or any other site you get models from, and unsloth has guides that list recommended parameters.",
+            "default": False
+        },
+        "top_k": {"default": 20.0, "depends": "send_advanced_sampler_settings"},
+        "top_p": {"default": 0.95, "depends": "send_advanced_sampler_settings"},
+        "min_p": {"default": 0.0, "depends": "send_advanced_sampler_settings"},
+        "presence_penalty": {"default": 0.0, "depends": "send_advanced_sampler_settings"},
+        "repetition_penalty": {"default": 0.0, "depends": "send_advanced_sampler_settings"},
         "use_tools": {
             "default": True,
             "description": "Enable tool/function calling for the model. Turn this off if you just wanna talk to the AI and don't care for all this agentic stuff! Essentially turns it into a chatbot that can't actually do anything, but it can still answer your questions."
