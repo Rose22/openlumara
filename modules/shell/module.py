@@ -538,8 +538,8 @@ class Shell(core.module.Module):
             self.host_user_gid = os.getgid()
         except AttributeError:
             # that doesn't work on windows, so we fall back
-            self.host_user_uid = self.config.get("run_as_user")
-            self.host_user_gid = self.config.get("run_as_user")
+            self.host_user_uid = self.config.get("run_as_user", default=1000)
+            self.host_user_gid = self.config.get("run_as_user", default=1000)
 
         self.use_gvisor = False
         if shutil.which("runsc"):
