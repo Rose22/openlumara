@@ -1573,10 +1573,10 @@ CHAT_STORE = {
                 previous.chats.some(c => c.id === this.selectedChat);
             if (touched) {
                 previous.swapNext = true;
-                // refetch at least what's on screen now, so resetting a loaded
-                // group never visibly collapses it to a single page (which the
-                // lazy loader then has to slowly refill)
-                previous.reloadSize = Math.min(200, Math.max(this.chatLimit, previous.chats.length));
+                // refetch the whole (bounded) group in one swap: at least what's
+                // on screen now, and up to the new count so the swap doesn't
+                // come up one chat short and make the loader flash again
+                previous.reloadSize = Math.min(200, Math.max(this.chatLimit, g.count, previous.chats.length));
                 previous.offset = 0;
                 previous.hasMore = g.count > 0;
                 previous.loaded = false;

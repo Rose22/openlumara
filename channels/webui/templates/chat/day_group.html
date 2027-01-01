@@ -15,7 +15,10 @@
                 {% include 'chat/list_item.html' %}
             </template>
             {% if dg_loader | default(false) %}
-            <template x-if="!$store.chat.searching && group.hasMore && (!group.loaded || group.chats.length < group.count)">
+            <!-- swapNext = a first-page refetch is already in flight (reload,
+                 new chat, ...): showing the loader then only flashes it over
+                 the list that's about to be swapped wholesale -->
+            <template x-if="!$store.chat.searching && group.hasMore && !group.swapNext && (!group.loaded || group.chats.length < group.count)">
                 <div :data-day-loader="group.key"
                     x-intersect.enter="$store.chat.ensureDayChatsFilled(group, $el)"
                     class="item">loading more..</div>
