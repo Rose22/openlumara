@@ -99,6 +99,10 @@ class WebSocketManager:
         stack = self.stacks.get(chat_id)
         if stack and stream_id in stack:
             stack.remove(stream_id)
+            # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+            # don't leave empty per-chat stacks hanging around forever
+            if not stack:
+                self.stacks.pop(chat_id, None)
         # release the replay buffer right away instead of holding it in
         # memory until the next reset_streams
         self.streams.pop(stream_id, None)

@@ -827,6 +827,30 @@ async function handleWebSocketMessage(data) {
         case "chat_deleted": {
             window.dispatchEvent(new CustomEvent("chat-deleted", { detail: data }));
 
+            // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+            // drop every per-chat entry keyed by the deleted id, or they
+            // linger in the stores forever (nothing will ever clean them up:
+            // the chat is gone and won't send another stream event)
+            chat.clearChatActivity(data.id);
+            if (data.id != null) {
+                const cs = { ...stream.chatStates };
+                delete cs[data.id];
+                stream.chatStates = cs;
+                const cp = { ...stream.chatProgress };
+                delete cp[data.id];
+                stream.chatProgress = cp;
+                if (stream.chatToolNames[data.id] != null) {
+                    const tn = { ...stream.chatToolNames };
+                    delete tn[data.id];
+                    stream.chatToolNames = tn;
+                }
+                if (stream.chatTitles[data.id] != null) {
+                    const tt = { ...stream.chatTitles };
+                    delete tt[data.id];
+                    stream.chatTitles = tt;
+                }
+            }
+
             if (data.streaming_chat_ids != null) {
                 stream.streamingChatIds = data.streaming_chat_ids;
             }

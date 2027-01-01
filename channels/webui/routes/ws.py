@@ -43,6 +43,15 @@ def register(app, channel):
                         await websocket.close(code=4001, reason="Rate limited")
                         return
 
+                # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+                # same sweep the /login route does: ips that failed once and
+                # never came back would otherwise linger in the dict forever
+                if len(channel.login_attempts) > 1024:
+                    channel.login_attempts = {
+                        ip: times for ip, times in channel.login_attempts.items()
+                        if any(now - t < 900 for t in times)
+                    }
+
                 channel.log(channel.name, f"websocket handshake rejected: session not authenticated (cookie_present={channel.session_cookie_name in websocket.cookies}, client={client_ip})")
                 await websocket.close(code=4001, reason="Unauthorized")
                 return
