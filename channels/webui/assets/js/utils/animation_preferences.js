@@ -8,10 +8,11 @@
     };
 
     const factor = () => Math.pow(2, state.speed);
+    const needsTuning = () => state.enabled && state.speed !== 0;
     const animations = () => typeof document.getAnimations === 'function' ? document.getAnimations() : [];
 
     const tune = () => {
-        if (! state.enabled) return;
+        if (! needsTuning()) return;
         const rate = factor();
         for (const animation of animations()) {
             animation.playbackRate = rate;
@@ -20,7 +21,7 @@
 
     let tuneQueued = false;
     const queueTune = () => {
-        if (tuneQueued) return;
+        if (tuneQueued || ! needsTuning()) return;
         tuneQueued = true;
         requestAnimationFrame(() => {
             tuneQueued = false;
@@ -31,6 +32,7 @@
     const apply = () => {
         root.classList.toggle('animations-disabled', ! state.enabled);
         root.style.setProperty('--animation-speed-factor', String(factor()));
+        watchAnimations();
 
         if (state.enabled) {
             tune();
@@ -77,7 +79,11 @@
     document.addEventListener('transitionstart', queueTune, true);
 
     const observer = new MutationObserver(queueTune);
-    observer.observe(root, { childList: true, subtree: true });
+    const watchAnimations = () => {
+        if (needsTuning()) observer.observe(root, { childList: true, subtree: true });
+        else observer.disconnect();
+    };
+    watchAnimations();
 
     window.animationPreferences = {
         get enabled() { return state.enabled; },

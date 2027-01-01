@@ -60,10 +60,20 @@ function initMultilineInput() {
 
     const update = () => wrapper.classList.toggle('is-multiline', measure() > MIN_MULTILINE_HEIGHT);
 
-    textarea.addEventListener('input', update);
-    textarea.addEventListener('autosize:resized', update);
+    let updateQueued = false;
+    const scheduleUpdate = () => {
+        if (updateQueued) return;
+        updateQueued = true;
+        requestAnimationFrame(() => {
+            updateQueued = false;
+            update();
+        });
+    };
+
+    textarea.addEventListener('input', scheduleUpdate);
+    textarea.addEventListener('autosize:resized', scheduleUpdate);
     // resizes/sidebar toggles move the wrap point
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(textarea);
     textarea._multilineObserver = observer;
 

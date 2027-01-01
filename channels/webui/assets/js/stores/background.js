@@ -32,6 +32,7 @@ BACKGROUND_STORE = {
 
         if (!show || !host) {
             if (layer) layer.remove();
+            this._bgAppliedUrl = null;
             return;
         }
 
@@ -39,10 +40,14 @@ BACKGROUND_STORE = {
             layer = document.createElement('div');
             layer.id = 'bg-layer';
             layer.setAttribute('aria-hidden', 'true');
+            this._bgAppliedUrl = null;
         }
         if (layer.parentElement !== host) host.prepend(layer);
 
-        layer.style.backgroundImage = `url("${this.dataUrl}")`;
+        if (this._bgAppliedUrl !== this.dataUrl) {
+            this._bgAppliedUrl = this.dataUrl;
+            layer.style.backgroundImage = `url("${this.dataUrl}")`;
+        }
         layer.style.filter = `brightness(${this.brightness / 100}) blur(${this.blur}px)`;
         layer.style.inset = (this.blur * -3) + 'px';
     },
