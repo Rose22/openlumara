@@ -2,10 +2,6 @@
  *  Code Block Buttons (Copy + HTML Preview)
  *  ========================================================================== */
 
-/* wrapper renderMarkdown injects: buttons sit side by side in the
-   top-right corner, revealed as a group on hover. sticky + zero-height
-   so they stay pinned to the scrollport of the (max-height, scrollable)
-   pre instead of scrolling away with the code */
 .code-actions {
     position: sticky;
     top: 8px;
@@ -13,13 +9,17 @@
     display: flex;
     flex-direction: row;
     justify-content: flex-end;
+    align-items: flex-start;
     gap: 6px;
     opacity: 0;
+    pointer-events: none;
     z-index: 1;
+    transition: opacity 0.15s ease;
+}
 
-    &:hover {
-        opacity: 1;
-    }
+pre:hover > .code-actions {
+    opacity: 1;
+    pointer-events: auto;
 }
 
 .copy-btn,
