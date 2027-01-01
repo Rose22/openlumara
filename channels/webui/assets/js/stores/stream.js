@@ -73,6 +73,7 @@ let STREAM_STORE = {
         this.state = 'idle';
         this.turn = [];
         this.nestedChains = {};
+        this.entryVisible = {};
         this.userMsg = null;
         this.processing = {};
         this.modelLoad = null;

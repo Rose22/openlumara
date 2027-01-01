@@ -89,7 +89,7 @@ def register(app, channel):
         chat["revision"] = getattr(chat_obj.messages, "revision", None)
         chat["streaming_chat_ids"] = list(channel.websocket_manager.streaming_chat_ids)
 
-        await channel.websocket_manager.push_context_update(chat_obj.get("id"))
+        await channel.websocket_manager.push_context_update(chat_obj.get("id"), size=size)
         return utils.api_result(chat, success=True)
 
     @app.get("/api/chat/current")

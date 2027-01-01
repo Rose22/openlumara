@@ -21,7 +21,6 @@ class WebSocketManager:
         self.streaming_chat_ids = []
         self.stream_states = {}
         self.streams = {}
-        self.stream_order = []
         self._next_stream_id = 0
         self.stacks = {}
         self.pending_asks = {}
@@ -89,7 +88,6 @@ class WebSocketManager:
             "attach_step": attach_step,
             "chat_id": chat_id,
         }
-        self.stream_order.append(stream_id)
         stack.append(stream_id)
         return stream_id, parent, attach_step
 
@@ -106,15 +104,11 @@ class WebSocketManager:
         # release the replay buffer right away instead of holding it in
         # memory until the next reset_streams
         self.streams.pop(stream_id, None)
-        if stream_id in self.stream_order:
-            self.stream_order.remove(stream_id)
 
     def reset_streams(self, chat_id):
-        for stream_id in list(self.stream_order):
-            if self.streams.get(stream_id, {}).get("chat_id") != chat_id:
-                continue
-            self.streams.pop(stream_id, None)
-            self.stream_order.remove(stream_id)
+        for stream_id, buf in list(self.streams.items()):
+            if buf.get("chat_id") == chat_id:
+                self.streams.pop(stream_id, None)
 
         self.stacks.pop(chat_id, None)
 
@@ -155,16 +149,19 @@ class WebSocketManager:
         last = final[-1]
         last["content"] = (last.get("content") or "") + delta["text"]
 
-    async def push_context_update(self, chat_id, connection=None):
+    async def push_context_update(self, chat_id, connection=None, size=None):
         if chat_id is None:
             return
 
         try:
-            chat = await self.channel.chats.get(chat_id)
-            if chat is None:
-                return
+            if size is None:
+                chat = await self.channel.chats.get(chat_id)
+                if chat is None:
+                    return
 
-            size = utils.serialize_for_json(await chat.context.get_size())
+                size = await chat.context.get_size()
+
+            size = utils.serialize_for_json(size)
             messages = [
                 {"type": "token_usage", "content": size["total_tokens"], "source": "estimation", "chat_id": chat_id},
                 {"type": "context_size", "content": size, "chat_id": chat_id},
@@ -249,8 +246,7 @@ class WebSocketManager:
         if not self.is_streaming_chat(chat_id):
             return
 
-        for stream_id in sorted(self.stream_order):
-            buf = self.streams.get(stream_id)
+        for stream_id, buf in list(self.streams.items()):
             if not buf or buf.get("chat_id") != chat_id:
                 continue
 

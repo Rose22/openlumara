@@ -254,17 +254,30 @@ CHAT_STORE = {
     },
 
     _markerPos: new Map(),
+    _markerCacheHead: null,
+    _markerCacheTail: null,
 
     invalidateMarkerPositions() {
         this._markerPos.clear();
+        this._markerCacheHead = null;
+        this._markerCacheTail = null;
     },
 
     _ensureMarkerPos(container) {
         const markers = container.querySelectorAll('.pin-marker');
-        if (this._markerPos.size === markers.length) return this._markerPos;
+        if (this._markerPos.size === markers.length &&
+            this._markerCacheHead === markers[0] &&
+            this._markerCacheTail === markers[markers.length - 1]) {
+            return this._markerPos;
+        }
+
+        this._markerPos.clear();
 
         const scrollTop = container.scrollTop;
         const fresh = new Map();
+        this._markerCacheHead = markers[0] ?? null;
+        this._markerCacheTail = markers[markers.length - 1] ?? null;
+
         for (const marker of markers) {
             const turnEl = marker.nextElementSibling;
             if (!turnEl || !turnEl.matches('.turn')) continue;
@@ -502,6 +515,12 @@ CHAT_STORE = {
     resetWindow() {
         this.invalidateMarkerPositions();
 
+        if (this._olderObserver) {
+            this._olderObserver.disconnect();
+            this._olderObserver = null;
+            this._olderObserverEl = null;
+        }
+
         this.turnHistory = [];
         this.pendingUserTurn = null;
         this.turnStart = 0;
@@ -702,7 +721,14 @@ CHAT_STORE = {
     observeOlderTurns() {
         const root = document.getElementById('messages');
         const el = root?.querySelector('.older-turns');
-        if (!root || !el) return;
+        if (!root || !el) {
+            if (this._olderObserver) {
+                this._olderObserver.disconnect();
+                this._olderObserver = null;
+                this._olderObserverEl = null;
+            }
+            return;
+        }
 
         if (this._olderObserver) this._olderObserver.disconnect();
 

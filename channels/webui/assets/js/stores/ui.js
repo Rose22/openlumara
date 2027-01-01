@@ -53,6 +53,7 @@ UI_STORE = {
     _stopPump() {
         if (this._pumpRaf !== null) cancelAnimationFrame(this._pumpRaf);
         this._pumpRaf = null;
+        this._pumpEl = null;
         this._suppressScroll = false;
     },
 
@@ -251,10 +252,19 @@ UI_STORE = {
 
     expandReasoning: true,
     _floatingInputObserver: null,
+    _floatingInputEl: null,
 
     observeFloatingInput() {
         const input = document.getElementById('input');
         if (!input) return;
+
+        if (this._floatingInputObserver && this._floatingInputEl === input && input.isConnected) {
+            return;
+        }
+
+        if (this._floatingInputObserver) {
+            this._floatingInputObserver.disconnect();
+        }
 
         let lastHeight = -1;
         let first = true;
@@ -275,46 +285,61 @@ UI_STORE = {
 
         update();
 
-        if (!this._floatingInputObserver) {
-            this._floatingInputObserver = new ResizeObserver(update);
-        }
-
+        this._floatingInputObserver = new ResizeObserver(update);
         this._floatingInputObserver.observe(input);
+        this._floatingInputEl = input;
     },
 
     _bottomAnchorObserver: null,
+    _bottomAnchorEl: null,
 
     observeBottomAnchor() {
         const el = document.getElementById('messages');
         if (!el) return;
 
-        let lastClientHeight = el.clientHeight;
-
-        if (!this._bottomAnchorObserver) {
-            this._bottomAnchorObserver = new ResizeObserver(() => {
-                // box size moved (resize / on-screen keyboard): cached bottom is stale
-                this._pumpDirty = true;
-
-                const height = el.clientHeight;
-                if (height === lastClientHeight) return;
-
-                const shrunk = height < lastClientHeight;
-                lastClientHeight = height;
-
-                if (!shrunk || !this.shouldScroll) return;
-
-                this.forceScrollToBottom('messages');
-            });
+        if (this._bottomAnchorObserver && this._bottomAnchorEl === el && el.isConnected) {
+            return;
         }
 
+        if (this._bottomAnchorObserver) {
+            this._bottomAnchorObserver.disconnect();
+        }
+
+        let lastClientHeight = el.clientHeight;
+
+        this._bottomAnchorObserver = new ResizeObserver(() => {
+            // box size moved (resize / on-screen keyboard): cached bottom is stale
+            this._pumpDirty = true;
+
+            const height = el.clientHeight;
+            if (height === lastClientHeight) return;
+
+            const shrunk = height < lastClientHeight;
+            lastClientHeight = height;
+
+            if (!shrunk || !this.shouldScroll) return;
+
+            this.forceScrollToBottom('messages');
+        });
+
         this._bottomAnchorObserver.observe(el);
+        this._bottomAnchorEl = el;
     },
 
     _contentGrowthObserver: null,
+    _contentGrowthEl: null,
 
     observeContentGrowth() {
         const el = document.getElementById('messages');
-        if (!el || this._contentGrowthObserver) return;
+        if (!el) return;
+
+        if (this._contentGrowthObserver && this._contentGrowthEl === el && el.isConnected) {
+            return;
+        }
+
+        if (this._contentGrowthObserver) {
+            this._contentGrowthObserver.disconnect();
+        }
 
         this._contentGrowthObserver = new MutationObserver(() => {
             // never measure here: reading scrollHeight reflows the whole chat on
@@ -329,6 +354,7 @@ UI_STORE = {
         });
 
         this._contentGrowthObserver.observe(el, { childList: true, subtree: true });
+        this._contentGrowthEl = el;
     },
 
     applySidebarViewport() {
@@ -384,7 +410,14 @@ UI_STORE = {
         });
     },
 
+    _sidebarGuardObserver: null,
+
     armSidebarGuard() {
+        if (this._sidebarGuardObserver) {
+            this._sidebarGuardObserver.disconnect();
+            this._sidebarGuardObserver = null;
+        }
+
         const store = Alpine.store('ui');
         const probe = Object.getOwnPropertyDescriptor(store, 'showSidebar')
             || Object.getOwnPropertyDescriptor(UI_STORE, 'showSidebar');
@@ -413,9 +446,10 @@ UI_STORE = {
         const el = document.getElementById('sidebar');
         if (!el) return;
 
-        new MutationObserver(() => {
+        this._sidebarGuardObserver = new MutationObserver(() => {
             requestAnimationFrame(() => this.checkSidebarLater(1));
-        }).observe(el, { attributes: true, attributeFilter: ['style'] });
+        });
+        this._sidebarGuardObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
     },
     // END HACKY FIX
 

@@ -69,8 +69,6 @@ body:not(.no-frosted) mobile-header {
 body:not(.no-frosted) #sidebar .sidebar-panel :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):not(.term-capture) {
     background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
     border-color: transparent;
-    backdrop-filter: saturate(1.35);
-    -webkit-backdrop-filter: saturate(1.35);
 }
 
 body:not(.no-frosted) #sidebar .sidebar-panel :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select):not(.term-capture):focus {
@@ -79,21 +77,15 @@ body:not(.no-frosted) #sidebar .sidebar-panel :is(input:not([type="checkbox"]):n
 
 body:not(.no-frosted) #sidebar #chat-list .search .forge-field {
     background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
-    backdrop-filter: saturate(1.35);
-    -webkit-backdrop-filter: saturate(1.35);
 }
 
 body:not(.no-frosted) #sidebar #chat-list .new-pill {
     background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
-    backdrop-filter: saturate(1.35);
-    -webkit-backdrop-filter: saturate(1.35);
 }
 
 body:not(.no-frosted) #sidebar .sidebar-panel .category-trigger {
     background-color: color-mix(in srgb, var(--bg-primary, #151515) 35%, transparent);
     border-color: transparent;
-    backdrop-filter: saturate(1.35);
-    -webkit-backdrop-filter: saturate(1.35);
 }
 
 

@@ -4,6 +4,10 @@ function initMultilineInput() {
     const textarea = wrapper?.querySelector('#user-input');
     if (!wrapper || !textarea) return;
 
+    if (textarea._multilineObserver) {
+        textarea._multilineObserver.disconnect();
+    }
+
     // 48px single-line height + borders - 2; clone height excludes borders
     const MIN_MULTILINE_HEIGHT = 54;
     const CLONE_PROPS = [
@@ -13,7 +17,11 @@ function initMultilineInput() {
         'paddingLeft', 'boxSizing', 'wordBreak', 'overflowWrap', 'whiteSpace',
     ];
 
-    let clone = null;
+    if (window._multilineInputClone && !window._multilineInputClone.isConnected) {
+        window._multilineInputClone.remove();
+    }
+
+    let clone = window._multilineInputClone?.isConnected ? window._multilineInputClone : null;
 
     // measure at the buttons-visible width so the wrap point never moves with
     // the class; both class flips are in one sync block, so no frame ever
@@ -38,6 +46,7 @@ function initMultilineInput() {
             clone.style.overflow = 'hidden';
             clone.style.height = 'auto';
             document.body.appendChild(clone);
+            window._multilineInputClone = clone;
         }
         const styles = getComputedStyle(textarea);
         for (const prop of CLONE_PROPS) clone.style[prop] = styles[prop];
@@ -56,6 +65,7 @@ function initMultilineInput() {
     // resizes/sidebar toggles move the wrap point
     const observer = new ResizeObserver(update);
     observer.observe(textarea);
+    textarea._multilineObserver = observer;
 
     update();
 }

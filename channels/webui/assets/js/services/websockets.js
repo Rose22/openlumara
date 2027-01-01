@@ -833,6 +833,7 @@ async function handleWebSocketMessage(data) {
             // the chat is gone and won't send another stream event)
             chat.clearChatActivity(data.id);
             if (data.id != null) {
+                delete stream.entryVisible[data.id];
                 const cs = { ...stream.chatStates };
                 delete cs[data.id];
                 stream.chatStates = cs;
