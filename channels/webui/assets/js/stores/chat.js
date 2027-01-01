@@ -1500,7 +1500,38 @@ CHAT_STORE = {
         return groups;
     },
 
+    _reloadGroupsCycle: null,
+    _reloadGroupsQueued: false,
+
     async reloadDayGroups() {
+        // -- AI GENERATED CODE (qwen3-8-flash-next) :: 2027-01-05 harness:openlumara
+        // one reload cycle at a time. a single delete fires a burst of reloads
+        // (local reloadChats + the chat_deleted socket reload + a fallback chat
+        // load); when they overlap, each pass resets day groups the previous
+        // pass just refetched and discards the other's in-flight pages, so a
+        // group can be left stuck at one page. concurrent callers now queue a
+        // trailing pass and await this shared cycle, so the last writer always
+        // lands a complete, filled group state.
+        if (this._reloadGroupsCycle) {
+            this._reloadGroupsQueued = true;
+            return this._reloadGroupsCycle;
+        }
+        this._reloadGroupsCycle = this._runReloadDayGroups();
+        return this._reloadGroupsCycle;
+    },
+
+    async _runReloadDayGroups() {
+        try {
+            do {
+                this._reloadGroupsQueued = false;
+                await this._reloadDayGroupsPass();
+            } while (this._reloadGroupsQueued);
+        } finally {
+            this._reloadGroupsCycle = null;
+        }
+    },
+
+    async _reloadDayGroupsPass() {
         const gen = ++this.dayFetchGen;
 
         const scroller = document.querySelector('.chats');
@@ -1527,6 +1558,7 @@ CHAT_STORE = {
                     count: g.count,
                     chats: [],
                     offset: 0,
+                    reloadSize: 0,
                     hasMore: g.count > 0,
                     loading: false,
                     loaded: false
@@ -1541,6 +1573,10 @@ CHAT_STORE = {
                 previous.chats.some(c => c.id === this.selectedChat);
             if (touched) {
                 previous.swapNext = true;
+                // refetch at least what's on screen now, so resetting a loaded
+                // group never visibly collapses it to a single page (which the
+                // lazy loader then has to slowly refill)
+                previous.reloadSize = Math.min(200, Math.max(this.chatLimit, previous.chats.length));
                 previous.offset = 0;
                 previous.hasMore = g.count > 0;
                 previous.loaded = false;
@@ -1616,12 +1652,16 @@ CHAT_STORE = {
         group.loading = true;
         const gen = this.dayFetchGen;
         const before = group.chats.length;
+        // a swapped-in first page refetches at least the size the group had
+        // before a reload reset it, keeping the visible list stable
+        const swapped = group.swapNext;
+        const limit = swapped ? Math.max(this.chatLimit, group.reloadSize || 0) : this.chatLimit;
 
         let result = null;
         try {
             result = await simpleApiFetch(
                 `/api/chats/day?day=${group.key}&offset=${group.offset}` +
-                `&limit=${this.chatLimit}&tz_offset=${this.tzOffset()}${this.catParam()}${this.tagParam()}`
+                `&limit=${limit}&tz_offset=${this.tzOffset()}${this.catParam()}${this.tagParam()}`
             );
         } catch (err) {
             result = null;
@@ -1634,9 +1674,9 @@ CHAT_STORE = {
 
         if (!result) { group.hasMore = false; return false; }
 
-        const swapped = group.swapNext;
         if (swapped) {
             group.swapNext = false;
+            group.reloadSize = 0;
             group.chats = result.messages;
         } else {
             group.chats.push(...result.messages);

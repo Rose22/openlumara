@@ -587,7 +587,9 @@ UI_STORE = {
 
     _chaseToBottom(el) {
         this._stopPump();
-        if (this._chaseStop) this._chaseStop();
+        // -- AI GENERATED CODE (qwen3-8-flash-next) :: 2027-01-05 harness:openlumara
+        // true = aborted: the superseded chase must skip its final scroll
+        if (this._chaseStop) this._chaseStop(true);
         if (this._chaseDone) this._chaseDone();
 
         this._suppressScroll = true;

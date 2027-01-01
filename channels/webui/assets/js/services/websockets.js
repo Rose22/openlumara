@@ -553,9 +553,11 @@ async function handleWebSocketMessage(data) {
             break;
         }
 
+        // -- AI GENERATED CODE (qwen3-8-flash-next) :: 2027-01-05 harness:openlumara
         // a nested lane (compaction/subagent) finished: settle just that inline
-        // chain so it collapses like any other finished agentchain, and drop it
-        // from the live registry. the parent chain and root stay untouched.
+        // chain so it collapses like any other finished agentchain. the chain
+        // itself has to stay in the registry (turns render from it) until the
+        // stream ends; the parent chain and root stay untouched.
         case "turn_lane_end": {
             if (!belongsToActiveChat(data)) break;
 
@@ -850,6 +852,10 @@ async function handleWebSocketMessage(data) {
                     delete tt[data.id];
                     stream.chatTitles = tt;
                 }
+                // -- AI GENERATED CODE (qwen3-8-flash-next) :: 2027-01-05 harness:openlumara
+                // same reason as above: without this, every chat ever listed
+                // keeps an id in the stagger set forever
+                chat.staggerSeenChats.delete(data.id);
             }
 
             if (data.streaming_chat_ids != null) {
