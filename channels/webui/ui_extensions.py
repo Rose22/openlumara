@@ -59,6 +59,12 @@ class UiExtensionsMixin:
 
     def _ui_asset_dirs(self):
         """collect webui asset folders from all enabled modules, as {module_name: path}"""
+        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+        # invalidated in setup_ui_extensions() (startup + module reloads)
+        cached = self.__dict__.get("_ui_asset_dirs_cache")
+        if cached is not None:
+            return cached
+
         dirs = {}
         for package_name in ("modules", "user_modules"):
             try:
@@ -75,12 +81,20 @@ class UiExtensionsMixin:
                     candidate = os.path.join(sub_path, module_name, "webui", "assets")
                     if os.path.isdir(candidate):
                         dirs[module_name] = candidate
+
+        self._ui_asset_dirs_cache = dirs
         return dirs
 
     def _ui_asset_urls(self, ext):
         """urls for css/js files shipped by enabled modules, as
         /ext-assets/<module>/<relpath> entries meant to be appended to
         the css_files/js_files template variables."""
+        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+        # cached per ext; invalidated in setup_ui_extensions()
+        cache = self.__dict__.setdefault("_ui_asset_urls_cache", {})
+        if ext in cache:
+            return cache[ext]
+
         urls = []
         for module_name, assets_dir in sorted(self._ui_asset_dirs().items()):
             ext_dir = os.path.join(assets_dir, ext)
@@ -93,12 +107,18 @@ class UiExtensionsMixin:
                         continue
                     rel = os.path.relpath(os.path.join(root, filename), assets_dir).replace(os.sep, "/")
                     urls.append(f"/ext-assets/{module_name}/{rel}")
-                    
+
+        cache[ext] = urls
         return urls
 
     def setup_ui_extensions(self):
         """(re)build the jinja loader so module-provided templates become available.
         called at startup and after settings saves (module reloads)."""
+        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+        # the module set may have changed: drop the asset listing caches
+        self.__dict__.pop("_ui_asset_dirs_cache", None)
+        self.__dict__.pop("_ui_asset_urls_cache", None)
+
         dirs = self._ui_extension_dirs()
 
         loaders = [jinja2.FileSystemLoader(self.template_path)]

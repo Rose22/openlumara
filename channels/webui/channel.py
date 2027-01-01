@@ -765,18 +765,13 @@ Edit the config file for this, or use /config
         if len(self.logs) > 1000:
             del self.logs[:len(self.logs) - 500]
         
-        # on_log is sync, broadcast is async: schedule it as a task
-        log_message = {
+        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+        # on_log is sync, broadcast is async: schedule it as a tracked task
+        self.websocket_manager.schedule_broadcast({
             "type": "log",
             "category": category,
             "message": message
-        }
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(self.websocket_manager.broadcast(log_message))
-        except RuntimeError:
-            # No event loop running - create one for this task
-            asyncio.ensure_future(self.websocket_manager.broadcast(log_message))
+        })
 
     async def on_shutdown(self):
         # broadcast first so clients know we're going away

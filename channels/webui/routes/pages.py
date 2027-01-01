@@ -11,6 +11,25 @@ import core
 
 import channels.webui.utils as utils
 
+# -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+# core webui assets are static per process; the recursive walk + listdir
+# used to run on every single page load
+_asset_listing_cache = {}
+
+def _asset_listing(assets_path):
+    cached = _asset_listing_cache.get(assets_path)
+    if cached is not None:
+        return cached
+
+    css_files = utils.get_recursive_assets(os.path.join(assets_path, "css"), "css", skip=["code-themes"])
+    alpine_stores = sorted(os.listdir(os.path.join(assets_path, "js", "stores")))
+    js_utils = sorted(os.listdir(os.path.join(assets_path, "js", "utils")))
+    js_files = utils.get_recursive_assets(os.path.join(assets_path, "js"), "js", skip=["init.js", "stores", "libs", "utils", "fetch_gate.js"])
+
+    listing = (css_files, alpine_stores, js_utils, js_files)
+    _asset_listing_cache[assets_path] = listing
+    return listing
+
 def register(app, channel):
     # ------------------
     # Web pages
@@ -20,10 +39,7 @@ def register(app, channel):
     @app.get("/")
     async def root(request: fastapi.Request):
         """The main page. This returns HTML, not JSON"""
-        css_files = utils.get_recursive_assets(os.path.join(channel.assets_path, "css"), "css", skip=["code-themes"])
-        alpine_stores = os.listdir(os.path.join(channel.assets_path, "js", "stores"))
-        js_utils = os.listdir(os.path.join(channel.assets_path, "js", "utils"))
-        js_files = utils.get_recursive_assets(os.path.join(channel.assets_path, "js"), "js", skip=["init.js", "stores", "libs", "utils", "fetch_gate.js"])
+        css_files, alpine_stores, js_utils, js_files = _asset_listing(channel.assets_path)
 
         return channel.templates.TemplateResponse(request, "index.html", {
             "version": channel.version,

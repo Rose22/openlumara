@@ -4,10 +4,14 @@ PWA routes: the generated service worker, manifest, icons and favicon.
 
 import os
 import json
+import time
 
 import fastapi
 
 import core
+
+# -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+_sw_cache = {"body": None, "built_at": 0.0}
 
 def pwa_dir(channel):
     return os.path.join(channel.path, "pwa")
@@ -35,31 +39,40 @@ def generate_cache_version():
 def register(app, channel):
     @app.get('/sw.js')
     async def service_worker():
-        base_path = core.get_path("channels/webui")
-        assets_base = os.path.join(base_path, 'assets')
+        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+        # browsers fetch /sw.js with updateViaCache 'none' on every page load,
+        # and this handler walks the whole webui tree for mtimes each time;
+        # serve a short-ttl cached body instead
+        now = time.time()
+        if _sw_cache["body"] is None or now - _sw_cache["built_at"] >= 5:
+            base_path = core.get_path("channels/webui")
+            assets_base = os.path.join(base_path, 'assets')
 
-        files_to_cache = []
-        for subdir in ['js', 'css']:
-            dir_path = os.path.join(assets_base, subdir)
-            if os.path.isdir(dir_path):
-                for root, _, files in os.walk(dir_path):
-                    for filename in files:
-                        full_path = os.path.join(root, filename)
-                        rel_path = os.path.relpath(full_path, assets_base)
-                        files_to_cache.append('/assets/' + rel_path.replace(os.sep, "/"))
-        files_to_cache.sort()
+            files_to_cache = []
+            for subdir in ['js', 'css']:
+                dir_path = os.path.join(assets_base, subdir)
+                if os.path.isdir(dir_path):
+                    for root, _, files in os.walk(dir_path):
+                        for filename in files:
+                            full_path = os.path.join(root, filename)
+                            rel_path = os.path.relpath(full_path, assets_base)
+                            files_to_cache.append('/assets/' + rel_path.replace(os.sep, "/"))
+            files_to_cache.sort()
 
-        sw_template_path = os.path.join(pwa_dir(channel), 'sw.js')
-        with open(sw_template_path) as f:
-            sw_code = f.read()
+            sw_template_path = os.path.join(pwa_dir(channel), 'sw.js')
+            with open(sw_template_path) as f:
+                sw_code = f.read()
 
-        version = generate_cache_version()
+            version = generate_cache_version()
 
-        sw_code = sw_code.replace('{{VERSION}}', version)
-        sw_code = sw_code.replace('{{FILE_LIST}}', json.dumps(files_to_cache).replace("'", "\\'"))
+            sw_code = sw_code.replace('{{VERSION}}', version)
+            sw_code = sw_code.replace('{{FILE_LIST}}', json.dumps(files_to_cache).replace("'", "\\'"))
+
+            _sw_cache["body"] = sw_code
+            _sw_cache["built_at"] = now
 
         return fastapi.Response(
-            content=sw_code,
+            content=_sw_cache["body"],
             media_type='application/javascript',
             headers={
                 'Cache-Control': 'no-cache, no-store, must-revalidate',

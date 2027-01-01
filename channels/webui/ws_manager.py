@@ -27,6 +27,7 @@ class WebSocketManager:
         self.pending_asks = {}
         # mirror of the core's waiting line, keyed by chat: {chat_id: "Queued: 2 requests pending"}
         self.request_queue = {}
+        self._bg_tasks = set()
         self._no_clients = asyncio.Event()
         self._no_clients.set()
 
@@ -92,11 +93,17 @@ class WebSocketManager:
         stack.append(stream_id)
         return stream_id, parent, attach_step
 
+    # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
     def end_stream(self, stream_id):
         chat_id = self.streams.get(stream_id, {}).get("chat_id")
         stack = self.stacks.get(chat_id)
         if stack and stream_id in stack:
             stack.remove(stream_id)
+        # release the replay buffer right away instead of holding it in
+        # memory until the next reset_streams
+        self.streams.pop(stream_id, None)
+        if stream_id in self.stream_order:
+            self.stream_order.remove(stream_id)
 
     def reset_streams(self, chat_id):
         for stream_id in list(self.stream_order):
@@ -185,11 +192,7 @@ class WebSocketManager:
                 continue
             queued[chat_id] = core.api.request_queue_label(index)
         self.request_queue = queued
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(self.broadcast({"type": "request_queue", "queued": self.request_queue}))
-        except RuntimeError:
-            pass
+        self.schedule_broadcast({"type": "request_queue", "queued": self.request_queue})
 
     async def set_stream_state(self, state: str, chat_id):
         if chat_id is None:
@@ -297,6 +300,19 @@ class WebSocketManager:
                 await websocket.send_json(message)
         except Exception:
             pass
+
+    # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+    def schedule_broadcast(self, message):
+        """fire-and-forget broadcast for sync callers. the task is kept in
+        _bg_tasks so the event loop holds a strong reference until it
+        finishes, then it is discarded - no untracked task leaks"""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        task = loop.create_task(self.broadcast(message))
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
 
     async def broadcast(self, message: dict):
         """broadcast a websocket event to all connected clients.

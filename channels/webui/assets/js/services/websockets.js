@@ -537,7 +537,8 @@ async function handleWebSocketMessage(data) {
             }
 
             if (grew) {
-                stream.processing = {};
+                // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+                if (Object.keys(stream.processing).length > 0) stream.processing = {};
                 stream.modelLoad = null;
                 AudioManager.stopProcessingSound();
                 AudioManager.play("token");
@@ -619,7 +620,8 @@ async function handleWebSocketMessage(data) {
                 }
             }
 
-            stream.processing = {};
+            // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+            if (Object.keys(stream.processing).length > 0) stream.processing = {};
             stream.modelLoad = null;
             AudioManager.stopProcessingSound();
             AudioManager.play("token");
@@ -658,7 +660,8 @@ async function handleWebSocketMessage(data) {
 
             last.content = (last.content || "") + delta.text;
 
-            stream.processing = {};
+            // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
+            if (Object.keys(stream.processing).length > 0) stream.processing = {};
             stream.modelLoad = null;
             AudioManager.stopProcessingSound();
             AudioManager.play("token");
