@@ -9,6 +9,9 @@ window.isMobileViewport = () =>
 window.AUTOSCROLL_DAMP ??= 0.1;
 window.AUTOSCROLL_PUMP_MS ??= 0;
 
+// resolved once; calling matchMedia per pump start allocates a fresh query
+const _prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 UI_STORE = {
     scrollThreshold: 50,
     errors: [],
@@ -35,6 +38,10 @@ UI_STORE = {
     _pumpPrevTop: 0,
     _pumpPrevHeight: 0,
     _pumpSettleUntil: 0,
+    _pumpTick: null,
+    _pumpScrollH: 0,
+    _pumpClientH: 0,
+    _pumpDirty: true,
 
     _updateShouldScroll(el) {
         const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -55,7 +62,16 @@ UI_STORE = {
         const el = this._pumpEl;
         if (!el) return false;
 
-        const bottom = el.scrollHeight - el.clientHeight;
+        // measure at most once per frame, and only when something actually
+        // changed: reading scrollHeight/clientHeight forces a reflow whose cost
+        // grows with the chat, which is what made the tail crawl on phones
+        if (this._pumpDirty) {
+            this._pumpScrollH = el.scrollHeight;
+            this._pumpClientH = el.clientHeight;
+            this._pumpDirty = false;
+        }
+
+        const bottom = this._pumpScrollH - this._pumpClientH;
         const remaining = bottom - el.scrollTop;
 
         if (remaining <= 1) {
@@ -66,7 +82,7 @@ UI_STORE = {
             return false;
         }
 
-        this._pumpPrevHeight = el.scrollHeight;
+        this._pumpPrevHeight = this._pumpScrollH;
         el.scrollTo({ top: el.scrollTop + remaining * this._lerpDamp(dt), behavior: 'instant' });
         return true;
     },
@@ -89,11 +105,11 @@ UI_STORE = {
                 return;
             }
         }
-        this._pumpRaf = requestAnimationFrame((t) => this._pumpStep(t));
+        this._pumpRaf = requestAnimationFrame(this._pumpTick);
     },
 
     _pumpScrollToBottom(el) {
-        if (window.animationPreferences?.isEnabled() === false || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (window.animationPreferences?.isEnabled() === false || _prefersReducedMotion.matches) {
             this._stopPump();
             // instant: global scroll-behavior:smooth would animate this jump
             el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
@@ -153,11 +169,14 @@ UI_STORE = {
         this._pumpEl = el;
         this._pumpPrevTop = el.scrollTop;
         this._pumpPrevHeight = el.scrollHeight;
+        this._pumpDirty = true;
 
         if (this._pumpRaf === null) {
+            // bind the driver once: reusing it drops a closure alloc per hop
+            if (this._pumpTick === null) this._pumpTick = (t) => this._pumpStep(t);
             // seed with current time: the first hop must see a frame-sized dt
             this._pumpLast = performance.now();
-            this._pumpRaf = requestAnimationFrame((t) => this._pumpStep(t));
+            this._pumpRaf = requestAnimationFrame(this._pumpTick);
         }
     },
 
@@ -273,6 +292,9 @@ UI_STORE = {
 
         if (!this._bottomAnchorObserver) {
             this._bottomAnchorObserver = new ResizeObserver(() => {
+                // box size moved (resize / on-screen keyboard): cached bottom is stale
+                this._pumpDirty = true;
+
                 const height = el.clientHeight;
                 if (height === lastClientHeight) return;
 
@@ -295,12 +317,15 @@ UI_STORE = {
         if (!el || this._contentGrowthObserver) return;
 
         this._contentGrowthObserver = new MutationObserver(() => {
+            // never measure here: reading scrollHeight reflows the whole chat on
+            // every mutation batch. flag it and let the hop remeasure once/frame.
+            this._pumpDirty = true;
+
             if (!this.shouldScroll) return;
             if (this._pumpRaf !== null) return;
             if (this._chaseStop) return;
-            if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) {
-                this._pumpScrollToBottom(el);
-            }
+
+            this._pumpScrollToBottom(el);
         });
 
         this._contentGrowthObserver.observe(el, { childList: true, subtree: true });

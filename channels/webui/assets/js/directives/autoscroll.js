@@ -18,6 +18,13 @@ function autoScroll(el) {
 
   let lastHeight = -1;
 
+  // cached geometry: reading scrollHeight/clientHeight forces a reflow of the
+  // subtree, costlier the taller the block. refresh only on real change (dirty)
+  // so a glide over a big block costs zero layouts.
+  let cachedScrollH = -1;
+  let cachedClientH = 0;
+  let dirty = true;
+
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const checkBottom = () => {
@@ -42,7 +49,13 @@ function autoScroll(el) {
 
   // one hop: close dampFor(dt) of the remaining gap; false once arrived
   const pumpHop = (dt) => {
-    const bottom = el.scrollHeight - el.clientHeight;
+    if (dirty) {
+      cachedScrollH = el.scrollHeight;
+      cachedClientH = el.clientHeight;
+      lastHeight = cachedScrollH;
+      dirty = false;
+    }
+    const bottom = cachedScrollH - cachedClientH;
     const remaining = bottom - el.scrollTop;
     if (remaining <= 1) {
       el.scrollTo({ top: bottom, behavior: 'instant' });
@@ -73,9 +86,15 @@ function autoScroll(el) {
     checkBottom();
   };
 
+  // coalesce scroll events into one rAF: a flick fires dozens per frame, each
+  // scrollHeight/clientHeight read forcing a layout pass. one read per frame
+  // caps the cost and keeps the compositor free (the listener is passive).
   let lastTop = el.scrollTop;
+  let scrollScheduled = false;
 
-  const onScroll = () => {
+  const runScroll = () => {
+    scrollScheduled = false;
+
     const top = el.scrollTop;
     const wentUp = top < lastTop - 1;
     lastTop = top;
@@ -87,8 +106,19 @@ function autoScroll(el) {
     checkBottom();
   };
 
+  const onScroll = () => {
+    if (scrollScheduled) return;
+    scrollScheduled = true;
+    requestAnimationFrame(runScroll);
+  };
+
   const onWheel = (e) => {
     if (e.deltaY < 0) giveUp();
+  };
+
+  // a viewport resize can move clientHeight: force the next hop to remeasure
+  const onResize = () => {
+    dirty = true;
   };
 
   let touchY = null;
@@ -103,7 +133,7 @@ function autoScroll(el) {
     }
   };
 
-  el.addEventListener('scroll', onScroll);
+  el.addEventListener('scroll', onScroll, { passive: true });
   el.addEventListener('wheel', onWheel, { passive: true });
   el.addEventListener('touchstart', onTouchStart, { passive: true });
   el.addEventListener('touchmove', onTouchMove, { passive: true });
@@ -123,25 +153,26 @@ function autoScroll(el) {
     }
   };
 
+  // mutation just flags dirty; the hop remeasures at most once per frame so a
+  // burst of tokens costs one reflow/frame, not one per mutation
   const observer = new MutationObserver(() => {
+    dirty = true;
     if (!isAtBottom) return;
     if (pumpRaf !== null) return;
-
-    const height = el.scrollHeight;
-    if (height === lastHeight) return;
-    lastHeight = height;
 
     startPump();
   });
 
   el.addEventListener('load', () => {
+    dirty = true;
     if (!isAtBottom) return;
     if (pumpRaf !== null) return;
-    lastHeight = el.scrollHeight;
+
     startPump();
   }, true);
 
   observer.observe(el, { childList: true, subtree: true });
+  window.addEventListener('resize', onResize, { passive: true });
 
   return () => {
     stopPump();
@@ -149,6 +180,7 @@ function autoScroll(el) {
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('touchstart', onTouchStart);
     el.removeEventListener('touchmove', onTouchMove);
+    window.removeEventListener('resize', onResize);
     observer.disconnect();
     if (el._autoScrollFollow) delete el._autoScrollFollow;
   };
