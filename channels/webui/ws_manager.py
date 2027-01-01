@@ -19,7 +19,6 @@ class WebSocketManager:
         self.stream_tasks = {}
         self.stream_indexes = {}
         self.streaming_chat_ids = []
-        self.webui_ready = False
         self.stream_states = {}
         self.streams = {}
         self.stream_order = []
@@ -276,19 +275,9 @@ class WebSocketManager:
         await websocket.send_json({"type": "ready"})
         await self.send_stream_snapshot(websocket)
 
-        asyncio.create_task(self.queue_ready_signal())
-
     def disconnect(self, websocket: fastapi.WebSocket):
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
-
-    async def queue_ready_signal(self):
-        while not self.webui_ready:
-            await asyncio.sleep(0.1)
-        await self.broadcast({"type": "ready"})
-
-    def send_ready_signal(self):
-        self.webui_ready = True
 
     async def send_to(self, websocket, message: dict):
         try:
@@ -341,19 +330,20 @@ class WebSocketManager:
                 )
             )
         finally:
-            if self.stream_tasks.get(chat_id) is not me:
-                return
+            # a stream that got superseded (interrupted, or its chat deleted)
+            # is cleaned up by whoever replaced it - do not double-fire here.
+            # never 'return' inside finally: it swallows in-flight exceptions
+            if self.stream_tasks.get(chat_id) is me:
+                self.stream_tasks.pop(chat_id, None)
+                self.stream_indexes.pop(chat_id, None)
 
-            self.stream_tasks.pop(chat_id, None)
-            self.stream_indexes.pop(chat_id, None)
-
-            await self.broadcast({
-                "type": "stream_complete",
-                "chat_id": chat_id,
-                "revision": getattr(chat.messages, "revision", None),
-            })
-            await self.set_stream_state("idle", chat_id)
-            await self.unregister_stream(chat_id)
+                await self.broadcast({
+                    "type": "stream_complete",
+                    "chat_id": chat_id,
+                    "revision": getattr(chat.messages, "revision", None),
+                })
+                await self.set_stream_state("idle", chat_id)
+                await self.unregister_stream(chat_id)
 
     async def start_stream(self, channel, websocket, chat_id: str, message: str, files: list = None, interrupt: bool = False):
         chat = await channel.chats.get(chat_id) if chat_id else None

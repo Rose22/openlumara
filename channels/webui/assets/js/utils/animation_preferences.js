@@ -18,6 +18,16 @@
         }
     };
 
+    let tuneQueued = false;
+    const queueTune = () => {
+        if (tuneQueued) return;
+        tuneQueued = true;
+        requestAnimationFrame(() => {
+            tuneQueued = false;
+            tune();
+        });
+    };
+
     const apply = () => {
         root.classList.toggle('animations-disabled', ! state.enabled);
         root.style.setProperty('--animation-speed-factor', String(factor()));
@@ -63,10 +73,10 @@
         };
     }
 
-    document.addEventListener('animationstart', tune, true);
-    document.addEventListener('transitionstart', tune, true);
+    document.addEventListener('animationstart', queueTune, true);
+    document.addEventListener('transitionstart', queueTune, true);
 
-    const observer = new MutationObserver(tune);
+    const observer = new MutationObserver(queueTune);
     observer.observe(root, { childList: true, subtree: true });
 
     window.animationPreferences = {

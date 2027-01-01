@@ -12,7 +12,7 @@ async function simpleApiFetch(url, signal = null) {
     if (chatId && !/[?&]chat_id=/.test(url)) {
         url += (url.includes('?') ? '&' : '?') + 'chat_id=' + encodeURIComponent(chatId);
     }
-    raw_data = await(
+    const raw_data = await(
         await fetch(url, signal ? { signal } : {})
     ).json()
 
@@ -31,7 +31,7 @@ async function simpleApiPost(url, content=null) {
     if (chatId && content?.chat_id === undefined && !/[?&]chat_id=/.test(url)) {
         url += (url.includes('?') ? '&' : '?') + 'chat_id=' + encodeURIComponent(chatId);
     }
-    raw_data = await(
+    const raw_data = await(
         await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

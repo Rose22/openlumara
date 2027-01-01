@@ -87,6 +87,9 @@ def register(app, channel):
             )
         
         if client_ip not in channel.login_attempts:
+            for known_ip, attempts in list(channel.login_attempts.items()):
+                if not attempts or now - max(attempts) >= 900:
+                    del channel.login_attempts[known_ip]
             channel.login_attempts[client_ip] = []
         channel.login_attempts[client_ip].append(now)
         

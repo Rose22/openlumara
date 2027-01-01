@@ -752,6 +752,8 @@ Edit the config file for this, or use /config
             return False
 
         self.logs.append({"category": category, "message": message})
+        if len(self.logs) > 1000:
+            del self.logs[:len(self.logs) - 500]
         
         # on_log is sync, broadcast is async: schedule it as a task
         log_message = {

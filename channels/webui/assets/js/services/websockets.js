@@ -358,8 +358,9 @@ async function handleWebSocketMessage(data) {
     const chat = Alpine.store("chat");
     const ui = Alpine.store('ui');
 
-    data_type = data.type;
-    data_content = data.content;
+    let sys = null;
+    const data_type = data.type;
+    const data_content = data.content;
 
     // if (data_type != 'token' && data_type != "turn_stream") {
     //     console.log(data);
@@ -372,6 +373,9 @@ async function handleWebSocketMessage(data) {
             stream.streamingChatIds = data.streaming_chat_ids ?? [];
             Object.assign(stream.chatTitles, data.chat_titles ?? {});
             stream.chatStates = data.chat_states ?? {};
+            for (const known of Object.keys(stream.chatTitles)) {
+                if (!stream.streamingChatIds.includes(known)) delete stream.chatTitles[known];
+            }
             for (const id of stream.streamingChatIds) {
                 if (!previousStreaming.includes(id)) chat.pulseChatActivity(id);
             }
@@ -734,9 +738,9 @@ async function handleWebSocketMessage(data) {
                 break;
             }
 
-            token = data_content;
-            token_type = token.type;
-            token_content = token.content;
+            const token = data_content;
+            const token_type = token.type;
+            const token_content = token.content;
 
             // process tokens based on their type
             switch (token_type) {

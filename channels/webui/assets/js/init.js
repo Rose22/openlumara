@@ -74,7 +74,6 @@ async function initializeOpenLumara() {
         if (src || fallback) el.appendChild((src ?? fallback).firstElementChild.cloneNode(true));
     });
 
-    self.notice = "Please wait, connecting to backend server..";
     await connectWebSocket();
 
     if ('serviceWorker' in navigator) {

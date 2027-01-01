@@ -1959,7 +1959,7 @@ CHAT_STORE = {
     },
 
     async reloadChat() {
-        stream = Alpine.store("stream");
+        const stream = Alpine.store("stream");
 
         if (!this.selectedChat) {
             console.log("tried to reload the chat, but no chat is loaded!");

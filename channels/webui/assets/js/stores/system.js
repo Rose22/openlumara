@@ -186,7 +186,8 @@ SYSTEM_STORE = {
         if (!window.ADMIN_SETTINGS_DISABLED) {
             // best-effort: a 403/401 must never break the load chain
             try {
-                this.logs = await simpleApiFetch("/api/system/logs");
+                const fetched_logs = await simpleApiFetch("/api/system/logs");
+                this.logs = Array.isArray(fetched_logs) ? fetched_logs.slice(-1000) : [];
             } catch (e) {
                 this.logs = [];
             }

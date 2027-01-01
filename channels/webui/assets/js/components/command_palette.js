@@ -10,11 +10,6 @@ const PALETTE = {
     recents: [],
 
     toggle() {
-        if (this.visible) this.close();
-        else this.open();
-    },
-
-    toggle() {
         if (this.visible && !this._leaving) this.close();
         else this.open();
     },
