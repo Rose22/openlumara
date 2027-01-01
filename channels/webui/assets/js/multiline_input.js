@@ -70,8 +70,13 @@ function initMultilineInput() {
         });
     };
 
+    if (textarea._multilineReschedule) {
+        textarea.removeEventListener('input', textarea._multilineReschedule);
+        textarea.removeEventListener('autosize:resized', textarea._multilineReschedule);
+    }
     textarea.addEventListener('input', scheduleUpdate);
     textarea.addEventListener('autosize:resized', scheduleUpdate);
+    textarea._multilineReschedule = scheduleUpdate;
     // resizes/sidebar toggles move the wrap point
     const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(textarea);

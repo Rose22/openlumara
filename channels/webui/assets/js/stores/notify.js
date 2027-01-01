@@ -14,13 +14,6 @@ const NOTIFY_STORE = {
             if (saved === "true") this.enabled = true;
         } catch {}
 
-        // the user may grant permission later
-        if ("Notification" in window) {
-            Notification.onpermissionchange = () => {
-                this.permission = Notification.permission;
-            };
-        }
-
         await this.requestPermission();
     },
 

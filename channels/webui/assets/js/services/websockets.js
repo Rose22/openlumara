@@ -10,10 +10,6 @@ let wsHeartbeatTimer = null;
 let wsReconnectTimer = null;
 window.wsLastRx = Date.now();
 
-// intended to be used to queue up messages for sending to the backend in case the
-// websocket isn't connected. it's a stub for now
-let sendQueue = [];
-
 let streamFinalizing = false;
 
 

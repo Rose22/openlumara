@@ -1,6 +1,7 @@
 """Websocket Manager"""
 
 import asyncio
+import json
 
 import fastapi
 import starlette.websockets
@@ -320,12 +321,23 @@ class WebSocketManager:
         -- AI GENERATED CODE (Qwen3.8-Flash-Next-Gufo) :: (2026-11-24) harness:openlumara
         sends run concurrently: one stalled client (backgrounded tab, full
         socket buffer) used to hold up delivery to every other client for up
-        to SEND_TIMEOUT seconds per broadcast event."""
+        to SEND_TIMEOUT seconds per broadcast event.
+
+        -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: 2027-01-08 harness:openlumara
+        the payload is json-encoded once per event instead of once per
+        client: on the token stream that was a full dumps pass per client
+        per token. the dumps stays inside the broadcast so a non-serializable
+        field degrades to a sanitized copy instead of killing the stream."""
+        try:
+            payload = json.dumps(message)
+        except TypeError:
+            payload = json.dumps(utils.serialize_for_json(message))
+
         async def _send(connection):
             try:
                 if connection.client_state == starlette.websockets.WebSocketState.CONNECTED:
                     await asyncio.wait_for(
-                        connection.send_json(message), timeout=self.SEND_TIMEOUT
+                        connection.send_text(payload), timeout=self.SEND_TIMEOUT
                     )
             except Exception:
                 return connection
