@@ -38,7 +38,7 @@ class Shell(core.module.Module):
 
     settings = {
         "enable_confirmation": {
-            "description": "Whether to ask for confirmation before running any commands in the host shell. Recommended!",
+            "description": "Whether to ask for confirmation before running any commands in the shell. Recommended!",
             "default": True
         },
         "internet_access": {
