@@ -60,16 +60,12 @@ const UPLOAD_STORE = {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {
-                const bytes = new Uint8Array(reader.result);
-                const CHUNK = 0x8000;
-                let binary = '';
-                for (let i = 0; i < bytes.length; i += CHUNK) {
-                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
-                }
-                resolve(btoa(binary));
+                const result = String(reader.result || '');
+                const comma = result.indexOf(',');
+                resolve(comma >= 0 ? result.slice(comma + 1) : result);
             };
             reader.onerror = () => reject(reader.error);
-            reader.readAsArrayBuffer(file);
+            reader.readAsDataURL(file);
         });
     },
 

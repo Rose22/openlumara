@@ -27,6 +27,8 @@ class WebSocketManager:
         self.pending_asks = {}
         # mirror of the core's waiting line, keyed by chat: {chat_id: "Queued: 2 requests pending"}
         self.request_queue = {}
+        self._no_clients = asyncio.Event()
+        self._no_clients.set()
 
     def is_streaming_chat(self, chat_id):
         return chat_id is not None and chat_id in self.streaming_chat_ids
@@ -271,13 +273,23 @@ class WebSocketManager:
     async def connect(self, websocket: fastapi.WebSocket):
         await websocket.accept()
         self.active_connections.append(websocket)
-
-        await websocket.send_json({"type": "ready"})
-        await self.send_stream_snapshot(websocket)
+        self._no_clients.clear()
+        try:
+            await websocket.send_json({"type": "ready"})
+            await self.send_stream_snapshot(websocket)
+        except BaseException:
+            self.disconnect(websocket)
+            try:
+                await websocket.close()
+            except Exception:
+                pass
+            raise
 
     def disconnect(self, websocket: fastapi.WebSocket):
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
+        if not self.active_connections:
+            self._no_clients.set()
 
     async def send_to(self, websocket, message: dict):
         try:
@@ -316,6 +328,19 @@ class WebSocketManager:
             except Exception:
                 pass
 
+    async def stop_stream(self, chat_id):
+        task = self.stream_tasks.get(chat_id)
+        if task is None:
+            return
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        if self.stream_tasks.get(chat_id) is task:
+            self.stream_tasks.pop(chat_id, None)
+            self.stream_indexes.pop(chat_id, None)
+            await self.set_stream_state("idle", chat_id)
+            await self.unregister_stream(chat_id)
+
     async def _stream_task(self, chat, message: str, index, files: list = None, interrupt: bool = False):
         chat_id = chat.get("id")
         me = asyncio.current_task()
@@ -337,13 +362,17 @@ class WebSocketManager:
                 self.stream_tasks.pop(chat_id, None)
                 self.stream_indexes.pop(chat_id, None)
 
-                await self.broadcast({
-                    "type": "stream_complete",
-                    "chat_id": chat_id,
-                    "revision": getattr(chat.messages, "revision", None),
-                })
-                await self.set_stream_state("idle", chat_id)
-                await self.unregister_stream(chat_id)
+                try:
+                    await self.broadcast({
+                        "type": "stream_complete",
+                        "chat_id": chat_id,
+                        "revision": getattr(chat.messages, "revision", None),
+                    })
+                finally:
+                    try:
+                        await self.set_stream_state("idle", chat_id)
+                    finally:
+                        await self.unregister_stream(chat_id)
 
     async def start_stream(self, channel, websocket, chat_id: str, message: str, files: list = None, interrupt: bool = False):
         chat = await channel.chats.get(chat_id) if chat_id else None
@@ -354,10 +383,12 @@ class WebSocketManager:
             })
             return
 
-        if interrupt and (chat.sending_message or self.is_streaming_chat(chat_id)):
-            await chat.abort()
+        if interrupt and (chat.sending_message or self.is_streaming_chat(chat_id) or self.stream_tasks.get(chat_id) is not None):
+            drained = await chat.abort()
             old = self.stream_tasks.get(chat_id)
             if old is not None and not old.done():
+                if not drained:
+                    old.cancel()
                 await asyncio.gather(old, return_exceptions=True)
 
         await channel.chats.set_focus(chat_id)

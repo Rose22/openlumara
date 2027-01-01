@@ -2,6 +2,11 @@
 functions/operations that affect chats
 """
 
+import asyncio
+import os
+
+import core
+
 async def op_chat_switch(channel, chat_id, set_focus=True):
     chat = await channel.chats.get(chat_id)
     if chat is None:
@@ -37,6 +42,26 @@ async def op_chat_new(channel, category="general", title=None, tags=None):
 
 async def op_chat_delete(channel, chat_id):
     ws_mgr = channel.websocket_manager
+    chat = await channel.chats.get(chat_id)
+    stream_task = ws_mgr.stream_tasks.get(chat_id)
+    queue_task = getattr(chat, "_queue_task", None) if chat is not None else None
+
+    cancel_error = None
+    if chat is not None:
+        try:
+            await channel.manager.API.cancel(owner=chat)
+        except asyncio.CancelledError as e:
+            cancel_error = e
+        except Exception as e:
+            channel.log(channel.name, f"error cancelling chat request: {core.detail_error(e)}")
+    if stream_task is not None:
+        if not stream_task.done():
+            stream_task.cancel()
+        await asyncio.gather(stream_task, return_exceptions=True)
+    if queue_task is not None and queue_task is not asyncio.current_task():
+        if not queue_task.done():
+            queue_task.cancel()
+        await asyncio.gather(queue_task, return_exceptions=True)
 
     await channel.chats.delete(chat_id)
     await ws_mgr.unregister_stream(chat_id)
@@ -45,20 +70,33 @@ async def op_chat_delete(channel, chat_id):
 
     ws_mgr.stream_tasks.pop(chat_id, None)
     ws_mgr.stream_indexes.pop(chat_id, None)
+    ws_mgr.request_queue.pop(chat_id, None)
 
-    # don't leave the focus pointer (used by single-chat channels and
-    # module pushes) dangling at a chat that no longer exists
+    for ask_id, ask in list(ws_mgr.pending_asks.items()):
+        if ask.get("chat_id") != chat_id:
+            continue
+        future = ask.get("future")
+        if future is not None and not future.done():
+            future.cancel()
+        ws_mgr.pending_asks.pop(ask_id, None)
+
+    history_path = core.get_data_path(os.path.join(
+        channel.chats.path, "history", f"{chat_id}.json"
+    ))
+    channel.chats._search_history_cache.pop(history_path, None)
+
     if channel.focused_chat_id.get() == chat_id:
         recent = channel.chats.get_all()
         if recent:
             await channel.chats.set_focus(recent[0].get("id"))
 
-    # every tab decides for itself whether it was showing this chat
     await ws_mgr.broadcast({
         "type": "chat_deleted",
         "id": chat_id,
         "streaming_chat_ids": list(ws_mgr.streaming_chat_ids),
     })
+    if cancel_error is not None:
+        raise cancel_error
     return True
 
 def validate_category_format(name):

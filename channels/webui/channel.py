@@ -435,11 +435,8 @@ Edit the config file for this, or use /config
         (None = a request that belongs to no chat)"""
         self.websocket_manager.set_request_queue(chat_ids)
 
-    async def _resolve_prompt(self, event: dict):
+    async def _resolve_prompt(self, event: dict, fallback):
         ws_mgr = self.websocket_manager
-        # prompts arise from a running stream: route them to the most
-        # recently started stream's chat. without one, the event stays
-        # chat-less and any tab may answer
         chat_id = None
         if ws_mgr.stream_tasks:
             chat_id = list(ws_mgr.stream_tasks)[-1]
@@ -447,12 +444,22 @@ Edit the config file for this, or use /config
 
         future = asyncio.get_running_loop().create_future()
         ws_mgr.pending_asks[event["id"]] = {"event": event, "future": future, "chat_id": chat_id}
+        waiter = asyncio.create_task(ws_mgr._no_clients.wait())
 
         try:
             await ws_mgr.broadcast(event)
-            return await future
+            done, _ = await asyncio.wait({future, waiter}, return_when=asyncio.FIRST_COMPLETED)
+            if future in done:
+                return future.result()
+            return fallback
         finally:
-            ws_mgr.pending_asks.pop(event["id"], None)
+            waiter.cancel()
+            try:
+                await asyncio.gather(waiter, return_exceptions=True)
+            finally:
+                if not future.done():
+                    future.cancel()
+                ws_mgr.pending_asks.pop(event["id"], None)
 
     async def on_ask(self, question: str, options: list, multiple_choice: bool = False):
         if not self.websocket_manager.active_connections:
@@ -464,10 +471,9 @@ Edit the config file for this, or use /config
             "question": question,
             "options": options,
             "multiple_choice": multiple_choice
-        })
+        }, "No webui clients are connected to answer this question. Continue without asking.")
 
     async def on_confirm(self, prompt: str):
-        # no client to confirm with means rejected: never auto-approve shell commands
         if not self.websocket_manager.active_connections:
             return False
 
@@ -475,7 +481,7 @@ Edit the config file for this, or use /config
             "type": "confirm",
             "id": secrets.token_hex(4),
             "prompt": prompt
-        })
+        }, "")
         return answer == "yes"
 
     async def on_wizard(self, title: str, steps: list):
@@ -487,7 +493,7 @@ Edit the config file for this, or use /config
             "id": secrets.token_hex(4),
             "title": title,
             "steps": steps
-        })
+        }, "No webui clients are connected to answer this wizard. Continue without asking.")
 
 
     async def on_stream(self, chat, stream):
@@ -689,13 +695,17 @@ Edit the config file for this, or use /config
         finally:
             self.websocket_manager.end_stream(stream_id)
             if tracked_root:
-                await self.websocket_manager.broadcast({
-                    "type": "stream_complete",
-                    "chat_id": chat_id,
-                    "revision": getattr(chat.messages, "revision", None),
-                })
-                await self.websocket_manager.set_stream_state("idle", chat_id)
-                await self.websocket_manager.unregister_stream(chat_id)
+                try:
+                    await self.websocket_manager.broadcast({
+                        "type": "stream_complete",
+                        "chat_id": chat_id,
+                        "revision": getattr(chat.messages, "revision", None),
+                    })
+                finally:
+                    try:
+                        await self.websocket_manager.set_stream_state("idle", chat_id)
+                    finally:
+                        await self.websocket_manager.unregister_stream(chat_id)
 
             if not is_root:
                 await self.websocket_manager.broadcast({

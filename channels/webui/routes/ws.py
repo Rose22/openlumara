@@ -83,9 +83,16 @@ def register(app, channel):
                             chat_id = data.get("chat_id")
                             chat = await channel.chats.get(str(chat_id)) if chat_id else None
                             if chat is not None:
-                                await channel.manager.API.cancel(owner=chat)
+                                try:
+                                    await channel.manager.API.cancel(owner=chat)
+                                finally:
+                                    await ws_mgr.stop_stream(str(chat_id))
                             else:
-                                await channel.manager.API.cancel()
+                                try:
+                                    await channel.manager.API.cancel()
+                                finally:
+                                    for stream_chat_id in list(ws_mgr.stream_tasks):
+                                        await ws_mgr.stop_stream(stream_chat_id)
 
                         case "reload_messages":
                             chat = await chat_from_payload(data)
@@ -223,7 +230,7 @@ def register(app, channel):
                             await chat.messages.delete_from(max(0, last_user_message_index))
 
                             await ws_mgr.broadcast({"type": "sync", "chat_id": chat_id})
-                            await ws_mgr.start_stream(channel, websocket, chat_id, user_message.get("content"))
+                            await ws_mgr.start_stream(channel, websocket, chat_id, user_message.get("content"), interrupt=True)
 
                         case _:
                             channel.log(channel.name, f"Unknown websocket command received: {msg_type}")
@@ -233,8 +240,9 @@ def register(app, channel):
                 except Exception as e:
                     channel.log(channel.name, f"WebSocket command error: {core.detail_error(e)}")
 
-        except fastapi.WebSocketDisconnect as e:
-            ws_mgr.disconnect(websocket)
+        except fastapi.WebSocketDisconnect:
+            pass
         except Exception as e:
             channel.log(channel.name, f"WebSocket error: {core.detail_error(e)}")
+        finally:
             ws_mgr.disconnect(websocket)
