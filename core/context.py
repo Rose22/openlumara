@@ -127,13 +127,31 @@ class Context:
                     if content and isinstance(content, str):
                         message["content"] += f"\n\n{metadata['injection']}"
 
+        # -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+        # collect image blocks stashed by toolcalls.py on tool messages (the
+        # "__image__" convention: tools return {"__image__": {"mime", "base64"}}
+        # and get an image_url block, same format as composer uploads). the
+        # blocks get attached to the messages below as real image content right
+        # after the tool result, so the model actually sees the image instead of
+        # a base64 text dump.
+        tool_image_blocks = []
+        for message in messages:
+            metadata = message.get("_metadata")
+            if metadata and metadata.get("images"):
+                # carry the blocks alongside the message until metadata is
+                # stripped, then attach them as real image content.
+                # note: messages are shallow copies at this point, so we must
+                # not key off object identity - the copies get rebuilt below.
+                message["_pending_image_blocks"] = metadata["images"]
+        # -- end AI GENERATED CODE
+
         # remove any non-standard (metadata) fields from the messages
         # so that we can cleanly send it to the API
         # we cant just remove only the _metadata field because old chat history used to use metadata fields
         # straight on the message object itself without containing it into a _metadata array,
         # so we need to be aggressive here
         approved_keys = ["role", "content", "reasoning_content", "tool_calls", "tool_call_id", "function_call", "tool"]
-        messages = [{k: v for k, v in msg.items() if k in approved_keys} for msg in messages]
+        messages = [{k: v for k, v in msg.items() if k in approved_keys or k == "_pending_image_blocks"} for msg in messages]
 
         # strip metadata from tool calls
         messages = [
@@ -162,6 +180,54 @@ class Context:
                 continue
             cleaned.append(msg)
         messages = cleaned
+
+        # -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+        # attach stashed tool image blocks as real image content. they ride along
+        # on the NEXT user-role message after the tool message as extra content
+        # blocks (OpenAI-style list content), which every chat completions server
+        # accepts for user-role messages. if the tool chain ended without a
+        # following user message, append a small user message carrying the
+        # images instead - this only happens mid-agentic-loop when the model
+        # hasn't responded yet, and the turn-order enforcement below inserts the
+        # needed assistant spacer.
+        if any("_pending_image_blocks" in msg for msg in messages):
+            pending_blocks = None
+            pending_index = -1
+            for i, msg in enumerate(messages):
+                if "_pending_image_blocks" in msg:
+                    pending_blocks = msg.pop("_pending_image_blocks")
+                    pending_index = i
+                    break
+
+            if pending_blocks:
+                attached = False
+                new_messages = []
+                for i, msg in enumerate(messages):
+                    new_messages.append(msg)
+                    # attach only to a user message that comes AFTER the tool
+                    # message carrying the images - never to earlier turns
+                    if (
+                        pending_blocks is not None
+                        and not attached
+                        and i > pending_index
+                        and msg.get("role") == "user"
+                    ):
+                        content = msg.get("content")
+                        if isinstance(content, str):
+                            msg["content"] = [{"type": "text", "text": content}] if content else []
+                        elif not isinstance(content, list):
+                            msg["content"] = []
+                        msg["content"] = list(msg["content"]) + list(pending_blocks)
+                        pending_blocks = None
+                        attached = True
+                if pending_blocks:
+                    # tool chain ended with no following user message: the model
+                    # will respond to this next, so a user message carrying the
+                    # images is valid here (spacer handling is below).
+                    new_messages.append({"role": "user", "content": list(pending_blocks)})
+                messages = new_messages
+
+        # -- end AI GENERATED CODE
 
         # enforce correct turn order
         # system -> user -> assistant -> user -> assistant -> ...
@@ -301,7 +367,7 @@ Compress the conversation so far into a handoff summary for a brand-new session 
 Format (markdown, no preamble, no closing remarks):
 
 1. STATE - 1-3 sentences: what's in flight right now, status, open questions.
-2. REQUESTS → OUTCOMES - one bullet per user request: "request: outcome". Merge similar exchanges into one bullet. Telegraphic style (no full sentences, no articles where droppable).
+2. REQUESTS \u2192 OUTCOMES - one bullet per user request: "request: outcome". Merge similar exchanges into one bullet. Telegraphic style (no full sentences, no articles where droppable).
 3. FACTS - only specifics needed to continue: exact quoted values (paths, names, IDs, commands, dates, error strings), decisions, preferences learned THIS session. Omit anything already inferable from the system prompt.
 4. TOOLS - only calls whose results still matter for continuing: "tool(args-key): result". Omit routine/obsolete calls entirely.
 5. NEXT - explicit remaining actions as imperative bullets. Write "none" if done.
@@ -482,4 +548,3 @@ Hard rules:
         }
 
         return size
-

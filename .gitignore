@@ -32,3 +32,4 @@ Dockerfile
 .dockerignore
 docker-compose.yml
 migrate_to_folders.py
+.config_comment_state.json
