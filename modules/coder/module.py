@@ -218,7 +218,7 @@ class Coder(core.module.Module):
     # the tree is nice and green and it also tells the coder whether it made any oopsies
     dependencies = [
         "tree-sitter==0.26.0",
-        "tree-sitter-language-pack==1.22.1"
+        "tree-sitter-language-pack~=2.0"
     ]
 
     regex_timeout = 3
@@ -241,6 +241,8 @@ class Coder(core.module.Module):
             self.disabled_tools.append("file_outline")
         else:
             self.disabled_tools.extend(["file_grep", "folder_grep"])
+
+        self.tslp = tslp.Pack.new() # wtf tslp.. why?!
 
     async def on_system_prompt(self):
         final_output = []
@@ -383,7 +385,7 @@ class Coder(core.module.Module):
             # the syntax checker is too aggressive for GLSL (shaders) too
             return []
 
-        result = tslp.process(code, tslp.ProcessConfig(language=lang, diagnostics=True, structure=False))
+        result = self.tslp.process(code, tslp.ProcessConfig(language=lang, features=[tslp.Feature.DIAGNOSTICS]))
         if not result:
             # was likely an empty file, or failed to parse
             errors.append("Failed to parse the file for syntax errors. For safety, the file was not written to disk.")
@@ -417,13 +419,13 @@ class Coder(core.module.Module):
             # return None so that the caller can handle it and tell the user
             return None
 
-        extraction = tslp.process(code, tslp.ProcessConfig(
+        extraction = self.tslp.process(code, tslp.ProcessConfig(
             language=lang,
-            structure=True,
-            imports=True,
-            comments=False,
-            docstrings=False,
-            parse_timeout_ms=2000
+            parse_timeout_ms=2000,
+            features=[
+                tslp.Feature.STRUCTURE,
+                tslp.Feature.IMPORTS
+            ]
         ))
         if not extraction:
             # was likely an empty file, or failed to parse
@@ -838,7 +840,7 @@ class Coder(core.module.Module):
         except Exception as e:
             return self.result(str(e), success=False), None
 
-        extraction = tslp.process(code, tslp.ProcessConfig(
+        extraction = self.tslp.process(code, tslp.ProcessConfig(
             language=lang,
             structure=True,
             imports=False,
