@@ -5,6 +5,51 @@ import asyncio
 import copy
 import inspect
 
+# -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+# lets tools hand image data to the model instead of dumping base64 as text.
+# a tool returns {"__image__": {"mime": ..., "base64": ..., "filename"?: ..., "label"?, "note"?}}
+# the image payload is converted into a standard image_url content block (the same
+# format core.processors.process_multimodal produces for composer uploads) and
+# stashed on the tool message so core.context.Context.get() can splice it into
+# the built context right after the tool result. tools can now actually show the
+# model what they read, and base64-as-text no longer overflows the context window.
+def extract_image_blocks(func_response):
+    """pulls image payloads out of a tool result.
+    returns (clean_response, image_blocks) where image_blocks is None if the
+    tool did not use the __image__ convention."""
+    if not isinstance(func_response, dict):
+        return func_response, None
+
+    payload = func_response.get("__image__")
+    if not isinstance(payload, dict):
+        return func_response, None
+
+    mime = payload.get("mime") or "application/octet-stream"
+    b64 = payload.get("base64")
+    if not isinstance(b64, str) or not b64:
+        return func_response, None
+
+    clean = dict(func_response)
+    clean.pop("__image__", None)
+
+    label = payload.get("filename") or payload.get("label")
+    stub = "image data handed to the model directly"
+    if label:
+        stub += f" for {label}"
+    stub += f" ({mime})."
+    note = payload.get("note")
+    if note:
+        stub += f" {note}"
+    clean["content"] = stub
+
+    block = {
+        "type": "image_url",
+        "image_url": {"url": f"data:{mime};base64,{b64}"},
+    }
+    return clean, [block]
+# -- end AI GENERATED CODE
+
+
 class ToolcallManager:
     def __init__(self, channel):
         self.channel = channel
@@ -17,7 +62,7 @@ class ToolcallManager:
                 func_name = tool_data['function'].get('name', 'unknown')
                 raw_args = tool_data['function'].get('arguments', '{}')
             else:
-                return "🔧 Calling tool..."
+                return "\U0001f527 Calling tool..."
 
             if isinstance(raw_args, str):
                 try:
@@ -37,10 +82,10 @@ class ToolcallManager:
                 value_str = value_str.replace('"', "'")
                 arg_strs.append(f'{key}="{value_str}"')
 
-            return f"🔧 {func_name}({', '.join(arg_strs)})"
+            return f"\U0001f527 {func_name}({', '.join(arg_strs)})"
         except Exception as e:
             self.channel.log("toolcall", f"Error formatting tool call: {e}")
-            return "🔧 Calling tool..."
+            return "\U0001f527 Calling tool..."
 
     def _repair_tool_calls(self, tool_calls):
         repaired_tool_calls = []
@@ -300,6 +345,19 @@ class ToolcallManager:
 
                 self.channel.log("toolcall", func_response.get("content"))
 
+            # -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+            # tools may return {"__image__": {"mime", "base64"}} to hand image
+            # data to the model properly instead of base64-as-text overflow.
+            # the payload becomes an image_url block, stashed on the tool
+            # message so context.get() can splice it into the built context
+            # after the tool result. the tool message itself keeps a short
+            # text stub.
+            image_blocks = None
+            try:
+                func_response, image_blocks = extract_image_blocks(func_response)
+            except Exception as e:
+                self.channel.log("toolcall", f"image extraction failed: {core.detail_error(e)}")
+
             try:
                 func_response_str = None
                 if isinstance(func_response, str):
@@ -316,6 +374,14 @@ class ToolcallManager:
                 "tool_call_id": tool_call_dict['id'],
                 "content": func_response_str
             }
+
+            # -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+            if image_blocks:
+                # ride along on the tool message's metadata.
+                # context.get() strips _metadata before sending to the API,
+                # and attaches the blocks as image content right after this
+                # tool message in the built context.
+                tool_response["_metadata"] = {"images": image_blocks}
 
             yield {"type": "tool", "tool_call_id": tool_call_dict['id'], "content": func_response_str}
             await ctx_add(tool_response)

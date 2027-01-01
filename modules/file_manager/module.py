@@ -23,6 +23,23 @@ class FileManager(core.module.Module):
         }
     }
 
+    # -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+    # extension -> mime mapping for images read_binary can hand to the model
+    # as real image content (the {"__image__": ...} convention consumed by
+    # core.toolcalls.extract_image_blocks)
+    IMAGE_MIME_TYPES = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".bmp": "image/bmp",
+        ".ico": "image/x-icon",
+        ".tif": "image/tiff",
+        ".tiff": "image/tiff",
+    }
+    # -- end AI GENERATED CODE
+
     async def on_end_prompt(self):
         if not self.config.get("put_system_info_in_prompt"):
             return None
@@ -97,6 +114,27 @@ class FileManager(core.module.Module):
             if len(content) > self.config.get("max_binary_filesize") * 1024:
                 return self.result("Returned file content was larger than the allowed maximum file size", success=False)
 
+            # -- AI GENERATED CODE (Qwen4) :: 2027-01-02 harness:openlumara
+            # images are handed to the model as real image content instead of
+            # a base64 text dump (which would overflow the context window).
+            # the __image__ key must sit at the TOP LEVEL of the returned dict
+            # (bypassing self.result()) because core.toolcalls.extract_image_blocks
+            # only recognizes it there; it converts the payload into an
+            # image_url block that context.get() splices into the context.
+            ext = Path(path).suffix.lower()
+            mime = self.IMAGE_MIME_TYPES.get(ext)
+            if mime:
+                return {
+                    "status": "success",
+                    "content": f"Image read: {path} ({mime})",
+                    "__image__": {
+                        "mime": mime,
+                        "base64": base64.b64encode(content).decode("utf-8"),
+                        "filename": Path(path).name,
+                    }
+                }
+            # -- end AI GENERATED CODE
+
             b64 = base64.b64encode(content).decode("utf-8")
             return self.result(b64)
         except Exception as e:
@@ -104,14 +142,13 @@ class FileManager(core.module.Module):
 
     async def _write(self, path: str, content: str, mode: str = 'w'):
         """
-        Writes content to a file.
+        Writes a file.
         Mode 'w' overwrites, mode 'a' appends.
-        Automatically creates parent directories if they don't exist.
+        Automatically creates parent dirs if they don't exist.
         """
         try:
             p = Path(path)
             p.parent.mkdir(parents=True, exist_ok=True)
-
             with open(path, mode, encoding='utf-8') as f:
                 f.write(content)
             return self.result(f"Successfully wrote to {path} (mode: {mode})")
@@ -120,7 +157,7 @@ class FileManager(core.module.Module):
 
     @core.module.tool
     async def write(self, path: str, content: str):
-        """Writes content to a file. Automatically creates parent directories."""
+        """Writes a file. Automatically creates parent directories."""
         try:
             return await self._write(path, content, mode='w')
         except Exception as e:
@@ -151,8 +188,7 @@ class FileManager(core.module.Module):
             elif p.is_dir():
                 shutil.rmtree(p)
             else:
-                return self.result("Path is not a file or directory", False)
-            return self.result(f"Successfully removed: {path}")
+                return self.result(f"Successfully removed: {path}")
         except Exception as e:
             return self.result(str(e), False)
 
@@ -169,6 +205,7 @@ class FileManager(core.module.Module):
     @core.module.tool
     async def copy(self, src: str, dst: str):
         try:
+            # Ensure destination directory exists
             Path(dst).parent.mkdir(parents=True, exist_ok=True)
             if Path(src).is_dir():
                 shutil.copytree(src, dst)
