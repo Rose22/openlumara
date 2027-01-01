@@ -196,6 +196,8 @@ class Shell(core.module.Module):
         ):
             prompt += "\nNOTE: shell sandbox is NOT coder sandbox. they are seperate."
 
+        return prompt
+
     def _resolve_dockerfile_path(self, dockerfile_path):
         if not dockerfile_path:
             return None
@@ -510,6 +512,7 @@ class Shell(core.module.Module):
             return
 
         self.runtime = None
+        self.use_gvisor = False
         self.container_name = "openlumara_shell"
 
         # hash tracking file location
@@ -530,8 +533,13 @@ class Shell(core.module.Module):
         os.makedirs(self.host_workspace, exist_ok=True)
 
         # resolve host user uid for safe file ownership
-        self.host_user_uid = os.getuid()
-        self.host_user_gid = os.getgid()
+        try:
+            self.host_user_uid = os.getuid()
+            self.host_user_gid = os.getgid()
+        except AttributeError:
+            # that doesn't work on windows, so we fall back
+            self.host_user_uid = self.config.get("run_as_user")
+            self.host_user_gid = self.config.get("run_as_user")
 
         self.use_gvisor = False
         if shutil.which("runsc"):
