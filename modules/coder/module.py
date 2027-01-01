@@ -217,8 +217,8 @@ class Coder(core.module.Module):
     # the coder likes sitting on a tree... of code
     # the tree is nice and green and it also tells the coder whether it made any oopsies
     dependencies = [
-        "tree-sitter",
-        "tree-sitter-language-pack",
+        "tree-sitter==0.26.0",
+        "tree-sitter-language-pack==1.22.1"
     ]
 
     regex_timeout = 3
