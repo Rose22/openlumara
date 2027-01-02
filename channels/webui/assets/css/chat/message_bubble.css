@@ -301,7 +301,8 @@
     }
 }
 
-html.has-bg .message-wrapper .message {
+/* :where() keeps this below the page-background "backdrop-filter: none" rule in base/background.css */
+html.has-bg body:where(:not(.no-frosted)) .message-wrapper .message {
     backdrop-filter: blur(10px);
 }
 

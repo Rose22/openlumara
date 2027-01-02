@@ -42,19 +42,19 @@ body.no-frosted {
     -webkit-backdrop-filter: var(--frost-filter);
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user {
     background: none;
     backdrop-filter: var(--frost-filter);
     -webkit-backdrop-filter: var(--frost-filter);
 }
 
-body.no-frosted #messages.chat-bubbles.chat-bubbles .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
+body.no-frosted #messages.chat-bubbles.chat-bubbles .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user {
     background: var(--bg-primary, #151515);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
 }
 
-body:not(.no-frosted) #messages.chat-bubbles.chat-bubbles .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
+body:not(.no-frosted) #messages.chat-bubbles.chat-bubbles .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user {
     background: none;
 }
 
@@ -95,10 +95,14 @@ body:not(.no-frosted) {
     --src-bg-tertiary: var(--bg-tertiary);
 }
 
+body:not(.no-frosted) :is(.modal-overlay, .restart-modal) {
+    backdrop-filter: blur(4px) saturate(180%);
+    -webkit-backdrop-filter: blur(4px) saturate(180%);
+}
+
+/* the overlay behind a modal already blurs the page; blurring the panel too is a second full pass */
 body:not(.no-frosted) :is(.modal, .confirm-modal, .cmd-palette, .global-search-modal-content) {
     background: var(--frost-bg);
-    backdrop-filter: var(--frost-filter);
-    -webkit-backdrop-filter: var(--frost-filter);
 
     --bg-primary: color-mix(in srgb, var(--src-bg-primary) 72%, transparent);
     --bg-secondary: color-mix(in srgb, var(--src-bg-secondary) 55%, transparent);
@@ -187,7 +191,7 @@ body:not(.no-frosted) #chat-window #input.docked::before {
     -webkit-backdrop-filter: blur(10px) saturate(1.25);
 }
 
-body:not(.no-frosted) #chat-window:has(#input.docked) > #messages {
+body:not(.no-frosted) #chat-window.input-docked > #messages {
     padding-bottom: calc(var(--floating-input-height) + 12px);
 }
 
@@ -276,7 +280,7 @@ body:where(:not(.no-frosted)) .message-wrapper .message.user:not(.pending)::befo
     opacity: 0.82;
 }
 
-body:where(:not(.no-frosted)) #messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user::before {
+body:where(:not(.no-frosted)) #messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user::before {
     opacity: 0.6;
 }
 

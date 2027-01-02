@@ -209,16 +209,11 @@
                 x-text="$store.chat.updatedSpecialChats().length"></span>
         </button>
 
+        <template x-if="servicesOpen">
         <template x-teleport="body">
-            <div class="services-menu" x-show="servicesOpen"
-                x-transition:enter="cam-slide"
-                x-transition:enter-start="cam-slide-down"
-                x-transition:enter-end="cam-slide-up"
-                x-transition:leave="cam-slide"
-                x-transition:leave-start="cam-slide-up"
-                x-transition:leave-end="cam-slide-down"
+            <div class="services-menu popup-enter"
                 :style="`top: ${servicesTop}px; left: ${servicesLeft}px`"
-                @click.stop @click.away="servicesOpen = false"
+                @click.stop x-dismiss="servicesOpen = false"
                 @keydown.escape.window="servicesOpen = false">
                 <template x-if="($store.chat.customChats ?? []).length === 0">
                     <div class="fm-empty">no service chats</div>
@@ -230,8 +225,7 @@
                         @click="if (!renaming) { $store.chat.loadChat(chat.id); servicesOpen = false; if ($store.ui.isMobile) { $store.ui.showSidebar = false; } }"
                         @contextmenu.prevent="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
                         x-long-press
-                        @long-press="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true"
-                        @chat-menu-opening.window="menuOpen = false">
+                        @long-press="window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true">
                         <div class="sm-head">
                             <template x-if="$store.chat.isSpecialUpdated(chat)">
                                 <span class="sm-dot" title="New activity" aria-label="New activity"></span>
@@ -240,7 +234,7 @@
                                 <span class="sm-title" x-text="chat.title || chat.id"></span>
                             </template>
                             <template x-if="renaming">
-                                <input class="rename-input" x-ref="renameInput" type="text"
+                                <input class="rename-input" x-init="$nextTick(() => { $el.focus(); $el.select(); })" type="text"
                                     x-model="renameValue" @click.stop
                                     @keydown.enter="if (renameValue.trim()) { $store.chat.renameChat(chat.id, renameValue.trim()); } renaming = false; renameValue = ''"
                                     @keydown.escape="renaming = false; renameValue = ''"
@@ -250,45 +244,38 @@
                         </div>
                         <div class="sm-snippet" x-show="chat.snippet" x-text="chat.snippet"></div>
 
-                        <template x-teleport="body">
-                            <div class="popup-menu" x-show="menuOpen"
-                                :style="`top: ${menuTop}px; left: ${menuLeft}px`"
-                                x-transition:enter="cam-slide"
-                                x-transition:enter-start="cam-slide-down"
-                                x-transition:enter-end="cam-slide-up"
-                                x-transition:leave="cam-slide"
-                                x-transition:leave-start="cam-slide-up"
-                                x-transition:leave-end="cam-slide-down"
-                                @click.stop @click.self="menuOpen = false" @click.away="menuOpen = false">
-                                <button @click="renaming = true; renameValue = chat.title; menuOpen = false; $nextTick(() => { $refs.renameInput.focus(); $refs.renameInput.select(); })">
-                                    {% include 'svg/edit.svg' %}
-                                    Rename
-                                </button>
-                                <button @click="$store.chat.moveChatTarget = chat; $store.ui.openModal('move_chat'); menuOpen = false">
-                                    {% include 'svg/folder.svg' %}
-                                    Move to category
-                                </button>
-                                <button class="danger" @click="$store.chat.deleteChat(chat.id); menuOpen = false">
-                                    {% include 'svg/trash.svg' %}
-                                    Delete
-                                </button>
-                            </div>
+                        <template x-if="menuOpen">
+                            <template x-teleport="body">
+                                <div class="popup-menu popup-enter"
+                                    :style="`top: ${menuTop}px; left: ${menuLeft}px`"
+                                    @chat-menu-opening.window="menuOpen = false"
+                                    @click.stop @click.self="menuOpen = false" @click.away="menuOpen = false">
+                                    <button @click="renaming = true; renameValue = chat.title; menuOpen = false">
+                                        {% include 'svg/edit.svg' %}
+                                        Rename
+                                    </button>
+                                    <button @click="$store.chat.moveChatTarget = chat; $store.ui.openModal('move_chat'); menuOpen = false">
+                                        {% include 'svg/folder.svg' %}
+                                        Move to category
+                                    </button>
+                                    <button class="danger" @click="$store.chat.deleteChat(chat.id); menuOpen = false">
+                                        {% include 'svg/trash.svg' %}
+                                        Delete
+                                    </button>
+                                </div>
+                            </template>
                         </template>
                     </div>
                 </template>
             </div>
         </template>
+        </template>
 
+        <template x-if="open">
         <template x-teleport="body">
-            <div class="category-menu" x-show="open"
-                x-transition:enter="cam-slide"
-                x-transition:enter-start="cam-slide-down"
-                x-transition:enter-end="cam-slide-up"
-                x-transition:leave="cam-slide"
-                x-transition:leave-start="cam-slide-up"
-                x-transition:leave-end="cam-slide-down"
+            <div class="category-menu popup-enter"
                 :style="`top: ${top}px; left: ${left}px`"
-                @click.stop @click.away="open = false"
+                @click.stop x-dismiss="open = false"
                 @keydown.escape.window="open = false">
                 <!-- the selected category lives in the trigger, so it's
                      left out of the list (no duplicate row) -->
@@ -319,6 +306,7 @@
                     <span>manage categories...</span>
                 </button>
             </div>
+        </template>
         </template>
     </div>
 
@@ -404,17 +392,11 @@
             <kbd class="forge-kbd">⏎</kbd>
         </button>
 
+        <template x-if="tagPanel">
         <template x-teleport="body">
-            <div class="filter-menu"
-                x-show="tagPanel"
-                x-transition:enter="cam-slide"
-                x-transition:enter-start="cam-slide-down"
-                x-transition:enter-end="cam-slide-up"
-                x-transition:leave="cam-slide"
-                x-transition:leave-start="cam-slide-up"
-                x-transition:leave-end="cam-slide-down"
+            <div class="filter-menu popup-enter"
                 :style="`top: ${filterTop}px; left: ${filterLeft}px`"
-                @click.stop @click.away="tagPanel = false"
+                @click.stop x-dismiss="tagPanel = false"
                 @keydown.escape.window="tagPanel = false">
 
                 <button type="button" class="fm-row" role="switch"
@@ -447,6 +429,7 @@
                     clear tag filter
                 </button>
             </div>
+        </template>
         </template>
     </div>
 

@@ -11,6 +11,8 @@
     background-color: var(--bg-primary);
 
     #messages {
+        /* no view transition runs: the name makes this a backdrop root, so message blurs
+           don't sample the background image, and it keeps text antialiasing unchanged */
         view-transition-name: chat-card;
         /* the area where message bubbles show up.. duh */
         display: flex;
@@ -189,7 +191,7 @@
     transition: height 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
-#messages .turn .message.user:not(:has(.editing)) {
+#messages .turn:not(.is-editing) .message.user {
     height: calc-size(auto, size);
     width: calc-size(fit-content, size);
     transform-origin: bottom right;
@@ -205,7 +207,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #messages .turn .message.user:not(:has(.editing)) {
+    #messages .turn:not(.is-editing) .message.user {
         transition: none;
     }
 }
@@ -214,11 +216,11 @@
     transition: opacity 0.2s ease, height 0.3s ease;
 }
 
-#chat-window:has(#input:not(.docked)) #messages {
+#chat-window.input-floating #messages {
     padding-bottom: calc(var(--floating-input-height) + 12px);
 }
 
-#chat-window:has(#input.docked) > #messages {
+#chat-window.input-docked > #messages {
     margin-bottom: 0;
 }
 
@@ -235,7 +237,7 @@
     background: transparent;
 }
 
-#chat-window #input:not(.docked):has(.upload-queue) .input-wrapper {
+#chat-window #input:not(.docked).has-uploads .input-wrapper {
     border-top-color: transparent;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
@@ -298,21 +300,21 @@
     }
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) {
+#messages .turn.prompt-pinned:not(.is-editing) {
     position: sticky;
     top: calc(10px + var(--header-height, 0px));
     z-index: 20;
     pointer-events: none;
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user,
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user *,
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message-buttons,
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message-buttons * {
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user,
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user *,
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message-buttons,
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message-buttons * {
     pointer-events: auto;
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user {
     max-width: 30% !important;
     font-size: 0.8rem;
     white-space: nowrap;
@@ -323,23 +325,23 @@
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user * {
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user * {
     text-overflow: ellipsis;
     overflow: hidden;
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message-buttons {
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message-buttons {
     height: 0;
     opacity: 0;
     overflow: hidden;
     pointer-events: none;
 }
 
-#messages .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user .turn-timestamp {
+#messages .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user .turn-timestamp {
     display: none;
 }
 
-#messages.chat-bubbles .turn.prompt-pinned:not(:has(.editing)) > .message-wrapper.user > .message.user {
+#messages.chat-bubbles .turn.prompt-pinned:not(.is-editing) > .message-wrapper.user > .message.user {
     background: color-mix(in srgb, var(--bg-message-user, var(--bg-primary, #151515)) 28%, transparent);
 }
 

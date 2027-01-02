@@ -11,12 +11,10 @@ THEME_STORE = {
             .then(data => { this.themeList = data; })
             .catch(e => console.error('Failed to load themes:', e));
 
-        this.loadThemeFamily('base').then(() => {
-            this.loadThemeFamily(this.family).then(() => {
-                this.apply(this.family, this.mode);
-            });
-        });
-
+        // base and the chosen family don't depend on each other: load them together
+        const families = [...new Set(['base', this.family])];
+        Promise.all(families.map(family => this.loadThemeFamily(family)))
+            .then(() => this.apply(this.family, this.mode));
     },
 
     async loadThemeFamily(family) {
@@ -29,6 +27,8 @@ THEME_STORE = {
             if (!response.ok) {
                 throw new Error(`Failed to load theme: ${response.statusText}`);
             }
+            // the server says whether a sidecar css exists, so applyThemeCss never requests a missing one
+            this.themeCssStatus[family] = response.headers.get('X-Has-Theme-Css') === '1';
             this.themeCache[family] = await response.json();
             return this.themeCache[family];
         } catch (e) {
@@ -60,14 +60,12 @@ THEME_STORE = {
 
         // base vars first (themes/base.json), the theme overrides them below
         const baseTheme = this.themeCache['base'];
-        if (baseTheme) {
-            const baseGroups = ('common' in baseTheme)
-                ? [baseTheme.common, baseTheme[effectiveMode]]
-                : [baseTheme];
-            for (const group of baseGroups) {
-                for (const [varName, value] of Object.entries(group || {})) {
-                    root.style.setProperty(varName, value);
-                }
+        const baseGroups = baseTheme
+            ? ('common' in baseTheme ? [baseTheme.common, baseTheme[effectiveMode]] : [baseTheme])
+            : [];
+        for (const group of baseGroups) {
+            for (const [varName, value] of Object.entries(group || {})) {
+                root.style.setProperty(varName, value);
             }
         }
 
@@ -97,7 +95,11 @@ THEME_STORE = {
         }
 
         if (!(finalTheme && '--button-text' in finalTheme)) {
-            const label = this.buttonLabel();
+            // the theme's --button-bg wins over base.json's, same as the cascade
+            let buttonBg = [...baseGroups, finalTheme].map(group => group?.['--button-bg']).filter(Boolean).pop();
+            // only custom themes use var() here; resolving it costs a style recalc
+            if (buttonBg?.includes('var(')) buttonBg = getComputedStyle(root).getPropertyValue('--button-bg').trim();
+            const label = this.buttonLabel(buttonBg);
             if (label) root.style.setProperty('--button-text', label);
         }
 
@@ -122,9 +124,10 @@ THEME_STORE = {
         }));
     },
 
-    // black or white button label based on --button-bg luminance
-    buttonLabel() {
-        const raw = getComputedStyle(document.documentElement).getPropertyValue('--button-bg').trim();
+    // black or white button label based on the luminance of a --button-bg value (read from the
+    // theme data, not computed style, which would force a style recalc inside apply())
+    buttonLabel(raw) {
+        if (!raw) return null;
         const stops = [];
         for (const m of raw.matchAll(/#([0-9a-f]{3,8})\b|rgba?\(([^)]+)\)/gi)) {
             if (m[1]) {

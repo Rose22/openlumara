@@ -13,6 +13,8 @@ html.has-bg.bg-chat #chat-window {
     z-index: -1;
     pointer-events: none;
     animation: bg-layer-in 0.4s ease;
+    transform: translateZ(0);
+    contain: strict;
 }
 
 html.has-bg.bg-page #bg-layer {

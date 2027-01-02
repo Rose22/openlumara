@@ -143,6 +143,15 @@
         word-break: break-word;
     }
 
+    /* structures past the depth cap: formatted JSON as one block */
+    .json-leaf {
+        font-family: var(--code-font);
+        font-size: 0.8rem;
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 0;
+    }
+
     .content {
         font-size: 0.84rem;
         line-height: 1.7;

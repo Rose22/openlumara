@@ -5,16 +5,70 @@ let responseSoundPlayed = false;
 let serverShutdownSeen = false;
 let wsClosedAt = null;
 let wsEverConnected = false;
+// the first "ready" of a page load follows the boot load in init.js
+let systemReadySeen = false;
 
 let wsHeartbeatTimer = null;
 let wsReconnectTimer = null;
 window.wsLastRx = Date.now();
 
+// gentle capped backoff for retries; reset to the first step on every successful open
+const WS_RECONNECT_DELAYS_MS = [1000, 1500, 2000, 3000, 5000];
+let wsReconnectAttempt = 0;
+// how long the latest retry was told to wait; that wait is not server downtime
+let wsRetryDelay = 0;
+// true once the current outage was torn down, so failed retries skip the teardown
+let _disconnectCleanedUp = false;
+
 let streamFinalizing = false;
 
 const _wsReducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+// background-chat pushes refresh the sidebar list. a burst of them runs one
+// reload now and one trailing reload after a short gap, instead of one
+// /api/chats request per push
+const BG_CHATS_RELOAD_GAP_MS = 250;
+let bgChatsReloadTimer = null;   // gap timer after a run
+let bgChatsReloadBusy = null;    // promise of the run in flight
+let bgChatsReloadQueued = null;  // { chat, promise, resolve, reject } for the next run
 
+function drainBackgroundChatsReload() {
+    if (bgChatsReloadBusy || bgChatsReloadTimer !== null || !bgChatsReloadQueued) return;
+
+    const run = bgChatsReloadQueued;
+    bgChatsReloadQueued = null;
+    bgChatsReloadBusy = run.chat.reloadChats().then(run.resolve, run.reject).finally(() => {
+        bgChatsReloadBusy = null;
+        bgChatsReloadTimer = setTimeout(() => {
+            bgChatsReloadTimer = null;
+            drainBackgroundChatsReload();
+        }, BG_CHATS_RELOAD_GAP_MS);
+    });
+}
+
+function scheduleBackgroundChatsReload(chat) {
+    if (!bgChatsReloadQueued) {
+        const queued = { chat };
+        queued.promise = new Promise((resolve, reject) => {
+            queued.resolve = resolve;
+            queued.reject = reject;
+        });
+        bgChatsReloadQueued = queued;
+    }
+    bgChatsReloadQueued.chat = chat;
+    const promise = bgChatsReloadQueued.promise;
+    drainBackgroundChatsReload();
+    return promise;
+}
+
+function cancelBackgroundChatsReload() {
+    clearTimeout(bgChatsReloadTimer);
+    bgChatsReloadTimer = null;
+    if (bgChatsReloadQueued) {
+        bgChatsReloadQueued.resolve();
+        bgChatsReloadQueued = null;
+    }
+}
 
 async function connectWebSocket() {
     wsReconnecting = false;
@@ -22,6 +76,7 @@ async function connectWebSocket() {
     if (window.socket) {
         clearInterval(wsHeartbeatTimer);
         wsHeartbeatTimer = null;
+        cancelBackgroundChatsReload();
         const stale = wsSocket;
         wsSocket = null;
         window.socket = null;
@@ -48,6 +103,11 @@ async function connectWebSocket() {
 
         // store a global reference of it
         window.socket = wsSocket;
+        // a closed socket ends any queued background sidebar refresh, unless a newer socket took over
+        const sock = wsSocket;
+        sock.addEventListener?.('close', () => {
+            if (window.socket === sock) cancelBackgroundChatsReload();
+        });
     } catch (e) {
         await scheduleWsReconnect();
         return;
@@ -58,11 +118,16 @@ async function connectWebSocket() {
         Alpine.store('ui').notice = null;
         isWsConnected = true;
         wsReconnecting = false;
+        wsReconnectAttempt = 0;
+        _disconnectCleanedUp = false;
 
-        // the server came back after having gone away: reload the page
-        const downFor = wsClosedAt ? Date.now() - wsClosedAt : 0;
+        // the server came back after having gone away, or this device slept through its retry: reload the page.
+        // wsClosedAt restarts on every failed retry, so only time past the scheduled retry counts
+        const downFor = wsClosedAt ? Date.now() - wsClosedAt - wsRetryDelay : 0;
         wsClosedAt = null;
-        if (wsEverConnected && (serverShutdownSeen || Alpine.store('system').restarting || downFor > 2500)) {
+        wsRetryDelay = 0;
+        const wasReconnect = wsEverConnected;
+        if (wasReconnect && (serverShutdownSeen || Alpine.store('system').restarting || downFor > 1500)) {
             window.location.reload();
             return;
         }
@@ -75,6 +140,9 @@ async function connectWebSocket() {
                 try { wsSocket.send(JSON.stringify({ type: "ping" })); } catch (e) {}
             }
         }, 25000);
+
+        // background pushes sent around the drop are gone, so refresh the sidebar list
+        if (wasReconnect) scheduleBackgroundChatsReload(Alpine.store('chat')).catch(() => {});
 
         await Alpine.store("chat").reloadChat();
     };
@@ -95,14 +163,17 @@ async function connectWebSocket() {
     };
 
     wsSocket.onclose = async (event) => {
-        if (!wsReconnecting) {
-            clearInterval(wsHeartbeatTimer);
+        clearInterval(wsHeartbeatTimer);
+        wsSocket = null;
+        window.socket = null;
+        isWsConnected = false;
+        wsClosedAt = Date.now();
+
+        // every failed retry closes here too: tear down once per outage, not once per attempt
+        if (!_disconnectCleanedUp) {
+            _disconnectCleanedUp = true;
             const silence = Math.round((Date.now() - window.wsLastRx) / 1000);
             console.log('WebSocket disconnected:', event.code, event.reason, `(silent for ${silence}s before the drop)`);
-            wsSocket = null;
-            window.socket = null;
-            isWsConnected = false;
-            wsClosedAt = Date.now();
 
             let notice = "Not connected to the backend server! Is OpenLumara running?";
             if (event.code === 4001) {
@@ -123,9 +194,9 @@ async function connectWebSocket() {
             stream.chatProgress = {};
             stream.chatToolNames = {};
             Alpine.store('chat').clearPendingUserMessage();
-
-            await scheduleWsReconnect();
         }
+
+        await scheduleWsReconnect();
     };
 
     wsSocket.onerror = async (error) => {
@@ -139,12 +210,24 @@ async function scheduleWsReconnect() {
     if (wsReconnectTimer !== null) return;
 
     wsReconnecting = true;
+    const delay = WS_RECONNECT_DELAYS_MS[Math.min(wsReconnectAttempt, WS_RECONNECT_DELAYS_MS.length - 1)];
+    wsReconnectAttempt += 1;
+    wsRetryDelay = delay;
     console.log(`attempting to reconnect to websocket..`);
     wsReconnectTimer = setTimeout(function () {
         wsReconnectTimer = null;
         connectWebSocket();
-    }, 1000);
+    }, delay);
 }
+
+// the network came back: retry now instead of waiting out the backoff
+window.addEventListener('online', () => {
+    if (isWsConnected) return;
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+    wsReconnectAttempt = 0;
+    connectWebSocket();
+});
 
 async function answerAsk(answer) {
     const ask = Alpine.store('stream').pendingAsk;
@@ -533,7 +616,7 @@ async function handleWebSocketMessage(data) {
         case "user_message_added":
             if (!belongsToActiveChat(data)) {
                 chat.clearPendingUserMessage();
-                await chat.reloadChats();
+                await scheduleBackgroundChatsReload(chat);
                 break;
             }
 
@@ -725,7 +808,7 @@ async function handleWebSocketMessage(data) {
 
         case "push":
             if (!belongsToActiveChat(data)) {
-                await chat.reloadChats();
+                await scheduleBackgroundChatsReload(chat);
                 if (data.chat_id) chat.pulseChatActivity(data.chat_id);
                 break;
             }
@@ -760,13 +843,28 @@ async function handleWebSocketMessage(data) {
             if (logs.length > 1000) logs.splice(0, 500);
             break;
 
+        // the backend batches bursts of log lines into one frame
+        case "log_batch": {
+            const logs = Alpine.store('system').logs;
+            for (const entry of data.entries) {
+                logs.push({ category: entry.category, message: entry.message });
+            }
+            if (logs.length > 1000) logs.splice(0, logs.length - 500);
+            break;
+        }
+
         case "ready":
             sys = Alpine.store("system")
             sys.running = true;
             sys.restarting = false;
 
-            // reload the system data from the backend
-            await sys.loadData();
+            // a load still in flight may belong to the connection that dropped: let it settle first
+            await sys._loadPromise?.catch(() => {});
+
+            // every reconnect reloads the system data. the first ready skips the reload when the boot load
+            // already succeeded, and retries it when that load failed
+            if (!sys._loadedOnce || systemReadySeen) await sys.loadData();
+            systemReadySeen = true;
             break;
 
         case "shutdown":

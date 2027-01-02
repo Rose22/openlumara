@@ -51,8 +51,7 @@ class TailFadeTimeline {
     record(len, now, fadeMsOverride) {
         const fadeMs = fadeMsOverride === undefined ? tokenFadeDuration() : fadeMsOverride;
         if (fadeMs <= 0) {
-            if (this.samples.length) this.samples.length = 0;
-            this.lastLen = len;
+            this.seed(len);
             return _emptyBatches;
         }
 
@@ -82,9 +81,71 @@ class TailFadeTimeline {
         return batches;
     }
 
+    // `len` chars are on screen without a fade: only what comes after them fades in
+    seed(len) {
+        this.samples = [{ t: -Infinity, len }];
+        this.lastLen = len;
+    }
+
     reset() {
         this.samples = [];
         this.lastLen = 0;
+    }
+}
+
+// live paints (streamed markdown, fading text) run at most this often
+const TOKEN_PAINT_INTERVAL_MS = 50;
+
+// runs `run` once per animation frame, and no more often than `intervalMs`.
+// while the interval cools down it waits on a timer, not on a rAF loop:
+// a rAF that only re-queues itself wakes the compositor on every frame.
+class FramePacer {
+    constructor(intervalMs, run) {
+        this.intervalMs = intervalMs;
+        this.run = run;
+        this.frameId = null;
+        this.timerId = null;
+        this.lastRun = -Infinity;
+    }
+
+    request() {
+        if (this.frameId !== null || this.timerId !== null) return;
+        this._schedule(this.intervalMs - (performance.now() - this.lastRun));
+    }
+
+    cancel() {
+        if (this.timerId !== null) clearTimeout(this.timerId);
+        if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+        this.timerId = null;
+        this.frameId = null;
+    }
+
+    _schedule(wait) {
+        if (wait > 0) {
+            this.timerId = setTimeout(() => {
+                this.timerId = null;
+                this._armFrame();
+            }, Math.ceil(wait));
+        } else {
+            this._armFrame();
+        }
+    }
+
+    _armFrame() {
+        this.frameId = requestAnimationFrame(() => this._onFrame());
+    }
+
+    _onFrame() {
+        this.frameId = null;
+        const now = performance.now();
+        const wait = this.intervalMs - (now - this.lastRun);
+        // woke early (timer or frame jitter): wait out the rest on a timer
+        if (wait > 1) {
+            this._schedule(wait);
+            return;
+        }
+        this.lastRun = now;
+        this.run();
     }
 }
 

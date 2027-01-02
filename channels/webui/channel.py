@@ -367,6 +367,11 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
 
         # stores logs from channel.log()
         self.logs = []
+        # live log lines waiting for the next batched websocket broadcast
+        self._pending_log_broadcasts = []
+        self._log_flush_handle = None
+        # the loop the webui is served on, set by run()
+        self._loop = None
 
         self.login_attempts = {}
 
@@ -380,6 +385,8 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
         )
 
     async def run(self):
+        self._loop = asyncio.get_running_loop()
+
         if self.config.get("network_mode") == "internet" and not self.auth_enforced:
             msg = """
 WebUI startup aborted! Setting are insecure:
@@ -522,8 +529,6 @@ Edit the config file for this, or use /config
 
         try:
             async for event in grouped_events():
-                payload = utils.serialize_for_json(event)
-
                 if event.get("type") == "token":
                     # nested streams render purely via tagged step events: never
                     # forward raw tokens or drive root state/pill from a nested lane
@@ -558,7 +563,7 @@ Edit the config file for this, or use /config
                             # user_message_confirmed before the message is even
                             # in the store
                             await self.websocket_manager.set_stream_state("message_sending", chat_id)
-                            pending_payload = payload.get("content") or {}
+                            pending_payload = event.get("content") or {}
                             await self.websocket_manager.broadcast({
                                 "type": "user_message_pending",
                                 "chat_id": chat_id,
@@ -631,7 +636,9 @@ Edit the config file for this, or use /config
                                     self.log(self.name, f"error sending context size: {core.detail_error(e)}")
 
                 elif event.get("type") == "step":
-                    step = payload.get("content")
+                    # copied: the replay buffer keeps this object and later deltas
+                    # write into it, so it must not alias the producer's dict
+                    step = utils.serialize_for_json(event.get("content"))
                     if step is None:
                         continue
 
@@ -652,7 +659,7 @@ Edit the config file for this, or use /config
                     })
 
                 elif event.get("type") == "final":
-                    messages = payload.get("content") or []
+                    messages = utils.serialize_for_json(event.get("content")) or []
                     self.websocket_manager.record_final_snapshot(stream_id, messages)
 
                     # a provisional final with content means the model is
@@ -674,7 +681,7 @@ Edit the config file for this, or use /config
                     })
 
                 elif event.get("type") == "step_delta":
-                    delta = payload.get("content")
+                    delta = event.get("content")
                     if delta is None:
                         continue
 
@@ -687,7 +694,7 @@ Edit the config file for this, or use /config
                     })
 
                 elif event.get("type") == "final_delta":
-                    delta = payload.get("content")
+                    delta = event.get("content")
                     if delta is None:
                         continue
 
@@ -763,6 +770,11 @@ Edit the config file for this, or use /config
         if self.websocket_manager.get_stream_state(chat_id) == "message_sending":
             await self.websocket_manager.set_stream_state("thinking", chat_id)
 
+    # live log lines are sent in batches: a burst of log calls becomes one
+    # websocket frame instead of one task + frame per line
+    LOG_BROADCAST_WINDOW = 0.15
+    LOG_BROADCAST_MAX_PENDING = 500
+
     def on_log(self, category, message):
         if not hasattr(self, 'websocket_manager'):
             return False
@@ -770,19 +782,57 @@ Edit the config file for this, or use /config
         self.logs.append({"category": category, "message": message})
         if len(self.logs) > 1000:
             del self.logs[:len(self.logs) - 500]
-        
-        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
-        # on_log is sync, broadcast is async: schedule it as a tracked task
-        self.websocket_manager.schedule_broadcast({
-            "type": "log",
-            "category": category,
-            "message": message
-        })
+
+        # nobody is listening: the history above is all that's needed
+        if not getattr(self.websocket_manager, 'active_connections', None):
+            return
+
+        # on_log is sync, broadcast is async: queue the line and let one
+        # timer flush the whole burst
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        # -- AI GENERATED CODE (Claude Opus 5.6) :: 2027-01-02 harness:Claude Code
+        # a thread running its own loop: a timer armed there dies with that loop
+        # and would leave _log_flush_handle set forever
+        if self._loop is not None and loop is not self._loop:
+            return
+
+        self._pending_log_broadcasts.append({"category": category, "message": message})
+        if len(self._pending_log_broadcasts) >= self.LOG_BROADCAST_MAX_PENDING:
+            self._flush_log_broadcasts()
+            return
+        if self._log_flush_handle is None:
+            self._log_flush_handle = loop.call_later(
+                self.LOG_BROADCAST_WINDOW, self._flush_log_broadcasts)
+
+    def _flush_log_broadcasts(self):
+        if self._log_flush_handle is not None:
+            self._log_flush_handle.cancel()
+            self._log_flush_handle = None
+
+        batch = self._pending_log_broadcasts
+        if not batch:
+            return
+        self._pending_log_broadcasts = []
+
+        if len(batch) == 1:
+            entry = batch[0]
+            message = {"type": "log", "category": entry["category"], "message": entry["message"]}
+        else:
+            message = {"type": "log_batch", "entries": batch}
+        self.websocket_manager.schedule_broadcast(message)
 
     async def on_shutdown(self):
+        # the last log lines go out before the shutdown event
+        self._flush_log_broadcasts()
+        await self.websocket_manager.drain_broadcasts()
+
         # broadcast first so clients know we're going away
         await self.websocket_manager.broadcast({"type": "shutdown"})
-        
+
         if self.server is None:
             return
 

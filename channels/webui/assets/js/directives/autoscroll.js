@@ -57,9 +57,25 @@ function autoScroll(el) {
       lastHeight = cachedScrollH;
       dirty = false;
     }
+    // nothing to follow when the box does not overflow (or is display:none, where
+    // both reads are 0): stop without writing. mutations re-arm the pump, so this
+    // keeps non-overflowing boxes from hopping every frame
+    if (cachedScrollH <= cachedClientH) {
+      stopPump();
+      isAtBottom = true;
+      return false;
+    }
+    // already at the cached bottom: stop without a redundant scrollTo
+    if (cachedScrollH - cachedClientH === el.scrollTop) {
+      stopPump();
+      checkBottom();
+      return false;
+    }
     const bottom = cachedScrollH - cachedClientH;
     const remaining = bottom - el.scrollTop;
-    if (remaining <= 1) {
+    // within 2px: snap. the exponential tail from 2px down to 1px alone
+    // costs ~7 frames of 60Hz scroll commits for no visible motion
+    if (remaining <= 2) {
       el.scrollTo({ top: bottom, behavior: 'instant' });
       stopPump();
       checkBottom();

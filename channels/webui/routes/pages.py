@@ -2,7 +2,6 @@
 Web pages like the main page, login and logout.
 """
 
-import os
 import time
 
 import fastapi
@@ -11,45 +10,26 @@ import core
 
 import channels.webui.utils as utils
 
-# -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
-# core webui assets are static per process; the recursive walk + listdir
-# used to run on every single page load
-_asset_listing_cache = {}
-
-def _asset_listing(assets_path):
-    cached = _asset_listing_cache.get(assets_path)
-    if cached is not None:
-        return cached
-
-    css_files = utils.get_recursive_assets(os.path.join(assets_path, "css"), "css", skip=["code-themes"])
-    alpine_stores = sorted(os.listdir(os.path.join(assets_path, "js", "stores")))
-    js_utils = sorted(os.listdir(os.path.join(assets_path, "js", "utils")))
-    js_files = utils.get_recursive_assets(os.path.join(assets_path, "js"), "js", skip=["init.js", "stores", "libs", "utils", "fetch_gate.js"])
-
-    listing = (css_files, alpine_stores, js_utils, js_files)
-    _asset_listing_cache[assets_path] = listing
-    return listing
-
 def register(app, channel):
     # ------------------
     # Web pages
     # ------------------
 
-    # main page
+    # main page: its assets come as a few hashed bundles (see channels/webui/asset_bundles.py)
     @app.get("/")
     async def root(request: fastapi.Request):
         """The main page. This returns HTML, not JSON"""
-        css_files, alpine_stores, js_utils, js_files = _asset_listing(channel.assets_path)
+        bundles = channel.asset_bundles
 
         return channel.templates.TemplateResponse(request, "index.html", {
             "version": channel.version,
             "config": channel.config,
-            "css_files": css_files,
-            "alpine_stores": alpine_stores,
-            "js_utils": js_utils,
-            "js_files": js_files,
-            "ext_css_files": channel._ui_asset_urls("css"),
-            "ext_js_files": channel._ui_asset_urls("js"),
+            "bundle_css": bundles.url("css"),
+            "bundle_libs": bundles.url("libs"),
+            "bundle_app": bundles.url("app"),
+            "bundle_init": bundles.url("init"),
+            "ext_css_urls": bundles.module_urls("css"),
+            "ext_js_urls": bundles.module_urls("js"),
             "login_enabled": channel.auth_enforced,
             "core_config": core.config
         })

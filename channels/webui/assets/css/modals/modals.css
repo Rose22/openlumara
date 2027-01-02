@@ -1,10 +1,10 @@
+/* a plain scrim: a full-viewport backdrop-filter costs the GPU on every modal open.
+   frosted mode adds the blur back in chat/frosted.css */
 .modal-overlay {
     position: fixed;
     inset: 0;
     z-index: 1000;
     background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(8px) saturate(180%);
-    -webkit-backdrop-filter: blur(8px) saturate(180%);
 }
 
 .modal {
@@ -52,7 +52,7 @@
         line-height: 1;
         color: var(--text-secondary);
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
         font-family: var(--font-primary);
 
         &:hover {
@@ -143,7 +143,7 @@
         font-weight: 500;
         font-family: var(--font-primary);
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
     }
 
     .cancel {
@@ -230,7 +230,7 @@
         font-weight: 500;
         font-family: var(--font-primary);
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 
         &:hover:not(:disabled) {
             border-color: var(--accent);

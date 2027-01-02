@@ -1,6 +1,10 @@
 SYSTEM_STORE = {
     data: {},
     logs: [],
+    // in-flight loadData() request, shared by concurrent callers
+    _loadPromise: null,
+    // true once a load succeeded; a failed boot load leaves it false so the next websocket "ready" retries
+    _loadedOnce: false,
     running: true,
     restarting: false,
     message: '',
@@ -180,7 +184,17 @@ SYSTEM_STORE = {
         // leave restarting=true: the page reloads itself on ws reconnect
     },
 
-    async loadData() {
+    loadData() {
+        if (!this._loadPromise) {
+            this._loadPromise = this._fetchData()
+                .then(() => { this._loadedOnce = true; })
+                .catch((error) => { this._loadedOnce = false; throw error; })
+                .finally(() => { this._loadPromise = null; });
+        }
+        return this._loadPromise;
+    },
+
+    async _fetchData() {
         // admin lockdown: the logs endpoint is blocked and its modal disabled.
         // /api/system/data stays open - the context pill needs max_context.
         if (!window.ADMIN_SETTINGS_DISABLED) {

@@ -55,16 +55,7 @@
                             </template>
 
                             <template x-if="tool._metadata?.response && (userOpen === true || $store.stream.state === 'idle')">
-                                <div class="response-row" x-data="{
-                                         get parsed() {
-                                            try {
-                                                const p = JSON.parse(this.tool._metadata?.response);
-                                                return (p !== null && typeof p === 'object') ? p : null;
-                                            } catch {
-                                                return null;
-                                            }
-                                         }
-                                     }">
+                                <div class="response-row" x-data="toolResponseParser(() => tool._metadata?.response)">
                                 <template x-if="parsed !== null">
                                     <div class="content" x-html="toolResponseRenderer(parsed)"></div>
                                 </template>

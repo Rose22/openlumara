@@ -72,8 +72,8 @@ SETTINGS_STORE = {
         // admin lockdown: endpoints are blocked server-side; skip instead of 403-spamming
         if (window.ADMIN_SETTINGS_DISABLED) return;
 
+        // load() also checks the api connection
         await this.load();
-        await this.checkApiConnection();
     },
 
     async load() {
@@ -91,14 +91,15 @@ SETTINGS_STORE = {
             this.showUnsafe = payload.show_unsafe_settings;
 
             await this.refreshSystemPrompt();
-
-            await this.checkApiConnection();
         } catch (err) {
             console.error('Failed to load settings:', err);
             this.error = err.message || 'Failed to load settings';
         } finally {
             this.loading = false;
         }
+
+        // the api indicator must track the connection even when the settings failed to load
+        await this.checkApiConnection();
     },
 
     async refreshSystemPrompt() {

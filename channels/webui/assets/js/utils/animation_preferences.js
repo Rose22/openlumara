@@ -22,10 +22,11 @@
     };
 
     let tuneQueued = false;
+    let tuneFrame = 0;
     const queueTune = () => {
         if (tuneQueued || ! needsTuning()) return;
         tuneQueued = true;
-        requestAnimationFrame(() => {
+        tuneFrame = requestAnimationFrame(() => {
             tuneQueued = false;
             tune();
         });
@@ -84,10 +85,27 @@
     document.addEventListener('animationstart', queueTune, true);
     document.addEventListener('transitionstart', queueTune, true);
 
-    const observer = new MutationObserver(queueTune);
+    // only inserted elements can start an animation: text-only churn queues nothing
+    const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                    queueTune();
+                    return;
+                }
+            }
+        }
+    });
     const watchAnimations = () => {
-        if (needsTuning()) observer.observe(root, { childList: true, subtree: true });
-        else observer.disconnect();
+        if (needsTuning()) {
+            observer.observe(root, { childList: true, subtree: true });
+        } else {
+            observer.disconnect();
+            if (tuneQueued) {
+                cancelAnimationFrame(tuneFrame);
+                tuneQueued = false;
+            }
+        }
     };
     watchAnimations();
 

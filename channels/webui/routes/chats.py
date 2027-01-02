@@ -16,6 +16,19 @@ import channels.webui.chat_listing as listing
 TURN_PAGE_SIZE = 25
 TURN_PAGE_MAX = 200
 
+# custom chat id -> (updated stamp, snippet). a chat's snippet only changes when its
+# 'updated' stamp does, so the sidebar can skip the disk read + parse for unchanged chats
+CUSTOM_SNIPPET_CACHE_MAX = 256
+_custom_snippet_cache = {}
+
+
+def _cache_snippet(chat_id, updated, snippet):
+    _custom_snippet_cache.pop(chat_id, None)
+    _custom_snippet_cache[chat_id] = (updated, snippet)
+    # dicts keep insertion order, so the first key is the oldest entry
+    while len(_custom_snippet_cache) > CUSTOM_SNIPPET_CACHE_MAX:
+        _custom_snippet_cache.pop(next(iter(_custom_snippet_cache)))
+
 
 def _page_limit(request, default=TURN_PAGE_SIZE):
     try:
@@ -179,14 +192,14 @@ def register(app, channel):
         
         tags = request.query_params.getlist("tags")
 
+        weeks = listing.week_starts(tz_offset)
         counts = {}
         newest = {}
         for chat in listing.chats_for_category(channel, category, tags):
             if listing.is_custom_chat(chat):
                 continue
-            updated = chat.get("updated", "")
-            key = listing.group_key(updated, tz_offset)
-            day = listing.local_day(updated, tz_offset)
+            day = listing.local_day(chat.get("updated", ""), tz_offset)
+            key = listing.group_key_for_day(day, *weeks)
             counts[key] = counts.get(key, 0) + 1
             if day > newest.get(key, ""):
                 newest[key] = day
@@ -209,9 +222,10 @@ def register(app, channel):
         tz_offset = int(request.query_params.get("tz_offset", 0))
         tags = request.query_params.getlist("tags")
 
+        weeks = listing.week_starts(tz_offset)
         day_chats = [
             c for c in listing.chats_for_category(channel, category, tags)
-            if listing.group_key(c.get("updated", ""), tz_offset) == day
+            if listing.group_key_for_day(listing.local_day(c.get("updated", ""), tz_offset), *weeks) == day
             and not listing.is_custom_chat(c)
         ]
 
@@ -242,10 +256,21 @@ def register(app, channel):
             # the backend's verdict on 'has new activity since the user last
             # opened this chat' - the sidebar renders it as-is
             entry["special_updated"] = listing.is_special_updated(c)
+
+            chat_id, updated = c.get("id"), c.get("updated")
+            cached = _custom_snippet_cache.get(chat_id) if updated else None
+            if cached is not None and cached[0] == updated:
+                entry["snippet"] = cached[1]
+                projected.append(entry)
+                continue
+
             try:
-                chat_obj = await channel.chats.get(c.get("id"))
+                chat_obj = await channel.chats.get(chat_id)
                 if chat_obj is not None:
-                    entry["snippet"] = listing.latest_snippet(chat_obj)
+                    snippet = listing.latest_snippet(chat_obj)
+                    entry["snippet"] = snippet
+                    if updated:
+                        _cache_snippet(chat_id, updated, snippet)
             except Exception:
                 pass
             projected.append(entry)
@@ -352,15 +377,18 @@ def register(app, channel):
         if (data.get("sort") or "updated") != "relevance":
             results.sort(key=lambda r: r.get("updated") or "", reverse=True)
 
+        weeks = listing.week_starts(tz_offset)
+        highlight = listing.compile_highlight_regex(query)
         projected = []
         for chat in results:
-            group = listing.group_key(chat.get("updated", ""), tz_offset)
+            day = listing.local_day(chat.get("updated", ""), tz_offset)
+            group = listing.group_key_for_day(day, *weeks)
             entry = listing.project_chat(chat, extra_fields=("title_match",))
             entry["group_key"] = group or "undated"
             entry["group_label"] = listing.day_label_from_key(group, tz_offset)
-            entry["title_highlighted"] = listing.highlight_query(chat.get("title") or "", query)
+            entry["title_highlighted"] = listing.highlight_query(chat.get("title") or "", query, highlight)
             entry["snippets_highlighted"] = [
-                listing.highlight_query(snippet, query)
+                listing.highlight_query(snippet, query, highlight)
                 for snippet in (chat.get("message_snippets") or [])
             ]
             projected.append(entry)

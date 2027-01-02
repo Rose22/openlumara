@@ -49,10 +49,36 @@ let _peekCanvas = null;
 let _peekCtx = null;
 let _peekMetrics = null;
 let _peekDomEl = null;
+let _peekObservedWidth = 0;
+let _peekResizeObserver = null;
+// fitted output per raw text, reset whenever the metrics are recomputed
+const _peekMemo = new Map();
+const PEEK_MEMO_MAX = 32;
 let _turnStaggerTimer = null;
 let _turnStaggerBlocks = [];
 let _turnStaggerGeneration = 0;
+// only the newest turns (the ones at the bottom of the view) cascade in
+const TURN_STAGGER_COUNT = 8;
 const _chatReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// the peek element's width is read once on attach and then kept current by a
+// ResizeObserver, so the per-token path never forces a layout
+function bindPeekElement(el) {
+    if (el === _peekDomEl) return;
+    if (_peekResizeObserver) _peekResizeObserver.disconnect();
+    _peekDomEl = el;
+    if (!el) {
+        _peekObservedWidth = 0;
+        return;
+    }
+    _peekObservedWidth = el.clientWidth;
+    if (!_peekResizeObserver) {
+        _peekResizeObserver = new ResizeObserver(() => {
+            if (_peekDomEl) _peekObservedWidth = _peekDomEl.clientWidth;
+        });
+    }
+    _peekResizeObserver.observe(el);
+}
 
 function peekMeasureContext(font) {
     if (!_peekCanvas) {
@@ -165,9 +191,9 @@ CHAT_STORE = {
 
         const lines = raw.trimEnd().split('\n').slice(-2);
 
-        let el = _peekDomEl && _peekDomEl.isConnected ? _peekDomEl : document.querySelector('.stream-jump-peek');
-        _peekDomEl = el;
-        const width = el ? el.clientWidth : 0;
+        const el = _peekDomEl && _peekDomEl.isConnected ? _peekDomEl : document.querySelector('.stream-jump-peek');
+        bindPeekElement(el);
+        const width = el ? _peekObservedWidth : 0;
         if (!el || width === 0) return lines.join('\n');
 
         const now = Date.now();
@@ -184,10 +210,15 @@ CHAT_STORE = {
                     caret: ctx.measureText('▌').width,
                     ctx,
                 };
+                _peekMemo.clear();
             }
         }
 
         if (!_peekMetrics) return lines.join('\n');
+
+        const memoKey = `${width}\0${raw}`;
+        const memoHit = _peekMemo.get(memoKey);
+        if (memoHit !== undefined) return memoHit;
 
         const last = lines.length - 1;
         let out = '';
@@ -197,6 +228,9 @@ CHAT_STORE = {
                 _peekMetrics.width - (i === last ? _peekMetrics.caret : 0),
                 _peekMetrics.ellipsis);
         }
+
+        if (_peekMemo.size >= PEEK_MEMO_MAX) _peekMemo.delete(_peekMemo.keys().next().value);
+        _peekMemo.set(memoKey, out);
         return out;
     },
 
@@ -301,29 +335,63 @@ CHAT_STORE = {
     },
 
     _markerPos: new Map(),
-    _markerCacheHead: null,
-    _markerCacheTail: null,
+    _markerEls: null,
+    _markerRoot: null,
+    _markerObserver: null,
 
     invalidateMarkerPositions() {
         this._markerPos.clear();
-        this._markerCacheHead = null;
-        this._markerCacheTail = null;
+        this._markerEls = null;
+    },
+
+    // turns are appended to the DOM without going through invalidateMarkerPositions,
+    // so watch the direct children of #messages (each '.turn-block') for adds and removes.
+    // A '.pin-marker' that mounts inside an existing turn calls invalidateMarkerPositions
+    // itself (see directives/prompt_marker.js), so no subtree observation is needed.
+    _watchMarkers(container) {
+        if (this._markerRoot === container) return;
+
+        if (this._markerObserver) this._markerObserver.disconnect();
+        this._markerRoot = container;
+        this.invalidateMarkerPositions();
+        this._markerObserver = new MutationObserver((records) => this._noteMarkerMutations(records));
+        this._markerObserver.observe(container, { childList: true });
+    },
+
+    _noteMarkerMutations(records) {
+        for (let r = 0; r < records.length; r++) {
+            const record = records[r];
+            if (this._nodesHoldMarker(record.addedNodes) || this._nodesHoldMarker(record.removedNodes)) {
+                this.invalidateMarkerPositions();
+                return;
+            }
+        }
+    },
+
+    _nodesHoldMarker(nodes) {
+        for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            if (node.nodeType === 1 && (node.matches('.pin-marker') || node.querySelector('.pin-marker'))) return true;
+        }
+        return false;
     },
 
     _ensureMarkerPos(container) {
-        const markers = container.querySelectorAll('.pin-marker');
-        if (this._markerPos.size === markers.length &&
-            this._markerCacheHead === markers[0] &&
-            this._markerCacheTail === markers[markers.length - 1]) {
-            return this._markerPos;
+        this._watchMarkers(container);
+        this._noteMarkerMutations(this._markerObserver.takeRecords());
+
+        if (this._markerEls === null) {
+            this._markerEls = container.querySelectorAll('.pin-marker');
+            this._markerPos.clear();
         }
+
+        const markers = this._markerEls;
+        if (this._markerPos.size === markers.length) return this._markerPos;
 
         this._markerPos.clear();
 
         const scrollTop = container.scrollTop;
         const fresh = new Map();
-        this._markerCacheHead = markers[0] ?? null;
-        this._markerCacheTail = markers[markers.length - 1] ?? null;
 
         for (const marker of markers) {
             const turnEl = marker.nextElementSibling;
@@ -584,12 +652,15 @@ CHAT_STORE = {
 
     resetWindow() {
         this.invalidateMarkerPositions();
+        // drop stagger refs to the previous chat's turn blocks now, not after their 3s timer
+        this.clearTurnEntryStagger();
 
         if (this._olderObserver) {
             this._olderObserver.disconnect();
             this._olderObserver = null;
             this._olderObserverEl = null;
         }
+        this._fillingOlder = null;
 
         this.turnHistory = [];
         this.pendingUserTurn = null;
@@ -870,23 +941,33 @@ CHAT_STORE = {
     },
 
     async _fillOlderWhileIntersecting() {
-        while (this._olderIntersecting && this.hasMoreOlder && !this._olderSwitchActive) {
-            const sinceUnload = performance.now() - this._lastUnloadAt;
+        // one fill loop at a time: each intersect enter would otherwise start another
+        if (this._fillingOlder) return;
+        // a Symbol, because Alpine hands plain objects back wrapped in a Proxy that never === the original
+        const run = Symbol('fill');
+        this._fillingOlder = run;
+        try {
+            // resetWindow() clears _fillingOlder, which retires this loop
+            while (this._fillingOlder === run && this._olderIntersecting && this.hasMoreOlder && !this._olderSwitchActive) {
+                const sinceUnload = performance.now() - this._lastUnloadAt;
 
-            if (sinceUnload < 300) {
-                await new Promise(resolve => setTimeout(resolve, 300 - sinceUnload + 1));
-                if (!this._olderIntersecting || this._olderSwitchActive) return;
-                continue;
-            }
+                if (sinceUnload < 300) {
+                    await new Promise(resolve => setTimeout(resolve, 300 - sinceUnload + 1));
+                    if (!this._olderIntersecting || this._olderSwitchActive) return;
+                    continue;
+                }
 
-            if (this.loadingOlder) {
+                if (this.loadingOlder) {
+                    await Alpine.nextTick();
+                    continue;
+                }
+
+                await this.loadOlderTurns();
                 await Alpine.nextTick();
-                continue;
+                await new Promise(resolve => requestAnimationFrame(resolve));
             }
-
-            await this.loadOlderTurns();
-            await Alpine.nextTick();
-            await new Promise(resolve => requestAnimationFrame(resolve));
+        } finally {
+            if (this._fillingOlder === run) this._fillingOlder = null;
         }
     },
 
@@ -1096,16 +1177,15 @@ CHAT_STORE = {
             return;
         }
 
-        const blocks = Array.from(document.querySelectorAll('#messages > .turn-block'));
+        // clearTurnEntryStagger() already stripped turn-load-in, so adding it here starts the animation
+        const blocks = Array.from(document.querySelectorAll('#messages > .turn-block')).slice(-TURN_STAGGER_COUNT);
         if (blocks.length === 0) return;
 
         const last = blocks.length - 1;
         blocks.forEach((block, idx) => {
-            block.classList.remove('turn-load-in');
-            block.style.setProperty('--turn-load-delay', `${Math.min((last - idx) * 24, 360)}ms`);
+            block.style.setProperty('--turn-load-delay', `${(last - idx) * 24}ms`);
+            block.classList.add('turn-load-in');
         });
-        void document.body.offsetHeight;
-        blocks.forEach(block => block.classList.add('turn-load-in'));
 
         _turnStaggerBlocks = blocks;
         const generation = _turnStaggerGeneration;
@@ -1140,77 +1220,26 @@ CHAT_STORE = {
             return;
         }
 
-        if (typeof document.startViewTransition !== 'function') {
-            await update();
-            const animation = this.playChatCarouselFallback(previous, chatId);
-            if (waitForFinish && animation) {
-                await animation.finished.catch(() => {});
-            }
-            if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
-            return;
+        // swap the DOM first, then slide #messages in on the compositor. a view transition here
+        // snapshotted and re-rasterized the whole message list twice per switch (GPU process hog).
+        await update();
+        const animation = this.playChatCarousel(previous, chatId);
+        if (waitForFinish && animation) {
+            await animation.finished.catch(() => {});
         }
-
-        const direction = this.chatCarouselDirection(previous, chatId);
-        const root = document.documentElement;
-        const speed = window.animationPreferences?.factor() || 1;
-        root.style.setProperty('--chat-card-in-x', `${direction * 75}%`);
-        root.style.setProperty('--chat-card-in-angle', `${direction * 30}deg`);
-        root.style.setProperty('--chat-card-out-end-x', `${-direction * 75}%`);
-        root.style.setProperty('--chat-card-out-end-angle', `${-direction * 30}deg`);
-        root.style.setProperty('--chat-card-duration', `${300 / speed}ms`);
-
-        let updateDone;
-        const transition = document.startViewTransition(() => {
-            updateDone = Promise.resolve(update());
-            return updateDone;
-        });
-        transition.ready.catch(() => {});
-        transition.finished.catch(() => {});
-        if (trackFinish) this._olderAnimationPromise = transition.finished.catch(() => {});
-        try {
-            await transition.updateCallbackDone;
-        } catch (err) {
-            if (err?.name === 'AbortError' && waitForFinish) return;
-            if (err?.name !== 'TimeoutError') throw err;
-            if (updateDone) await updateDone;
-            const animation = this.playChatCarouselFallback(previous, chatId);
-            if (waitForFinish && animation) {
-                await animation.finished.catch(() => {});
-            }
-            if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
-            return;
-        }
-
-        try {
-            await transition.ready;
-            if (waitForFinish) {
-                await transition.finished;
-            }
-        } catch (err) {
-            if (err?.name !== 'AbortError') throw err;
-        }
+        if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
     },
 
-    playChatCarouselFallback(previous, chatId) {
+    playChatCarousel(previous, chatId) {
         const element = document.getElementById('messages');
         if (!element || previous === chatId || typeof element.animate !== 'function' || !this.chatAnimationsAllowed()) return;
 
         const direction = this.chatCarouselDirection(previous, chatId);
         const speed = window.animationPreferences?.factor() || 1;
-        const sideTransform = `perspective(1400px) translate3d(${direction * 140}px, 0, -160px) rotateY(${direction * 30}deg) scale(0.8)`;
-        const endTransform = 'perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1)';
         element._chatCarouselAnimation?.cancel();
         element._chatCarouselAnimation = element.animate([
-            {
-                opacity: 0.4,
-                transform: sideTransform,
-                offset: 0
-            },
-            {
-                opacity: 1,
-                transform: endTransform,
-                offset: 1
-            }
+            { opacity: 0.4, transform: `translate3d(${direction * 140}px, 0, 0)` },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
         ], {
             duration: 300 / speed,
             easing: 'cubic-bezier(0.4, 0, 0.2, 1)'

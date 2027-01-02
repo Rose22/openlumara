@@ -44,10 +44,14 @@ UI_STORE = {
     _pumpScrollH: 0,
     _pumpClientH: 0,
     _pumpDirty: true,
+    _pumpNeedsInit: false,
 
     _updateShouldScroll(el) {
-        const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        const top = el.scrollTop;
+        const distFromBottom = el.scrollHeight - top - el.clientHeight;
         this.shouldScroll = distFromBottom < this.scrollThreshold;
+        // baseline for the pump's scroll listener, which tracks the position itself once bound
+        if (!_interruptBound.has(el)) this._pumpPrevTop = top;
 
         this.showScrollButton = distFromBottom > Math.max(el.clientHeight * 0.75, 400);
     },
@@ -55,6 +59,7 @@ UI_STORE = {
     _stopPump() {
         if (this._pumpRaf !== null) cancelAnimationFrame(this._pumpRaf);
         this._pumpRaf = null;
+        if (this._pumpEl) this._pumpEl.style.overflowAnchor = '';
         this._pumpEl = null;
         this._suppressScroll = false;
     },
@@ -74,10 +79,26 @@ UI_STORE = {
             this._pumpDirty = false;
         }
 
+        // first hop after a start: seed prev-height from this frame's read,
+        // so the start itself never forces a layout
+        if (this._pumpNeedsInit) {
+            this._pumpPrevHeight = this._pumpScrollH;
+            this._pumpNeedsInit = false;
+        }
+
+        // already at the cached bottom: stop without a redundant scrollTo
+        if (this._pumpScrollH - this._pumpClientH === el.scrollTop) {
+            this._stopPump();
+            this._pumpSettleUntil = performance.now() + 2000;
+            this._updateShouldScroll(el);
+            return false;
+        }
+
         const bottom = this._pumpScrollH - this._pumpClientH;
         const remaining = bottom - el.scrollTop;
 
-        if (remaining <= 1) {
+        // within 2px: snap (same reasoning as autoscroll.js pumpHop)
+        if (remaining <= 2) {
             el.scrollTo({ top: bottom, behavior: 'instant' });
             this._stopPump();
             this._pumpSettleUntil = performance.now() + 2000;
@@ -147,11 +168,11 @@ UI_STORE = {
             }, { passive: true });
 
             el.addEventListener('scroll', () => {
-                if (this._pumpRaf === null) return;
+                // tracked while idle too, so a jump up between a pump start and its first hop is seen
                 const top = el.scrollTop;
                 const wentUp = top < this._pumpPrevTop - 1;
                 this._pumpPrevTop = top;
-                if (!wentUp) return;
+                if (this._pumpRaf === null || !wentUp) return;
                 if (el.scrollHeight < this._pumpPrevHeight) return;
                 this._stopPump();
                 this._updateShouldScroll(el);
@@ -170,11 +191,19 @@ UI_STORE = {
 
         this._suppressScroll = true;
         this._pumpEl = el;
-        this._pumpPrevTop = el.scrollTop;
-        this._pumpPrevHeight = el.scrollHeight;
         this._pumpDirty = true;
+        this._pumpNeedsInit = true;
 
         if (this._pumpRaf === null) {
+            // scroll anchoring may have just lowered scrollTop, its scroll event still
+            // pending: without a fresh baseline that event reads as the user going up
+            this._pumpPrevTop = el.scrollTop;
+            // the pump owns the position until it stops: anchoring mid-glide would move
+            // scrollTop up under it, which the scroll listener can't tell from the user
+            el.style.overflowAnchor = 'none';
+            // the height of a previous, taller chat would make the scroll listener
+            // dismiss a jump up before the first hop as a shrink
+            this._pumpPrevHeight = 0;
             // bind the driver once: reusing it drops a closure alloc per hop
             if (this._pumpTick === null) this._pumpTick = (t) => this._pumpStep(t);
             // seed with current time: the first hop must see a frame-sized dt
@@ -682,7 +711,13 @@ UI_STORE = {
             return;
         }
 
-        // pump follows the stream; mid-glide tokens extend it (hops re-read the bottom)
+        // pump follows the stream; mid-glide tokens extend it (hops re-read the bottom).
+        // already gliding on this element: just flag a remeasure, no nextTick per token
+        if (this._pumpRaf !== null && this._pumpEl === el) {
+            this._pumpDirty = true;
+            return;
+        }
+
         Alpine.nextTick(() => {
             this._pumpScrollToBottom(el);
         });
