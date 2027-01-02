@@ -344,7 +344,7 @@
                         @dblclick="$store.ui.resetSidebarWidth()"></div>
                 {% endif %}
 
-                <section id="chat-window"
+                <section id="chat-window" class="{{ 'input-docked' if config.get('dock_input_bar') else 'input-floating' }}"
                     {% if config.get('enable_file_upload') %}
                     @dragenter="$store.upload.onDragEnter($event)"
                     @dragover="$store.upload.onDragOver($event)"

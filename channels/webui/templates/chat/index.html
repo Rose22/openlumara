@@ -58,7 +58,10 @@
             <div class="fullwidth turn" :data-turn-index="turnIndex"
                  x-intersect:leave="$store.chat.scheduleUnloadCheck()"
                  x-intersect:enter="$store.chat.scheduleUnloadCheck()"
-                 :class="{ 'prompt-pinned': $store.chat.pinnedTurnIndex === turnIndex }"
+                 :class="{
+                     'prompt-pinned': $store.chat.pinnedTurnIndex === turnIndex,
+                     'is-editing': turn.role === 'user' && $store.chat.editingMessageIndex === turn.first_message_index
+                 }"
                  :style="($store.chat.pinnedTurnIndex === turnIndex || $store.chat.releasingTurnIndex === turnIndex) ? 'min-height: ' + $store.chat.pinnedPromptHeight + 'px' : ''">
 
             <!-- user turn (always one message) -->
@@ -296,7 +299,7 @@
 {% include 'chat/prompt_form.html' %}
 
 <!-- input field -->
-<div id="input" {% if config.get('dock_input_bar') %}class="docked"{% endif %}>
+<div id="input" {% if config.get('dock_input_bar') %}class="docked"{% endif %} :class="{ 'has-uploads': $store.upload.files.length > 0 }">
     {% if config.get('enable_file_upload') %}
     {% include 'chat/upload.html' %}
     {% endif %}

@@ -52,6 +52,8 @@ let _peekDomEl = null;
 let _turnStaggerTimer = null;
 let _turnStaggerBlocks = [];
 let _turnStaggerGeneration = 0;
+// only the newest turns (the ones at the bottom of the view) cascade in
+const TURN_STAGGER_COUNT = 8;
 const _chatReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function peekMeasureContext(font) {
@@ -1096,16 +1098,15 @@ CHAT_STORE = {
             return;
         }
 
-        const blocks = Array.from(document.querySelectorAll('#messages > .turn-block'));
+        // clearTurnEntryStagger() already stripped turn-load-in, so adding it here starts the animation
+        const blocks = Array.from(document.querySelectorAll('#messages > .turn-block')).slice(-TURN_STAGGER_COUNT);
         if (blocks.length === 0) return;
 
         const last = blocks.length - 1;
         blocks.forEach((block, idx) => {
-            block.classList.remove('turn-load-in');
-            block.style.setProperty('--turn-load-delay', `${Math.min((last - idx) * 24, 360)}ms`);
+            block.style.setProperty('--turn-load-delay', `${(last - idx) * 24}ms`);
+            block.classList.add('turn-load-in');
         });
-        void document.body.offsetHeight;
-        blocks.forEach(block => block.classList.add('turn-load-in'));
 
         _turnStaggerBlocks = blocks;
         const generation = _turnStaggerGeneration;
@@ -1140,77 +1141,26 @@ CHAT_STORE = {
             return;
         }
 
-        if (typeof document.startViewTransition !== 'function') {
-            await update();
-            const animation = this.playChatCarouselFallback(previous, chatId);
-            if (waitForFinish && animation) {
-                await animation.finished.catch(() => {});
-            }
-            if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
-            return;
+        // swap the DOM first, then slide #messages in on the compositor. a view transition here
+        // snapshotted and re-rasterized the whole message list twice per switch (GPU process hog).
+        await update();
+        const animation = this.playChatCarousel(previous, chatId);
+        if (waitForFinish && animation) {
+            await animation.finished.catch(() => {});
         }
-
-        const direction = this.chatCarouselDirection(previous, chatId);
-        const root = document.documentElement;
-        const speed = window.animationPreferences?.factor() || 1;
-        root.style.setProperty('--chat-card-in-x', `${direction * 75}%`);
-        root.style.setProperty('--chat-card-in-angle', `${direction * 30}deg`);
-        root.style.setProperty('--chat-card-out-end-x', `${-direction * 75}%`);
-        root.style.setProperty('--chat-card-out-end-angle', `${-direction * 30}deg`);
-        root.style.setProperty('--chat-card-duration', `${300 / speed}ms`);
-
-        let updateDone;
-        const transition = document.startViewTransition(() => {
-            updateDone = Promise.resolve(update());
-            return updateDone;
-        });
-        transition.ready.catch(() => {});
-        transition.finished.catch(() => {});
-        if (trackFinish) this._olderAnimationPromise = transition.finished.catch(() => {});
-        try {
-            await transition.updateCallbackDone;
-        } catch (err) {
-            if (err?.name === 'AbortError' && waitForFinish) return;
-            if (err?.name !== 'TimeoutError') throw err;
-            if (updateDone) await updateDone;
-            const animation = this.playChatCarouselFallback(previous, chatId);
-            if (waitForFinish && animation) {
-                await animation.finished.catch(() => {});
-            }
-            if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
-            return;
-        }
-
-        try {
-            await transition.ready;
-            if (waitForFinish) {
-                await transition.finished;
-            }
-        } catch (err) {
-            if (err?.name !== 'AbortError') throw err;
-        }
+        if (trackFinish) this._olderAnimationPromise = animation ? animation.finished.catch(() => {}) : Promise.resolve();
     },
 
-    playChatCarouselFallback(previous, chatId) {
+    playChatCarousel(previous, chatId) {
         const element = document.getElementById('messages');
         if (!element || previous === chatId || typeof element.animate !== 'function' || !this.chatAnimationsAllowed()) return;
 
         const direction = this.chatCarouselDirection(previous, chatId);
         const speed = window.animationPreferences?.factor() || 1;
-        const sideTransform = `perspective(1400px) translate3d(${direction * 140}px, 0, -160px) rotateY(${direction * 30}deg) scale(0.8)`;
-        const endTransform = 'perspective(1400px) translate3d(0, 0, 0) rotateY(0deg) scale(1)';
         element._chatCarouselAnimation?.cancel();
         element._chatCarouselAnimation = element.animate([
-            {
-                opacity: 0.4,
-                transform: sideTransform,
-                offset: 0
-            },
-            {
-                opacity: 1,
-                transform: endTransform,
-                offset: 1
-            }
+            { opacity: 0.4, transform: `translate3d(${direction * 140}px, 0, 0)` },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
         ], {
             duration: 300 / speed,
             easing: 'cubic-bezier(0.4, 0, 0.2, 1)'
