@@ -79,6 +79,9 @@ const AudioManager = {
         return this.processingChain;
     },
 
+    // played per token or keystroke: a late one is worthless
+    HIGH_FREQUENCY_SOUNDS: new Set(['token', 'typing', 'typewriter']),
+
     SOUND_DEFAULTS: {
         send_message: true,
         response_start: true,
@@ -322,10 +325,20 @@ const AudioManager = {
         // ── Critical: Resume context synchronously on user gesture ──
         this.resumeContext();
 
-        // suspended (no user activation yet): nothing plays and onended never fires,
-        // so allocate no nodes or they pile up one per streamed token
-        const running = this.audioContext;
-        if (!running || running.state !== 'running') return;
+        // not running: nothing plays and onended never fires, so allocate no nodes
+        // or they pile up one per streamed token
+        const context = this.audioContext;
+        if (!context) return;
+        if (context.state !== 'running') {
+            // once the user has interacted, resume() works but takes a moment: play one-off
+            // sounds after it. not awaited by callers, a resume may stay pending for long
+            if (!this.HIGH_FREQUENCY_SOUNDS.has(id) && navigator.userActivation?.hasBeenActive) {
+                context.resume().then(() => {
+                    if (context.state === 'running') this.play(id);
+                }).catch(() => {});
+            }
+            return;
+        }
 
         // ── Typing suppression during reasoning chime ──
         if ((id === 'typing' || id === 'typewriter') && this.isReasoningPlaying) {

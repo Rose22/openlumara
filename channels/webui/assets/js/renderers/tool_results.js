@@ -4,6 +4,17 @@ function isStructured(v) {
 
 // deeper structures render as formatted JSON: nested rows grow 8x per level
 const TOOL_RESULTS_MAX_DEPTH = 6;
+const TOOL_RESULTS_MAX_LEAF_CHARS = 20000;
+
+function _jsonLeafText(data) {
+    let json;
+    try {
+        json = JSON.stringify(data, null, 2);
+    } catch {
+        return '… (nested too deep to show)';  // JSON.stringify recurses, JSON.parse does not
+    }
+    return json.length > TOOL_RESULTS_MAX_LEAF_CHARS ? json.slice(0, TOOL_RESULTS_MAX_LEAF_CHARS) + '…' : json;
+}
 
 // parses a streamed tool response, memoized on its raw string. A string that
 // cannot be a complete JSON object or array is rejected before JSON.parse,
@@ -57,7 +68,7 @@ function toolResultsRenderer(data, depth = 0) {
     if (data === '') return '<span class="empty">empty</span>';
 
     if (isStructured(data) && depth >= TOOL_RESULTS_MAX_DEPTH) {
-        return `<pre class="json-leaf">${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+        return `<pre class="json-leaf">${escapeHtml(_jsonLeafText(data))}</pre>`;
     }
 
     if (Array.isArray(data)) {

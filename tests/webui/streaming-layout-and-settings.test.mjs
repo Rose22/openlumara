@@ -214,7 +214,7 @@ test('fade_text repaints exactly when a streamed value changes', () => {
 
     const g = loadFadeText();
     let value = '';
-    for (let i = 0; i < 400; i++) { // 100 KB stream, past exactMax
+    for (let i = 0; i < 400; i++) { // 100 KB stream
         value += 'x'.repeat(250);
         g.push(value);
         g.settle();

@@ -68,8 +68,14 @@ function renderAskInline(text) {
     return DOMPurify.sanitize(marked.parseInline(text));
 }
 
+// marked lexes with \n line ends, so its token lengths only index text that has them too
+function normalizeNewlines(text) {
+    return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
+}
+
 function renderMarkdown(text, live = false) {
     if (!text) return '';
+    text = normalizeNewlines(text);
 
     let html = marked.parse(latexProtect(text));
 
@@ -156,6 +162,7 @@ function markdownCacheKey(text, raw) {
  */
 function renderMarkdownFinal(text, raw) {
     if (!text) return '';
+    if (!raw) text = normalizeNewlines(text);
 
     const key = markdownCacheKey(text, raw);
     let html = _mdCache.get(key);
@@ -166,45 +173,82 @@ function renderMarkdownFinal(text, raw) {
     return html;
 }
 
-// a reference definition resolves against the whole document, so no split may cut through one
-const _REF_DEF_RE = /^ {0,3}\[[^\]\n]+\]:/m;
+// past this many unsettled characters a paint no longer waits for an exact split
+const LIVE_SPLIT_MIN_CHARS = 20000;
+const LIVE_SPLIT_MIN_STEP = 8192;
+
+// html with nothing to close (<br>, <img>): it cannot swallow the blocks after it
+const _VOID_HTML_RE = /^(?:[^<]|<(?:br|hr|img|wbr)\b[^>]*>)*$/i;
+
+// a fence line (run, info) or a blank line, always complete
+const _FENCE_OR_BLANK_RE = /^(?: {0,3}(`{3,}|~{3,})(.*)|[ \t]*)\n/gm;
+
+// a reference definition ("[1]: https://...") links text anywhere in the document.
+// asked of the lexer, which knows one from a "[INFO]: started" inside code
+function _hasRefDefs(tokens) {
+    return Object.keys(tokens.links).length > 0;
+}
 
 // KaTeX delimiters must not straddle a split, or the two halves typeset wrong:
 // an odd count of openers means one is still waiting for its closer
 function _mathBalanced(text) {
     const masked = _latexMaskCode(text).masked;
-    const count = (re) => (masked.match(re) || []).length;
-    const displayDollars = count(/\$\$/g);
-    const singleDollars = count(/\$/g) - 2 * displayDollars;
+    const unescaped = masked.replace(/\\[\s\S]/g, '');  // "\$5" opens nothing
+    const count = (text, re) => (text.match(re) || []).length;
+    const displayDollars = count(unescaped, /\$\$/g);
+    const singleDollars = count(unescaped, /\$/g) - 2 * displayDollars;
     return displayDollars % 2 === 0
         && singleDollars % 2 === 0
-        && count(/\\\[/g) === count(/\\\]/g)
-        && count(/\\\(/g) === count(/\\\)/g);
+        && count(masked, /\\\[/g) === count(masked, /\\\]/g)
+        && count(masked, /\\\(/g) === count(masked, /\\\)/g);
 }
 
 // end of the blocks from `cut` that can no longer change as more text streams in.
-// marked's top-level blocks are final once a later block has started, with three
-// exceptions: trailing blank lines (they belong to the block still open), a block
+// marked's top-level blocks are final once a later block has started, with four
+// exceptions: a block with no blank line after it ("text\n-" is a heading until the
+// "-" becomes a list), trailing blank lines (they belong to the block still open), a block
 // whose first line is still partial ("3" may yet become the list item "3. x"), and
 // a raw html block, whose open container would swallow the blocks after it
 function _settledEnd(content, cut) {
-    if (_REF_DEF_RE.test(content)) return cut;
-
     const tokens = marked.lexer(content.slice(cut));
+    if (_hasRefDefs(tokens)) return cut;
+
+    const settles = (token) => token.type !== 'html' || _VOID_HTML_RE.test(token.raw);
     let last = tokens.length - 1;
     while (last >= 0 && tokens[last].type === 'space') last--;
 
     let end = cut;
-    for (let i = 0; i < last && tokens[i].type !== 'html'; i++) end += tokens[i].raw.length;
+    for (let i = 0, at = cut; i < last && settles(tokens[i]); i++) {
+        at += tokens[i].raw.length;
+        if (tokens[i].type === 'space' || /\n[ \t]*\n$/.test(tokens[i].raw)) end = at;
+    }
     if (end === cut || content.indexOf('\n', end) === -1) return cut;
     if (typeof katex !== 'undefined' && !_mathBalanced(content.slice(cut, end))) return cut;
 
     return end;
 }
 
+// end of the last blank line outside a code fence, or 0. a cut there is only good
+// enough to stream with: it may still split a list, a formula or an open container
+function _blankLineEnd(text) {
+    let fence = '';
+    let end = 0;
+    for (const { 0: line, 1: run, 2: info, index } of text.matchAll(_FENCE_OR_BLANK_RE)) {
+        if (run === undefined) {
+            if (!fence) end = index + line.length;
+        } else if (!fence) {
+            if (run[0] === '~' || !info.includes('`')) fence = run;
+        } else if (run.startsWith(fence) && !info.trim()) {
+            fence = '';
+        }
+    }
+    return end;
+}
+
 /*
  * one streaming message. blocks that have settled are rendered once and stay
  * in the DOM; each paint only renders the tail, the block still growing.
+ * markdown content must come with \n line ends (normalizeNewlines).
  */
 class LiveMarkdown {
     constructor() {
@@ -216,6 +260,8 @@ class LiveMarkdown {
         this.streamed = false;  // true once a paint has gone through this stream
         this.settledText = '';  // the content already settled: later content must still start with it
         this.html = '';         // rendered settled html so far
+        this.mathText = '';     // latexProtect of the settled pieces, to compare with the whole
+        this.exact = true;      // false once a blank-line split may differ from a full render
     }
 
     // the dom holds this stream (same mode), and `content` still extends what was settled
@@ -225,23 +271,40 @@ class LiveMarkdown {
 
     // settles what has closed since the last call: `settledHtml` is new and final,
     // `tailHtml` replaces the previous tail
+    // `settledRaw` is the source of `settledHtml`
     advance(content) {
         this.streamed = true;
+        let settledRaw = '';
         let settledHtml = '';
         if (!this.raw) {
             const cut = this.settledText.length;
-            const end = _settledEnd(content, cut);
+            let end = _settledEnd(content, cut);
+            if (end === cut && content.length - cut > (this.exact ? LIVE_SPLIT_MIN_CHARS : LIVE_SPLIT_MIN_STEP)) {
+                end += _blankLineEnd(content.slice(cut));
+                if (end > cut) this.exact = false;
+            }
             if (end > cut) {
-                settledHtml = renderMarkdown(content.slice(cut, end), false);
+                settledRaw = content.slice(cut, end);
+                settledHtml = renderMarkdown(settledRaw, false);
                 this.html += settledHtml;
+                this.mathText += latexProtect(settledRaw);
                 this.settledText = content.slice(0, end);
             }
         }
-        return { settledHtml, tailHtml: this._renderTail(content, true) };
+        return { settledRaw, settledHtml, tailHtml: this._renderTail(content, true) };
     }
 
-    // the finished message: the settled html plus the rendered tail, cached whole
-    finish(content) {
+    // the finished message: the settled html plus the rendered tail, cached whole.
+    // null when the settled html is not what a full render gives: another message,
+    // an inexact split, a definition that links text settled before it arrived, or a
+    // formula that turned out to span a split
+    finish(content, raw) {
+        if (!this.exact || !this.matches(content, raw)) return null;
+        if (this.settledText) {
+            if (content.includes(']:') && _hasRefDefs(marked.lexer(content))) return null;
+            if (this.mathText + latexProtect(content.slice(this.settledText.length)) !== latexProtect(content)) return null;
+        }
+
         const tailHtml = this._renderTail(content, false);
         const html = this.html + tailHtml;
         _mdCache.set(markdownCacheKey(content, this.raw), html);

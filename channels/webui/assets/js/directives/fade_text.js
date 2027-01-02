@@ -10,51 +10,9 @@
 */
 function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, asHtml = false) {
     const timeline = new TailFadeTimeline();
-    const exactMax = 65536;
-    let lastValue = null;
-    let lastLen = -1;
-    let lastHash = -1;
+    let lastValue = null;  // null until the first value
     let pending = null;
     const pacer = new FramePacer(TOKEN_PAINT_INTERVAL_MS, () => frame(tokenFadeDuration()));
-
-    // O(1) fingerprint for strings past exactMax: head, middle and tail plus
-    // length. a full scan on every streamed token was O(N^2) over a stream.
-    // only same-length values reach this, and streams grow, so it rarely decides
-    const hashValue = (value) => {
-        const n = value.length;
-        let h = 2166136261;
-        const mix = (from, to) => {
-            for (let i = from; i < to; i++) {
-                h ^= value.charCodeAt(i);
-                h = Math.imul(h, 16777619) >>> 0;
-            }
-        };
-        mix(0, Math.min(512, n));
-        const mid = n >>> 1;
-        mix(Math.max(0, mid - 256), Math.min(n, mid + 256));
-        mix(Math.max(0, n - 1024), n);
-        h ^= n;
-        return Math.imul(h, 16777619) >>> 0;
-    };
-
-    const matchesLast = (value) => {
-        if (value === lastValue) return true;
-        if (lastLen !== value.length) return false;
-        if (lastLen <= exactMax) return false;
-        if (lastHash === -1) return false;
-        return hashValue(value) === lastHash;
-    };
-
-    const noteValue = (value) => {
-        lastLen = value.length;
-        if (value.length <= exactMax) {
-            lastValue = value;
-            lastHash = -1;
-        } else {
-            lastValue = null;
-            lastHash = hashValue(value);
-        }
-    };
 
     // fadeMs 0 paints without fading (the first value of an element: history must not flash in)
     const frame = (fadeMs) => {
@@ -89,8 +47,6 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
         pacer.cancel();
         pending = null;
         lastValue = null;
-        lastLen = -1;
-        lastHash = -1;
     });
 
     const getData = evaluateLater(expression);
@@ -98,10 +54,10 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
     effect(() => {
         getData((value) => {
             value = String(value ?? '');
-            if (matchesLast(value)) return;
+            if (value === lastValue) return;
 
-            const first = lastLen === -1;
-            noteValue(value);
+            const first = lastValue === null;
+            lastValue = value;
             pending = value;
 
             if (first) {

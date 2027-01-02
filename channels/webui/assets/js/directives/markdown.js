@@ -13,7 +13,7 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
     const timeline = new TailFadeTimeline();
     const pacer = new FramePacer(TOKEN_PAINT_INTERVAL_MS, () => paintLive());
 
-    let pending = null;  // { message, raw }: newest live content, painted on the next paced frame
+    let pending = null;  // { content, raw }: newest live content, painted on the next paced frame
     let painted = null;  // { live, raw, content }: what is on screen, to skip no-op paints
     let lastLen = 0;
     // a comment before the unsettled tail: everything after it is the tail. found by position,
@@ -67,7 +67,8 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         });
     };
 
-    // swaps the live tail for `tailHtml`; `settledHtml` goes before the marker and stays
+    // swaps the live tail for `tailHtml`; `settledHtml` goes before the marker and stays.
+    // returns the top-level nodes it added
     const paintTail = (settledHtml, tailHtml, live) => {
         if (!tailMarker) el.append((tailMarker = document.createComment('')));
 
@@ -77,12 +78,14 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
 
         const settled = parseFragment(settledHtml);
         const tail = parseFragment(tailHtml);
-        const settledPres = preBlocksIn([...settled.childNodes]);
-        const tailPres = preBlocksIn([...tail.childNodes]);
+        const added = { settled: [...settled.childNodes], tail: [...tail.childNodes] };
+        const settledPres = preBlocksIn(added.settled);
+        const tailPres = preBlocksIn(added.tail);
         tailMarker.before(settled);
         el.append(tail);
 
         applyPreState([...settledPres, ...tailPres], states, live ? settledPres.length : Infinity);
+        return added;
     };
 
     // replaces everything, for a finished message whose settled blocks cannot be reused
@@ -102,20 +105,41 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         tailMarker = null;
     };
 
+    // the text nodes holding the last `need` characters of sibling `nodes`, in document order
+    const tailTextIn = (nodes, need) => {
+        const found = [];
+        for (let i = nodes.length - 1; i >= 0 && need > 0; i--) {
+            const texts = collectTailTextNodes(nodes[i], need);
+            for (const text of texts) need -= text.nodeValue.length;
+            found.unshift(...texts);
+        }
+        return found;
+    };
+
+    // fades only what this paint added: blocks settled earlier keep the wrappers they have.
+    // `tailChars` of the batches belong to the tail and the rest to the blocks that just
+    // settled, so syntax the tail does not show cannot push a fade back onto older text
     // NOTE: [] is truthy, must check length - otherwise a disabled fade still pays for the subtree walk
-    const fadeIn = (batches) => {
+    const fadeIn = (batches, added, tailChars) => {
         if (!batches.length) return;
-        const nodes = collectTailTextNodes(el, batchCharCount(batches) + 64);
+        const need = batchCharCount(batches) + 64;
+        const settled = tailTextIn(added.settled, need);
+        const tail = tailTextIn(added.tail, need);
         // newest batch first (wrapTailChars skips already-wrapped nodes)
-        for (const b of batches) wrapTailChars(nodes, b.count, b.delay);
+        for (const { count, delay } of batches) {
+            const inTail = Math.min(count, tailChars);
+            tailChars -= inTail;
+            wrapTailChars(tail, inTail, delay);
+            wrapTailChars(settled, count - inTail, delay);
+        }
     };
 
     const paintLive = () => {
         if (!pending) return;
-        const { message, raw } = pending;
+        const { raw } = pending;
+        const content = raw ? pending.content : normalizeNewlines(pending.content);
         pending = null;
 
-        const content = message.content || '';
         if (painted && painted.live && painted.raw === raw && painted.content === content) return;
         painted = { live: true, raw, content };
 
@@ -125,18 +149,20 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
 
         const fresh = !stream.matches(content, raw);
         if (fresh) stream.reset(raw);
-        const { settledHtml, tailHtml } = stream.advance(content);
+        const { settledRaw, settledHtml, tailHtml } = stream.advance(content);
+        // the blank lines and closing marks that end a settled block show no text: count them to the tail
+        const shownEnd = stream.settledText.length - settledRaw.match(/[\s`~*_]*$/)[0].length;
         const now = performance.now();
 
         Alpine.mutateDom(() => {
             if (fresh) clearAll();
-            paintTail(settledHtml, tailHtml, true);
-            fadeIn(timeline.record(content.length, now));
+            const added = paintTail(settledHtml, tailHtml, true);
+            fadeIn(timeline.record(content.length, now), added, content.length - shownEnd);
         });
     };
 
-    const paintFinal = (message, raw) => {
-        const content = message.content || '';
+    const paintFinal = (content, raw) => {
+        if (!raw) content = normalizeNewlines(content);
         if (painted && !painted.live && painted.raw === raw && painted.content === content) return;
         painted = { live: false, raw, content };
 
@@ -144,11 +170,13 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         lastLen = content.length;
 
         Alpine.mutateDom(() => {
-            if (stream.matches(content, raw)) {
+            const finished = stream.finish(content, raw);
+            if (finished) {
                 // settled blocks kept their fade wrappers: a finished message has none, like a full render
                 for (const span of el.querySelectorAll('.token-fade')) span.replaceWith(...span.childNodes);
-                paintTail('', stream.finish(content).tailHtml, false);
+                paintTail('', finished.tailHtml, false);
             } else {
+                stream.reset(raw);  // the dom no longer holds its settled blocks
                 paintAll(renderMarkdownFinal(content, raw));
             }
         });
@@ -167,9 +195,14 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         getData((data) => {
             if (!data || !data.message) return;
 
+            // read here, inside the effect: alpine only tracks what runs synchronously,
+            // and deltas append to message.content in place
+            const content = data.message.content || '';
+            const raw = Boolean(data.raw);
+
             if (data.live) {
                 // the render happens on the next paced frame; only the newest content is kept
-                pending = { message: data.message, raw: Boolean(data.raw) };
+                pending = { content, raw };
                 pacer.request();
                 return;
             }
@@ -177,7 +210,7 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
             // the final render replaces any live paint still waiting
             pacer.cancel();
             pending = null;
-            paintFinal(data.message, Boolean(data.raw));
+            paintFinal(content, raw);
         });
     });
 }
