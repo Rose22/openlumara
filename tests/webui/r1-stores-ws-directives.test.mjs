@@ -133,7 +133,8 @@ function loadPump(scrollTop) {
     const context = loadBrowserScript(`${JS}stores/ui.js`, {
         matchMedia: () => ({ matches: false, addEventListener() {} }),
         localStorage: { getItem: () => null },
-        document: { getElementById: () => null },
+        document: { getElementById: () => el },
+        Alpine: { nextTick: (callback) => callback() },
         requestAnimationFrame: (callback) => { frames.set(nextFrameId, callback); return nextFrameId++; },
         cancelAnimationFrame: (id) => frames.delete(id),
         innerWidth: 1280,
@@ -267,6 +268,76 @@ test('ui pump: calls during a glide read no layout', () => {
 
     runFrames(1);
     assert.ok(reads.includes('scrollHeight'), 'the next frame does the measuring');
+});
+
+// a pump caught mid-glide, a few hops in and still far from the bottom
+function glidingPump() {
+    const pump = loadPump(1000);
+    pump.store.scrollToBottom();
+    pump.runFrames(5);
+    assert.notEqual(pump.store._pumpRaf, null);
+    assert.ok(pump.el.scrollTop < 4000);
+    return pump;
+}
+
+test('ui pump: a jump up mid-glide still aborts during a 5 ms token stream', () => {
+    for (const [name, distance] of [['ArrowUp', 40], ['PageUp', 350], ['scrollbar', 800], ['Home', Infinity]]) {
+        // a 60Hz frame holds about three 5 ms tokens: jump after the 1st, 2nd or 3rd
+        for (const tokensBefore of [1, 2, 3]) {
+            const { store, el, fireScroll, runFrames } = glidingPump();
+            const label = `${name} after token ${tokensBefore}`;
+            const top = Math.max(0, el.scrollTop - distance);
+
+            for (let token = 1; token <= 3; token++) {
+                el.scrollHeight += 20;
+                store.scrollToBottom();
+                if (token === tokensBefore) el.scrollTop = top;
+            }
+            fireScroll();
+
+            assert.equal(store._pumpRaf, null, label);
+            assert.equal(store.shouldScroll, false, label);
+            for (let token = 0; token < 12; token++) {
+                store.scrollToBottom();
+                if (token % 3 === 2) runFrames(1);
+            }
+            assert.equal(el.scrollTop, top, label);
+        }
+    }
+});
+
+test('ui pump: a jump up in the first frame after switching to a shorter chat still aborts', () => {
+    const { store, el, userScrollTo, runFrames } = settledPump(); // the 5000px chat
+    el.scrollHeight = 1500;
+    userScrollTo(1100); // the browser clamps to the new bottom
+
+    store.scrollToBottom();
+    userScrollTo(300);
+
+    assert.equal(store._pumpRaf, null);
+    assert.equal(store.shouldScroll, false);
+    runFrames(60);
+    assert.equal(el.scrollTop, 300);
+});
+
+test('ui pump: mid-glide tokens read scrollTop at most once per frame and never a height', () => {
+    const { store, el, runFrames } = glidingPump();
+    const reads = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
+    for (const key of Object.keys(reads)) {
+        let value = el[key];
+        Object.defineProperty(el, key, {
+            get() { reads[key]++; return value; },
+            set(next) { value = next; },
+        });
+    }
+
+    for (let frame = 0; frame < 3; frame++) {
+        Object.assign(reads, { scrollTop: 0, scrollHeight: 0, clientHeight: 0 });
+        for (let token = 0; token < 20; token++) store.scrollToBottom();
+        assert.ok(reads.scrollTop <= 1, `frame ${frame}`);
+        assert.equal(reads.scrollHeight + reads.clientHeight, 0, `frame ${frame}`);
+        runFrames(1);
+    }
 });
 
 // -- websockets.js: reload rule, stale sockets, sidebar refresh on reconnect --
