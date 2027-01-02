@@ -300,6 +300,9 @@ class ToolcallManager:
 
                 self.channel.log("toolcall", func_response.get("content"))
 
+            if core.tokens.estimate(func_response) > core.config.get("core", "max_toolcall_result_size"):
+                func_response = {"status": "error", "content": "Tool results exceeded max size. Please adjust your toolcall so that it returns less."}
+
             try:
                 func_response_str = None
                 if isinstance(func_response, str):
