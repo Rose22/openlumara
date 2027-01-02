@@ -618,12 +618,15 @@ CHAT_STORE = {
 
     resetWindow() {
         this.invalidateMarkerPositions();
+        // drop stagger refs to the previous chat's turn blocks now, not after their 3s timer
+        this.clearTurnEntryStagger();
 
         if (this._olderObserver) {
             this._olderObserver.disconnect();
             this._olderObserver = null;
             this._olderObserverEl = null;
         }
+        this._fillingOlder = null;
 
         this.turnHistory = [];
         this.pendingUserTurn = null;
@@ -904,23 +907,32 @@ CHAT_STORE = {
     },
 
     async _fillOlderWhileIntersecting() {
-        while (this._olderIntersecting && this.hasMoreOlder && !this._olderSwitchActive) {
-            const sinceUnload = performance.now() - this._lastUnloadAt;
+        // one fill loop at a time: each intersect enter would otherwise start another
+        if (this._fillingOlder) return;
+        const run = {};
+        this._fillingOlder = run;
+        try {
+            // resetWindow() clears _fillingOlder, which retires this loop
+            while (this._fillingOlder === run && this._olderIntersecting && this.hasMoreOlder && !this._olderSwitchActive) {
+                const sinceUnload = performance.now() - this._lastUnloadAt;
 
-            if (sinceUnload < 300) {
-                await new Promise(resolve => setTimeout(resolve, 300 - sinceUnload + 1));
-                if (!this._olderIntersecting || this._olderSwitchActive) return;
-                continue;
-            }
+                if (sinceUnload < 300) {
+                    await new Promise(resolve => setTimeout(resolve, 300 - sinceUnload + 1));
+                    if (!this._olderIntersecting || this._olderSwitchActive) return;
+                    continue;
+                }
 
-            if (this.loadingOlder) {
+                if (this.loadingOlder) {
+                    await Alpine.nextTick();
+                    continue;
+                }
+
+                await this.loadOlderTurns();
                 await Alpine.nextTick();
-                continue;
+                await new Promise(resolve => requestAnimationFrame(resolve));
             }
-
-            await this.loadOlderTurns();
-            await Alpine.nextTick();
-            await new Promise(resolve => requestAnimationFrame(resolve));
+        } finally {
+            if (this._fillingOlder === run) this._fillingOlder = null;
         }
     },
 

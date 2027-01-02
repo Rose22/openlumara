@@ -1200,6 +1200,13 @@ const CODER_PANEL = {
         }
         const vimOn = keyMapName === "vim";
 
+        // an overlapping or repeat mount must not orphan the live instance or its theme listener
+        if (CODER_CM) {
+            const oldWrapper = CODER_CM.getWrapperElement();
+            this.destroyEditor();
+            oldWrapper.remove();
+        }
+
         const cm = CodeMirror(host, {
             value: this.editor.content,
             mode: this.editor.mode || null,

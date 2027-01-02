@@ -16,7 +16,6 @@ const STREAM_MEMO_MAX = 16;
 const STREAM_MEMO_MAX_BYTES = 12 * 1024 * 1024;
 const _STREAM_MEMOS = new Map();
 let _STREAM_MEMO_BYTES = 0;
-let _RENDER_TICK = null;
 
 function _memoSize(m) {
     let size = String(m.out || '').length;
@@ -36,16 +35,13 @@ function _evictMemos(bytesToAdd) {
            (_STREAM_MEMOS.size > 0 && _STREAM_MEMO_BYTES + bytesToAdd > STREAM_MEMO_MAX_BYTES)) {
         const oldestKey = _STREAM_MEMOS.keys().next().value;
         const oldest = _STREAM_MEMOS.get(oldestKey);
+        const pending = oldest.timer !== null;
         _clearMemo(oldest);
         _STREAM_MEMO_BYTES -= _memoSize(oldest);
         _STREAM_MEMOS.delete(oldestKey);
+        // its getter may be waiting on the tail bump: wake it so it rebuilds from the live inputs
+        if (pending) oldest.tick.v++;
     }
-}
-
-function _renderTick() {
-    if (_RENDER_TICK === null) _RENDER_TICK = Alpine.reactive({ v: 0 });
-    _RENDER_TICK.v; // tracked read: the bump timer re-fires this getter
-    return _RENDER_TICK;
 }
 
 // identity compare of the primitive inputs is enough: streamed strings change length per chunk
@@ -60,9 +56,10 @@ function streamMemo(key, inputs, compute) {
 
     const hadOld = Boolean(m);
     const oldSize = hadOld ? _memoSize(m) : 0;
-    if (!m) m = { inputs: [], out: null, at: 0, timer: null };
+    // per-memo tick: only this key's getter re-fires on its tail bump, never other views'
+    if (!m) m = { inputs: [], out: null, at: 0, timer: null, tick: Alpine.reactive({ v: 0 }) };
 
-    const tick = _renderTick();
+    m.tick.v; // tracked read: this memo's bump timer re-fires this getter
     const now = performance.now();
     if (m.out !== null && now - m.at < STREAM_MEMO_MIN_MS) {
         _STREAM_MEMOS.delete(key);
@@ -70,7 +67,7 @@ function streamMemo(key, inputs, compute) {
         if (m.timer === null) {
             m.timer = setTimeout(() => {
                 m.timer = null;
-                _RENDER_TICK.v++;
+                m.tick.v++;
             }, STREAM_MEMO_MIN_MS);
         }
         return m.out;

@@ -322,6 +322,11 @@ const AudioManager = {
         // ── Critical: Resume context synchronously on user gesture ──
         this.resumeContext();
 
+        // suspended (no user activation yet): nothing plays and onended never fires,
+        // so allocate no nodes or they pile up one per streamed token
+        const running = this.audioContext;
+        if (!running || running.state !== 'running') return;
+
         // ── Typing suppression during reasoning chime ──
         if ((id === 'typing' || id === 'typewriter') && this.isReasoningPlaying) {
             return; // Skip typing sound while reasoning chime is active
@@ -530,6 +535,7 @@ const AudioManager = {
         setTimeout(() => {
             try {
                 const ctx = this.getAudioContext();
+                if (ctx.state !== 'running') return; // suspended since play(): allocate nothing
                 const source = ctx.createBufferSource();
                 source.buffer = buffer;
 

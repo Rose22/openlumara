@@ -12,6 +12,12 @@ let wsHeartbeatTimer = null;
 let wsReconnectTimer = null;
 window.wsLastRx = Date.now();
 
+// gentle capped backoff for retries; reset to the first step on every successful open
+const WS_RECONNECT_DELAYS_MS = [1000, 1500, 2000, 3000, 5000];
+let wsReconnectAttempt = 0;
+// true once the current outage was torn down, so failed retries skip the teardown
+let _disconnectCleanedUp = false;
+
 let streamFinalizing = false;
 
 const _wsReducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -107,6 +113,8 @@ async function connectWebSocket() {
         Alpine.store('ui').notice = null;
         isWsConnected = true;
         wsReconnecting = false;
+        wsReconnectAttempt = 0;
+        _disconnectCleanedUp = false;
 
         // the server came back after having gone away: reload the page
         const downFor = wsClosedAt ? Date.now() - wsClosedAt : 0;
@@ -144,14 +152,17 @@ async function connectWebSocket() {
     };
 
     wsSocket.onclose = async (event) => {
-        if (!wsReconnecting) {
-            clearInterval(wsHeartbeatTimer);
+        clearInterval(wsHeartbeatTimer);
+        wsSocket = null;
+        window.socket = null;
+        isWsConnected = false;
+        wsClosedAt = Date.now();
+
+        // every failed retry closes here too: tear down once per outage, not once per attempt
+        if (!_disconnectCleanedUp) {
+            _disconnectCleanedUp = true;
             const silence = Math.round((Date.now() - window.wsLastRx) / 1000);
             console.log('WebSocket disconnected:', event.code, event.reason, `(silent for ${silence}s before the drop)`);
-            wsSocket = null;
-            window.socket = null;
-            isWsConnected = false;
-            wsClosedAt = Date.now();
 
             let notice = "Not connected to the backend server! Is OpenLumara running?";
             if (event.code === 4001) {
@@ -172,9 +183,9 @@ async function connectWebSocket() {
             stream.chatProgress = {};
             stream.chatToolNames = {};
             Alpine.store('chat').clearPendingUserMessage();
-
-            await scheduleWsReconnect();
         }
+
+        await scheduleWsReconnect();
     };
 
     wsSocket.onerror = async (error) => {
@@ -188,12 +199,23 @@ async function scheduleWsReconnect() {
     if (wsReconnectTimer !== null) return;
 
     wsReconnecting = true;
+    const delay = WS_RECONNECT_DELAYS_MS[Math.min(wsReconnectAttempt, WS_RECONNECT_DELAYS_MS.length - 1)];
+    wsReconnectAttempt += 1;
     console.log(`attempting to reconnect to websocket..`);
     wsReconnectTimer = setTimeout(function () {
         wsReconnectTimer = null;
         connectWebSocket();
-    }, 1000);
+    }, delay);
 }
+
+// the network came back: retry now instead of waiting out the backoff
+window.addEventListener('online', () => {
+    if (isWsConnected) return;
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+    wsReconnectAttempt = 0;
+    connectWebSocket();
+});
 
 async function answerAsk(answer) {
     const ask = Alpine.store('stream').pendingAsk;
