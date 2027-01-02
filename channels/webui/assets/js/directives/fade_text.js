@@ -17,13 +17,24 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
     let pending = null;
     const pacer = new FramePacer(TOKEN_PAINT_INTERVAL_MS, () => frame(tokenFadeDuration()));
 
+    // O(1) fingerprint for strings past exactMax: head, middle and tail plus
+    // length. a full scan on every streamed token was O(N^2) over a stream.
+    // only same-length values reach this, and streams grow, so it rarely decides
     const hashValue = (value) => {
+        const n = value.length;
         let h = 2166136261;
-        for (let i = 0; i < value.length; i++) {
-            h ^= value.charCodeAt(i);
-            h = Math.imul(h, 16777619) >>> 0;
-        }
-        return h;
+        const mix = (from, to) => {
+            for (let i = from; i < to; i++) {
+                h ^= value.charCodeAt(i);
+                h = Math.imul(h, 16777619) >>> 0;
+            }
+        };
+        mix(0, Math.min(512, n));
+        const mid = n >>> 1;
+        mix(Math.max(0, mid - 256), Math.min(n, mid + 256));
+        mix(Math.max(0, n - 1024), n);
+        h ^= n;
+        return Math.imul(h, 16777619) >>> 0;
     };
 
     const matchesLast = (value) => {

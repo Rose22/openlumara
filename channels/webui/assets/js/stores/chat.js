@@ -49,12 +49,36 @@ let _peekCanvas = null;
 let _peekCtx = null;
 let _peekMetrics = null;
 let _peekDomEl = null;
+let _peekObservedWidth = 0;
+let _peekResizeObserver = null;
+// fitted output per raw text, reset whenever the metrics are recomputed
+const _peekMemo = new Map();
+const PEEK_MEMO_MAX = 32;
 let _turnStaggerTimer = null;
 let _turnStaggerBlocks = [];
 let _turnStaggerGeneration = 0;
 // only the newest turns (the ones at the bottom of the view) cascade in
 const TURN_STAGGER_COUNT = 8;
 const _chatReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// the peek element's width is read once on attach and then kept current by a
+// ResizeObserver, so the per-token path never forces a layout
+function bindPeekElement(el) {
+    if (el === _peekDomEl) return;
+    if (_peekResizeObserver) _peekResizeObserver.disconnect();
+    _peekDomEl = el;
+    if (!el) {
+        _peekObservedWidth = 0;
+        return;
+    }
+    _peekObservedWidth = el.clientWidth;
+    if (!_peekResizeObserver) {
+        _peekResizeObserver = new ResizeObserver(() => {
+            if (_peekDomEl) _peekObservedWidth = _peekDomEl.clientWidth;
+        });
+    }
+    _peekResizeObserver.observe(el);
+}
 
 function peekMeasureContext(font) {
     if (!_peekCanvas) {
@@ -167,9 +191,9 @@ CHAT_STORE = {
 
         const lines = raw.trimEnd().split('\n').slice(-2);
 
-        let el = _peekDomEl && _peekDomEl.isConnected ? _peekDomEl : document.querySelector('.stream-jump-peek');
-        _peekDomEl = el;
-        const width = el ? el.clientWidth : 0;
+        const el = _peekDomEl && _peekDomEl.isConnected ? _peekDomEl : document.querySelector('.stream-jump-peek');
+        bindPeekElement(el);
+        const width = el ? _peekObservedWidth : 0;
         if (!el || width === 0) return lines.join('\n');
 
         const now = Date.now();
@@ -186,10 +210,15 @@ CHAT_STORE = {
                     caret: ctx.measureText('▌').width,
                     ctx,
                 };
+                _peekMemo.clear();
             }
         }
 
         if (!_peekMetrics) return lines.join('\n');
+
+        const memoKey = `${width}\0${raw}`;
+        const memoHit = _peekMemo.get(memoKey);
+        if (memoHit !== undefined) return memoHit;
 
         const last = lines.length - 1;
         let out = '';
@@ -199,6 +228,9 @@ CHAT_STORE = {
                 _peekMetrics.width - (i === last ? _peekMetrics.caret : 0),
                 _peekMetrics.ellipsis);
         }
+
+        if (_peekMemo.size >= PEEK_MEMO_MAX) _peekMemo.delete(_peekMemo.keys().next().value);
+        _peekMemo.set(memoKey, out);
         return out;
     },
 

@@ -44,6 +44,7 @@ UI_STORE = {
     _pumpScrollH: 0,
     _pumpClientH: 0,
     _pumpDirty: true,
+    _pumpNeedsInit: false,
 
     _updateShouldScroll(el) {
         const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -72,6 +73,22 @@ UI_STORE = {
             this._pumpScrollH = el.scrollHeight;
             this._pumpClientH = el.clientHeight;
             this._pumpDirty = false;
+        }
+
+        // first hop after a start: seed prev-top/height from this frame's reads,
+        // so the start itself never forces a layout
+        if (this._pumpNeedsInit) {
+            this._pumpPrevTop = el.scrollTop;
+            this._pumpPrevHeight = this._pumpScrollH;
+            this._pumpNeedsInit = false;
+        }
+
+        // already at the cached bottom: stop without a redundant scrollTo
+        if (this._pumpScrollH - this._pumpClientH === el.scrollTop) {
+            this._stopPump();
+            this._pumpSettleUntil = performance.now() + 2000;
+            this._updateShouldScroll(el);
+            return false;
         }
 
         const bottom = this._pumpScrollH - this._pumpClientH;
@@ -149,7 +166,8 @@ UI_STORE = {
             el.addEventListener('scroll', () => {
                 if (this._pumpRaf === null) return;
                 const top = el.scrollTop;
-                const wentUp = top < this._pumpPrevTop - 1;
+                // prev-top is not seeded until the first hop runs
+                const wentUp = !this._pumpNeedsInit && top < this._pumpPrevTop - 1;
                 this._pumpPrevTop = top;
                 if (!wentUp) return;
                 if (el.scrollHeight < this._pumpPrevHeight) return;
@@ -170,9 +188,8 @@ UI_STORE = {
 
         this._suppressScroll = true;
         this._pumpEl = el;
-        this._pumpPrevTop = el.scrollTop;
-        this._pumpPrevHeight = el.scrollHeight;
         this._pumpDirty = true;
+        this._pumpNeedsInit = true;
 
         if (this._pumpRaf === null) {
             // bind the driver once: reusing it drops a closure alloc per hop
