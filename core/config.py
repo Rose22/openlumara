@@ -57,6 +57,10 @@ core_settings_schema = {
             "default": 30,
             "description": "Timeout in seconds for tool execution. This applies per individual tool, and is used to forcefully kill off tools that run too long."
         },
+        "max_toolcall_result_size": {
+            "default": 16384,
+            "description": "Max size (in tokens) that a toolcall's results may be. If exceeded, the AI will be instructed to correct itself."
+        }
     },
     "api": {
         "url": {
