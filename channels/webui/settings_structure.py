@@ -91,6 +91,7 @@ def build_field_settings(obj, schema, prefix=""):
                 "unsafe": field_schema.get("unsafe", False),
                 "value": value,
                 "options": field_schema.get("options") or None,
+                "keys": field_schema.get("keys"),
                 "min": field_schema.get("min"),
                 "max": field_schema.get("max"),
                 "step": field_schema.get("step"),

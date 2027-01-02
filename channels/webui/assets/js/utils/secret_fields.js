@@ -6,3 +6,10 @@ function secretFieldKeyword(title) {
     }
     return null;
 }
+
+function isSecretKey(key) {
+    if (!key) return false;
+    const k = String(key).toLowerCase();
+    if (secretFieldKeyword(k)) return true;
+    return ['bearer', 'authorization', 'credential'].some(w => k.includes(w));
+}

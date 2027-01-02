@@ -122,6 +122,62 @@
             </div>
         </template>
 
+        <!-- List of dicts, keys fixed by the module schema (type: list_of_dicts, keys: [...]) -->
+        <template x-if="setting.type === 'list_of_dicts'">
+            <div class="row">
+                <div class="array-field">
+                    <div class="array-header">
+                        <label x-text="setting.title"></label>
+                        <span class="description" x-show="setting.description" x-html="renderMarkdown(setting.description)"></span>
+                    </div>
+
+                    <div class="items">
+                        <template x-for="(item, index) in setting.value || []" :key="index">
+                            <div class="lod-entry" :class="{ plain: item === null || typeof item !== 'object' }">
+                                <template x-if="item === null || typeof item !== 'object'">
+                                    <input type="text" :value="item" @input="updateSetting(setting, setting.value.map((v, i) => i === index ? $event.target.value : v))">
+                                </template>
+
+                                <template x-if="item !== null && typeof item === 'object'">
+                                    <template x-for="key in setting.keys || []" :key="key">
+                                        <div class="lod-row" x-data="{ revealed: false }">
+                                            <label x-text="key"></label>
+                                            <div class="secret-input-wrap" :class="{ 'has-toggle': isSecretKey(key) }">
+                                                <input :type="isSecretKey(key) && !revealed ? 'password' : 'text'"
+                                                       :value="item[key] || ''" autocomplete="off"
+                                                       @input="updateSetting(setting, setting.value.map((v, i) => i === index ? { ...v, [key]: $event.target.value } : v))">
+                                                <template x-if="isSecretKey(key)">
+                                                    <button type="button" class="reveal-toggle" :class="{ revealed: revealed }" @click="revealed = !revealed"
+                                                            :title="revealed ? 'Hide value' : 'Reveal value'" tabindex="-1">
+                                                        <span x-show="!revealed">{% include 'svg/eye.svg' %}</span>
+                                                        <span x-show="revealed">{% include 'svg/eye_off.svg' %}</span>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </template>
+
+                                <button type="button" class="remove"
+                                        @click="updateSetting(setting, setting.value.filter((_, i) => i !== index))"
+                                        title="Remove entry">×</button>
+                            </div>
+                        </template>
+
+                        <template x-if="!(setting.value || []).length">
+                            <span class="empty-hint">No entries. Add one below.</span>
+                        </template>
+
+                        <div class="add-row">
+                            <button type="button" class="add lod-add"
+                                    @click="updateSetting(setting, [...(setting.value || []), Object.fromEntries((setting.keys || []).map(k => [k, '']))])"
+                                    title="Add a new entry">+ add</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+
         <!-- Dict/Object -->
         <template x-if="setting.type === 'object'">
             <div class="row">

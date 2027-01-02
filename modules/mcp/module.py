@@ -63,8 +63,8 @@ class Mcp(core.module.Module):
     dependencies = ["mcp>=2"]
 
     settings = {
-        "http":  {"type": "list", "default": [], "description": "MCP servers reachable over streamable HTTP. One URL per entry, e.g. http://localhost:8000/mcp"},
-        "SSE":   {"type": "list", "default": [], "description": "MCP servers reachable over legacy SSE. One URL per entry, e.g. http://localhost:9000/sse"},
+        "http":  {"type": "list_of_dicts", "keys": ["url", "api_key"], "default": [], "description": "MCP servers reachable over streamable HTTP"},
+        "SSE":   {"type": "list_of_dicts", "keys": ["url", "api_key"], "default": [], "description": "MCP servers reachable over legacy SSE. Same entry format as 'http'."},
         "stdio": {"type": "list", "default": [], "description": "MCP servers launched as local processes. One command line per entry, e.g. uvx mcp-server-time"},
         "connect_timeout": {"type": "number", "default": 30, "description": "Seconds to wait for each MCP server to connect and initialize at startup."}
     }
@@ -90,32 +90,22 @@ class Mcp(core.module.Module):
 
     def _build_server_configs(self):
         """Turn the three setting lists into {name: cfg}; cfg has a "type"
-        plus command/args (stdio) or url (http/sse). Bad entries set
-        self._parse_error but don't block the rest."""
+        plus command/args (stdio) or url/headers (http/sse). Bad entries
+        set self._parse_error but don't block the rest."""
         self._parse_error = None
         configs = {}
 
         for setting in ("http", "SSE", "stdio"):
             transport = setting.lower()
             for entry in self.config.get(setting, default=[]):
-                entry = entry.strip()
-                if not entry:
+                try:
+                    name, cfg = self._parse_entry(transport, entry)
+                except ValueError as e:
+                    self._parse_error = f"invalid entry in '{setting}': {e}"
+                    self.manager.log(self.name, self._parse_error)
                     continue
-
-                if transport == "stdio":
-                    try:
-                        argv = shlex.split(entry)
-                    except ValueError as e:
-                        self._parse_error = f"invalid command in '{setting}': '{entry}' ({e})"
-                        self.manager.log(self.name, self._parse_error)
-                        continue
-                    if not argv:
-                        continue
-                    name = self._derive_stdio_name(argv)
-                    cfg = {"type": "stdio", "command": argv[0], "args": argv[1:]}
-                else:
-                    name = self._derive_url_name(entry)
-                    cfg = {"type": transport, "url": entry}
+                if name is None:
+                    continue
 
                 # append _2, _3, ... until the name no longer clashes
                 unique, counter = name, 2
@@ -125,6 +115,35 @@ class Mcp(core.module.Module):
                 configs[unique] = cfg
 
         return configs
+
+    def _parse_entry(self, transport, entry):
+        """Parse one mcp server config entry into a (name, cfg) pair"""
+        if transport == "stdio":
+            raw = str(entry).strip()
+            if not raw:
+                return None, None
+            try:
+                argv = shlex.split(raw)
+            except ValueError as e:
+                raise ValueError(f"'{raw}' ({e})")
+            if not argv:
+                return None, None
+            return self._derive_stdio_name(argv), {"type": "stdio", "command": argv[0], "args": argv[1:]}
+
+        if isinstance(entry, dict):
+            raw = str(entry.get("url", "")).strip()
+            if not raw:
+                raise ValueError(f"'{transport}' entries need a 'url'")
+            api_key = str(entry.get("api_key", "")).strip()
+        else:
+            raw = str(entry).strip()
+            if not raw:
+                return None, None
+
+        cfg = {"type": transport, "url": raw}
+        if api_key:
+            cfg["headers"] = {"Authorization": f"Bearer {api_key}"}
+        return self._derive_url_name(raw), cfg
 
     def _sanitize(self, text):
         """Reduce arbitrary text to characters that are legal in tool names."""
@@ -223,9 +242,9 @@ class Mcp(core.module.Module):
                     params = mcp.client.stdio.StdioServerParameters(command=cfg["command"], args=cfg["args"])
                     transport = mcp.client.stdio.stdio_client(params)
                 elif cfg["type"] == "sse":
-                    transport = mcp.client.sse.sse_client(cfg["url"])
+                    transport = mcp.client.sse.sse_client(cfg["url"], headers=cfg.get("headers"))
                 else:
-                    transport = mcp.client.streamable_http.streamable_http_client(cfg["url"])
+                    transport = mcp.client.streamable_http.streamable_http_client(cfg["url"], headers=cfg.get("headers"))
 
                 read, write = await stack.enter_async_context(transport)
                 session = await stack.enter_async_context(mcp.ClientSession(read, write, message_handler=on_message))
@@ -393,6 +412,8 @@ class Mcp(core.module.Module):
             line = f"  {name}: {srv['state']}"
             if srv["state"] == "connected":
                 line += f" ({len(srv['tools'])} tools)"
+            if srv["cfg"].get("headers"):
+                line += " (auth)"
             if srv["error"]:
                 line += f" - {srv['error']}"
             lines.append(line)

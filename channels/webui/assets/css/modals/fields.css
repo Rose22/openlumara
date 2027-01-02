@@ -552,5 +552,53 @@
                 }
             }
         }
+
+        .lod-entry {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 10px 54px 10px 10px;
+            border: 1px dashed var(--border-color);
+            border-radius: var(--radius-sm);
+
+            &.plain {
+                flex-direction: row;
+                align-items: center;
+                border: none;
+                padding: 0 50px 0 0;
+            }
+
+            .lod-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+
+                label {
+                    flex: 0 0 76px;
+                    font-size: 13px;
+                    color: var(--text-secondary);
+                    font-family: 'Roboto Mono', ui-monospace, monospace;
+                }
+
+                .secret-input-wrap {
+                    flex: 1;
+                    min-width: 0;
+                }
+            }
+
+            .remove {
+                position: absolute;
+                top: 6px;
+                right: 4px;
+            }
+        }
+
+        .add-row .add.lod-add {
+            width: auto;
+            padding: 0 14px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
     }
 }
