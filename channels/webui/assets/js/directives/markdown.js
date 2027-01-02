@@ -151,7 +151,7 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         if (fresh) stream.reset(raw);
         const { settledRaw, settledHtml, tailHtml } = stream.advance(content);
         // the blank lines and closing marks that end a settled block show no text: count them to the tail
-        const shownEnd = stream.settledText.length - settledRaw.match(/[\s`~*_]*$/)[0].length;
+        const shownEnd = stream.settledText.length - settledRaw.length + shownTextEnd(settledRaw);
         const now = performance.now();
 
         Alpine.mutateDom(() => {
@@ -213,6 +213,13 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
             paintFinal(content, raw);
         });
     });
+}
+
+// where the text that a settled block shows ends: after it come only blank lines and closing marks
+function shownTextEnd(source) {
+    let end = source.length;
+    while (end > 0 && /[\s`~*_]/.test(source[end - 1])) end--;
+    return end;
 }
 
 // delegated listener for the injected copy buttons (replaces x-copy-code)

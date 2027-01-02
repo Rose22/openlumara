@@ -24,19 +24,15 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
             else el.textContent = value;
 
             const total = asHtml ? el.textContent.length : value.length;
-            const now = performance.now();
 
-            if (fadeMs <= 0) {
-                timeline.record(total, now, 0);
+            // shrinking text is not a stream continuation: repaint clean, no fade
+            if (fadeMs <= 0 || total < timeline.lastLen) {
+                timeline.seed(total);
                 return;
             }
 
-            // shrinking text is not a stream continuation: repaint clean, no fade
-            const shrank = total < timeline.lastLen;
-            if (shrank) timeline.reset();
-
-            const batches = timeline.record(total, now, fadeMs);
-            if (!shrank && batches.length) {
+            const batches = timeline.record(total, performance.now(), fadeMs);
+            if (batches.length) {
                 const nodes = collectTailTextNodes(el, batchCharCount(batches) + 64);
                 for (const b of batches) wrapTailChars(nodes, b.count, b.delay);
             }

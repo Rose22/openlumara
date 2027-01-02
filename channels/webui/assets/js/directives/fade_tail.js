@@ -51,8 +51,7 @@ class TailFadeTimeline {
     record(len, now, fadeMsOverride) {
         const fadeMs = fadeMsOverride === undefined ? tokenFadeDuration() : fadeMsOverride;
         if (fadeMs <= 0) {
-            if (this.samples.length) this.samples.length = 0;
-            this.lastLen = len;
+            this.seed(len);
             return _emptyBatches;
         }
 
@@ -80,6 +79,12 @@ class TailFadeTimeline {
             if (count > 0) batches.push({ count, delay: now - this.samples[i].t });
         }
         return batches;
+    }
+
+    // `len` chars are on screen without a fade: only what comes after them fades in
+    seed(len) {
+        this.samples = [{ t: -Infinity, len }];
+        this.lastLen = len;
     }
 
     reset() {

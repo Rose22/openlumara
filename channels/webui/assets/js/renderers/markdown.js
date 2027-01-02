@@ -73,17 +73,21 @@ function normalizeNewlines(text) {
     return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
 }
 
-function renderMarkdown(text, live = false) {
+// protects against XSS. html that `continues` a document is parsed behind a character:
+// at the very start of one, the parser would move a <style> into the <head> and lose it
+function sanitizeHtml(html, continues) {
+    return continues ? DOMPurify.sanitize('x' + html).slice(1) : DOMPurify.sanitize(html);
+}
+
+// `continues`: the text follows blocks of the same message that were rendered before it
+function renderMarkdown(text, live = false, continues = false) {
     if (!text) return '';
     text = normalizeNewlines(text);
 
-    let html = marked.parse(latexProtect(text));
+    const html = sanitizeHtml(marked.parse(latexProtect(text)), continues);
 
-    // protect against XSS
-    html = DOMPurify.sanitize(html);
-
-    // nothing to highlight, decorate or typeset: the sanitized html is already final
-    if (!html.includes('<pre') && typeof katex === 'undefined') return html;
+    // nothing to highlight, decorate, typeset or normalize: the sanitized html is already final
+    if (!text.includes('<') && !html.includes('<pre') && typeof katex === 'undefined') return html;
 
     _tempHighlightDiv.innerHTML = html;
 
@@ -177,8 +181,10 @@ function renderMarkdownFinal(text, raw) {
 const LIVE_SPLIT_MIN_CHARS = 20000;
 const LIVE_SPLIT_MIN_STEP = 8192;
 
-// html with nothing to close (<br>, <img>): it cannot swallow the blocks after it
-const _VOID_HTML_RE = /^(?:[^<]|<(?:br|hr|img|wbr)\b[^>]*>)*$/i;
+// comes out unchanged at the end of html that left nothing open. text lands inside any open
+// element or comment and reopens formatting like <b>, the <form> is dropped while another is
+// open, and the newline is dropped until the document has a body
+const _SEAL_PROBE = '\nx<form></form>';
 
 // a fence line (run, info) or a blank line, always complete
 const _FENCE_OR_BLANK_RE = /^(?: {0,3}(`{3,}|~{3,})(.*)|[ \t]*)\n/gm;
@@ -203,29 +209,65 @@ function _mathBalanced(text) {
         && count(masked, /\\\(/g) === count(masked, /\\\)/g);
 }
 
-// end of the blocks from `cut` that can no longer change as more text streams in.
-// marked's top-level blocks are final once a later block has started, with four
-// exceptions: a block with no blank line after it ("text\n-" is a heading until the
-// "-" becomes a list), trailing blank lines (they belong to the block still open), a block
-// whose first line is still partial ("3" may yet become the list item "3. x"), and
-// a raw html block, whose open container would swallow the blocks after it
-function _settledEnd(content, cut) {
-    const tokens = marked.lexer(content.slice(cut));
-    if (_hasRefDefs(tokens)) return cut;
+// marked escapes the quote and links the address, unless an earlier <code> or <a> is open
+const _MARKED_PROBE = '"www.example.com';
 
-    const settles = (token) => token.type !== 'html' || _VOID_HTML_RE.test(token.raw);
+// whether the blocks after `source` render the same without it, so it can be rendered on its
+// own. goes through the same parsers as renderMarkdown: marked, DOMPurify, and the page's
+function _htmlSealed(source, continues) {
+    const html = marked.parse(source);
+    if (marked.parse(source + _MARKED_PROBE) !== html + marked.parse(_MARKED_PROBE)) return false;
+
+    _tempHighlightDiv.innerHTML = sanitizeHtml(html + _SEAL_PROBE, continues);
+    const sealed = _tempHighlightDiv.innerHTML.endsWith(_SEAL_PROBE);
+    _tempHighlightDiv.innerHTML = '';
+    return sealed;
+}
+
+// the offsets where a top-level block ends and a later one has started
+function _blockEnds(tokens) {
     let last = tokens.length - 1;
     while (last >= 0 && tokens[last].type === 'space') last--;
 
-    let end = cut;
-    for (let i = 0, at = cut; i < last && settles(tokens[i]); i++) {
-        at += tokens[i].raw.length;
-        if (tokens[i].type === 'space' || /\n[ \t]*\n$/.test(tokens[i].raw)) end = at;
-    }
-    if (end === cut || content.indexOf('\n', end) === -1) return cut;
-    if (typeof katex !== 'undefined' && !_mathBalanced(content.slice(cut, end))) return cut;
+    const ends = [];
+    for (let i = 0, at = 0; i < last; i++) ends.push(at += tokens[i].raw.length);
+    return ends;
+}
 
-    return end;
+// end of the blocks from `cut` that can no longer change as more text streams in.
+// marked's top-level blocks are final once a later block has started, with five
+// exceptions: a block with no empty line after it ("text\n-" is a heading until the "-"
+// becomes a list, and a line of tabs or spaces may still be part of it), trailing blank
+// lines (they belong to the block still open), a block whose first line is still partial
+// ("3" may yet become the list item "3. x"), html left open, which would swallow the
+// blocks after it, and a block that only ends there while its formulas are read as markdown
+function _settledEnd(content, cut, continues) {
+    const text = content.slice(cut);
+    const shown = latexProtect(text);
+    const tokens = marked.lexer(shown);
+    if (_hasRefDefs(tokens)) return cut;
+
+    const shownEnds = _blockEnds(tokens);
+    const ends = (shown === text ? shownEnds : _blockEnds(marked.lexer(text)))
+        .filter((end) => text.endsWith('\n\n', end));
+    const end = ends.at(-1);
+    if (end === undefined || text.indexOf('\n', end) === -1) return cut;
+
+    const settles = (end) => {
+        const head = text.slice(0, end);
+        if (typeof katex !== 'undefined' && !_mathBalanced(head)) return false;
+
+        const shownHead = latexProtect(head);
+        if (shown !== text && !(shown.startsWith(shownHead) && shownEnds.includes(shownHead.length))) return false;
+
+        return !shownHead.includes('<') || _htmlSealed(shownHead, continues);
+    };
+    if (settles(end)) return cut + end;
+
+    // what comes before the first tag can still settle
+    const firstTag = text.indexOf('<');
+    const plainEnd = ends.filter((end) => end <= firstTag).at(-1);
+    return plainEnd !== undefined && plainEnd !== end && settles(plainEnd) ? cut + plainEnd : cut;
 }
 
 // end of the last blank line outside a code fence, or 0. a cut there is only good
@@ -260,7 +302,7 @@ class LiveMarkdown {
         this.streamed = false;  // true once a paint has gone through this stream
         this.settledText = '';  // the content already settled: later content must still start with it
         this.html = '';         // rendered settled html so far
-        this.mathText = '';     // latexProtect of the settled pieces, to compare with the whole
+        this.parsed = '';       // marked's html of the settled pieces, to compare with the whole
         this.exact = true;      // false once a blank-line split may differ from a full render
     }
 
@@ -278,16 +320,16 @@ class LiveMarkdown {
         let settledHtml = '';
         if (!this.raw) {
             const cut = this.settledText.length;
-            let end = _settledEnd(content, cut);
+            let end = _settledEnd(content, cut, this.html !== '');
             if (end === cut && content.length - cut > (this.exact ? LIVE_SPLIT_MIN_CHARS : LIVE_SPLIT_MIN_STEP)) {
                 end += _blankLineEnd(content.slice(cut));
                 if (end > cut) this.exact = false;
             }
             if (end > cut) {
                 settledRaw = content.slice(cut, end);
-                settledHtml = renderMarkdown(settledRaw, false);
+                settledHtml = renderMarkdown(settledRaw, false, this.html !== '');
                 this.html += settledHtml;
-                this.mathText += latexProtect(settledRaw);
+                this.parsed += marked.parse(latexProtect(settledRaw));
                 this.settledText = content.slice(0, end);
             }
         }
@@ -295,14 +337,14 @@ class LiveMarkdown {
     }
 
     // the finished message: the settled html plus the rendered tail, cached whole.
-    // null when the settled html is not what a full render gives: another message,
-    // an inexact split, a definition that links text settled before it arrived, or a
-    // formula that turned out to span a split
+    // null when the settled html is not what a full render gives: another message, an
+    // inexact split, or later text that changed what marked makes of the settled blocks
+    // (a definition that links them, a formula that spans the split)
     finish(content, raw) {
         if (!this.exact || !this.matches(content, raw)) return null;
         if (this.settledText) {
-            if (content.includes(']:') && _hasRefDefs(marked.lexer(content))) return null;
-            if (this.mathText + latexProtect(content.slice(this.settledText.length)) !== latexProtect(content)) return null;
+            const tail = content.slice(this.settledText.length);
+            if (this.parsed + marked.parse(latexProtect(tail)) !== marked.parse(latexProtect(content))) return null;
         }
 
         const tailHtml = this._renderTail(content, false);
@@ -313,6 +355,6 @@ class LiveMarkdown {
 
     _renderTail(content, live) {
         const tail = content.slice(this.settledText.length);
-        return this.raw ? escapeHtml(tail) : renderMarkdown(tail, live);
+        return this.raw ? escapeHtml(tail) : renderMarkdown(tail, live, this.html !== '');
     }
 }
