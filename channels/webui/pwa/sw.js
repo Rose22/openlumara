@@ -2,11 +2,14 @@
    PWA service worker. The old one answered everything cache-first, so
    edited js/css and /ext-assets/ files could stay stale across reloads;
    this local app is inert without its server, so nothing is worth caching.
-   Policy: every same-origin GET is force-revalidated ({ cache: 'no-cache' }
-   - fresh bytes or a cheap 304). Cross-origin streams through untouched;
-   non-GET (/api/) is never intercepted.
+   Policy: same-origin GETs are force-revalidated ({ cache: 'no-cache' }
+   - fresh bytes or a cheap 304), except ?v= builds and immutable font files,
+   which are left to the browser's own HTTP cache. Cross-origin streams
+   through untouched; non-GET (/api/) is never intercepted.
    pwa.py still substitutes {{VERSION}}/{{FILE_LIST}} but nothing uses them,
    so this worker never needs a version bump. */
+
+var IMMUTABLE_PREFIXES = ['/assets/fonts/', '/assets/js/libs/katex/fonts/'];
 
 self.addEventListener('install', function () {
     // take over immediately; no waiting for every tab to close
@@ -39,5 +42,7 @@ self.addEventListener('fetch', function (event) {
     // cross-origin caching is its server's business; forcing modes here
     // breaks opaque responses
     if (url.origin !== self.location.origin) return;
+    // no respondWith: the browser fetches these with its normal HTTP cache
+    if (url.searchParams.has('v') || IMMUTABLE_PREFIXES.some((p) => url.pathname.startsWith(p))) return;
     event.respondWith(fetch(req, { cache: 'no-cache' }));
 });

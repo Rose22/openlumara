@@ -699,7 +699,13 @@ UI_STORE = {
             return;
         }
 
-        // pump follows the stream; mid-glide tokens extend it (hops re-read the bottom)
+        // pump follows the stream; mid-glide tokens extend it (hops re-read the bottom).
+        // already gliding on this element: just flag a remeasure, no nextTick per token
+        if (this._pumpRaf !== null && this._pumpEl === el) {
+            this._pumpDirty = true;
+            return;
+        }
+
         Alpine.nextTick(() => {
             this._pumpScrollToBottom(el);
         });

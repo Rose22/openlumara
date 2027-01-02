@@ -335,29 +335,63 @@ CHAT_STORE = {
     },
 
     _markerPos: new Map(),
-    _markerCacheHead: null,
-    _markerCacheTail: null,
+    _markerEls: null,
+    _markerRoot: null,
+    _markerObserver: null,
 
     invalidateMarkerPositions() {
         this._markerPos.clear();
-        this._markerCacheHead = null;
-        this._markerCacheTail = null;
+        this._markerEls = null;
+    },
+
+    // turns are appended to the DOM without going through invalidateMarkerPositions,
+    // so watch the direct children of #messages (each '.turn-block') for adds and removes.
+    // A '.pin-marker' that mounts inside an existing turn calls invalidateMarkerPositions
+    // itself (see directives/prompt_marker.js), so no subtree observation is needed.
+    _watchMarkers(container) {
+        if (this._markerRoot === container) return;
+
+        if (this._markerObserver) this._markerObserver.disconnect();
+        this._markerRoot = container;
+        this.invalidateMarkerPositions();
+        this._markerObserver = new MutationObserver((records) => this._noteMarkerMutations(records));
+        this._markerObserver.observe(container, { childList: true });
+    },
+
+    _noteMarkerMutations(records) {
+        for (let r = 0; r < records.length; r++) {
+            const record = records[r];
+            if (this._nodesHoldMarker(record.addedNodes) || this._nodesHoldMarker(record.removedNodes)) {
+                this.invalidateMarkerPositions();
+                return;
+            }
+        }
+    },
+
+    _nodesHoldMarker(nodes) {
+        for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            if (node.nodeType === 1 && (node.matches('.pin-marker') || node.querySelector('.pin-marker'))) return true;
+        }
+        return false;
     },
 
     _ensureMarkerPos(container) {
-        const markers = container.querySelectorAll('.pin-marker');
-        if (this._markerPos.size === markers.length &&
-            this._markerCacheHead === markers[0] &&
-            this._markerCacheTail === markers[markers.length - 1]) {
-            return this._markerPos;
+        this._watchMarkers(container);
+        this._noteMarkerMutations(this._markerObserver.takeRecords());
+
+        if (this._markerEls === null) {
+            this._markerEls = container.querySelectorAll('.pin-marker');
+            this._markerPos.clear();
         }
+
+        const markers = this._markerEls;
+        if (this._markerPos.size === markers.length) return this._markerPos;
 
         this._markerPos.clear();
 
         const scrollTop = container.scrollTop;
         const fresh = new Map();
-        this._markerCacheHead = markers[0] ?? null;
-        this._markerCacheTail = markers[markers.length - 1] ?? null;
 
         for (const marker of markers) {
             const turnEl = marker.nextElementSibling;

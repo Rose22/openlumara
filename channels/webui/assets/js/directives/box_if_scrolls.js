@@ -3,8 +3,16 @@
  * stay plain text and only scrollable ones get the soft background.
  */
 function boxIfScrolls(el) {
-  const check = () => {
+  let frame = null;
+
+  const measure = () => {
+    frame = null;
     el.classList.toggle('boxed', el.scrollHeight > el.clientHeight + 1);
+  };
+
+  // a burst of mutations shares one frame, so it costs one layout read
+  const check = () => {
+    if (frame === null) frame = requestAnimationFrame(measure);
   };
 
   const ro = new ResizeObserver(check);
@@ -18,5 +26,7 @@ function boxIfScrolls(el) {
   return () => {
     ro.disconnect();
     mo.disconnect();
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
   };
 }
