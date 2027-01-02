@@ -163,13 +163,15 @@ function autoScroll(el) {
     startPump();
   });
 
-  el.addEventListener('load', () => {
+  const onLoad = () => {
     dirty = true;
     if (!isAtBottom) return;
     if (pumpRaf !== null) return;
 
     startPump();
-  }, true);
+  };
+
+  el.addEventListener('load', onLoad, true);
 
   observer.observe(el, { childList: true, subtree: true });
   window.addEventListener('resize', onResize, { passive: true });
@@ -180,6 +182,7 @@ function autoScroll(el) {
     el.removeEventListener('wheel', onWheel);
     el.removeEventListener('touchstart', onTouchStart);
     el.removeEventListener('touchmove', onTouchMove);
+    el.removeEventListener('load', onLoad, true);
     window.removeEventListener('resize', onResize);
     observer.disconnect();
     if (el._autoScrollFollow) delete el._autoScrollFollow;

@@ -190,6 +190,8 @@ function renderMarkdownFor(message, live, raw) {
     const content = message.content || '';
 
     if (!live) {
+        _liveSplitCache.delete(message);
+
         const cached = _mdCache.get(message);
         if (cached && cached.source === content && Boolean(raw) === Boolean(cached.raw)) return cached.html;
     }

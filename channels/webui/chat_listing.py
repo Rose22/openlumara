@@ -192,7 +192,7 @@ def latest_snippet(chat_obj, limit=140):
     except Exception:
         return ""
 
-    for turn in reversed(list(turns)):
+    for turn in reversed(turns):
         for message in reversed(turn.get("messages") or []):
             if message.get("role") == "tool":
                 continue

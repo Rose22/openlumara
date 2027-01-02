@@ -262,12 +262,18 @@ class Webui(core.channel.Channel, ui_extensions.UiExtensionsMixin):
         """SHA-256 over username+password mixed with the per-install session
         secret, embedded in the session and checked on every request/ws:
         changing credentials kills all previously issued sessions instantly."""
-        creds = "|".join((
+        source = (
             self.session_secret_value,
             str(self.config.get("username") or ""),
             str(self.config.get("password") or ""),
-        ))
-        return hashlib.sha256(f"webui-creds|{creds}".encode("utf-8")).hexdigest()
+        )
+        cached = getattr(self, "_credentials_fp_cache", None)
+        if cached is not None and cached[0] == source:
+            return cached[1]
+
+        fingerprint = hashlib.sha256(f"webui-creds|{source[0]}|{source[1]}|{source[2]}".encode("utf-8")).hexdigest()
+        self._credentials_fp_cache = (source, fingerprint)
+        return fingerprint
 
     async def _verify_credentials(self, username: str, password: str) -> bool:
         """timing-safe comparison; either expected credential empty always fails,

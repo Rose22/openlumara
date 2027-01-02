@@ -307,6 +307,9 @@ class WebSocketManager:
         """fire-and-forget broadcast for sync callers. the task is kept in
         _bg_tasks so the event loop holds a strong reference until it
         finishes, then it is discarded - no untracked task leaks"""
+        if not self.active_connections:
+            return
+
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -328,6 +331,9 @@ class WebSocketManager:
         client: on the token stream that was a full dumps pass per client
         per token. the dumps stays inside the broadcast so a non-serializable
         field degrades to a sanitized copy instead of killing the stream."""
+        if not self.active_connections:
+            return
+
         try:
             payload = json.dumps(message)
         except TypeError:

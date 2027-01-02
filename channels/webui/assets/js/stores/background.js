@@ -6,15 +6,43 @@ BACKGROUND_STORE = {
     dataUrl: null,
 
     _db: null,
+    _blob: null,
+    _objectUrl: null,
 
     async init() {
         try {
             this._db = await this._openDb();
-            this.dataUrl = await this._idb('readonly') || null;
+            const stored = await this._idb('readonly');
+            if (stored instanceof Blob) {
+                this._adoptBlob(stored);
+            } else if (typeof stored === 'string' && stored.startsWith('data:')) {
+                const blob = this._dataUrlToBlob(stored);
+                this._adoptBlob(blob);
+                this._idb('readwrite', blob)
+                    .catch(e => console.warn('Failed to migrate background image:', e));
+            } else {
+                this.dataUrl = null;
+            }
         } catch (e) {
             console.warn('Background image storage unavailable:', e);
         }
         this.apply();
+    },
+
+    _adoptBlob(blob) {
+        if (this._objectUrl) URL.revokeObjectURL(this._objectUrl);
+        this._blob = blob;
+        this._objectUrl = URL.createObjectURL(blob);
+        this.dataUrl = this._objectUrl;
+    },
+
+    _dataUrlToBlob(dataUrl) {
+        const comma = dataUrl.indexOf(',');
+        const mime = (dataUrl.slice(0, comma).match(/:(.*?);/) || [])[1] || 'image/png';
+        const bin = atob(dataUrl.slice(comma + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
     },
 
     apply() {
@@ -48,8 +76,11 @@ BACKGROUND_STORE = {
             this._bgAppliedUrl = this.dataUrl;
             layer.style.backgroundImage = `url("${this.dataUrl}")`;
         }
-        layer.style.filter = `brightness(${this.brightness / 100}) blur(${this.blur}px)`;
-        layer.style.inset = (this.blur * -3) + 'px';
+        const filters = [];
+        if (this.brightness !== 100) filters.push(`brightness(${this.brightness / 100})`);
+        if (this.blur > 0) filters.push(`blur(${this.blur}px)`);
+        layer.style.filter = filters.length ? filters.join(' ') : 'none';
+        layer.style.inset = this.blur > 0 ? (this.blur * -3) + 'px' : '0';
     },
 
     toggle() {
@@ -93,19 +124,18 @@ BACKGROUND_STORE = {
             return;
         }
 
-        const reader = new FileReader();
-        reader.onload = () => {
-            this.dataUrl = reader.result;
-            this.enabled = true;
-            localStorage.setItem('bgImageEnabled', 'true');
-            this.apply();
-            this._idb('readwrite', this.dataUrl)
-                .catch(e => console.warn('Failed to persist background image:', e));
-        };
-        reader.readAsDataURL(file);
+        this._adoptBlob(file);
+        this.enabled = true;
+        localStorage.setItem('bgImageEnabled', 'true');
+        this.apply();
+        this._idb('readwrite', file)
+            .catch(e => console.warn('Failed to persist background image:', e));
     },
 
     clear() {
+        if (this._objectUrl) URL.revokeObjectURL(this._objectUrl);
+        this._objectUrl = null;
+        this._blob = null;
         this.dataUrl = null;
         this.enabled = false;
         localStorage.setItem('bgImageEnabled', 'false');

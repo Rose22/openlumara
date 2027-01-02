@@ -64,6 +64,8 @@ async function initializeOpenLumara() {
 
     Alpine.directive('long-press', (el, modifiers, { cleanup }) => cleanup(longPressBind(el)));
 
+    Alpine.directive('peek-scroller', (el, modifiers, { cleanup }) => cleanup(window.initPeekScroller(el)));
+
     Alpine.directive('cmd-icon', (el, { expression }, { evaluate }) => {
         el.replaceChildren();
 

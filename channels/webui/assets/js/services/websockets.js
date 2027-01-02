@@ -17,6 +17,21 @@ let streamFinalizing = false;
 async function connectWebSocket() {
     wsReconnecting = false;
 
+    if (window.socket) {
+        clearInterval(wsHeartbeatTimer);
+        wsHeartbeatTimer = null;
+        const stale = wsSocket;
+        wsSocket = null;
+        window.socket = null;
+        if (stale) {
+            stale.onopen = null;
+            stale.onmessage = null;
+            stale.onclose = null;
+            stale.onerror = null;
+            try { stale.close(); } catch (e) {}
+        }
+    }
+
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const token = window.apiToken || '';
     const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';

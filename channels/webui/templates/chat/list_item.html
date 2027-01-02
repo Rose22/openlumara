@@ -141,19 +141,19 @@
             x-data="streamCardData(chat.id)">
             <span class="item-stream-text stream-muted stream-peek-icon" x-show="thinking()">
                 {% include 'svg/brain.svg' %}
-                <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
+                <span class="stream-peek-scroll" x-peek-scroller>
                     <span x-fade-text="reasoningPeekLine() || 'thinking..'"></span>
                 </span>
             </span>
             <span class="item-stream-text stream-peek-icon" x-show="toolBusy()">
                 {% include 'svg/wrench.svg' %}
-                <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
+                <span class="stream-peek-scroll" x-peek-scroller>
                     <span x-fade-text="toolLabel()"></span>
                 </span>
             </span>
             <span class="item-stream-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
                 {% include 'svg/pencil.svg' %}
-                <span class="stream-peek-scroll" x-init="initPeekScroller($el)">
+                <span class="stream-peek-scroll" x-peek-scroller>
                     <span x-fade-text="peekLine()"></span>
                 </span>
             </span>

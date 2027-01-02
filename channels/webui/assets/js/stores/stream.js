@@ -175,7 +175,7 @@ function peekVisibilityData(chatId) {
 window.PEEK_SCROLL_DAMP ??= 0.35;
 
 window.initPeekScroller = function (el) {
-    if (el._peekScroller) el._peekScroller.disconnect();
+    if (typeof el._peekScroller === 'function') el._peekScroller();
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let pumpRaf = null;
@@ -231,7 +231,15 @@ window.initPeekScroller = function (el) {
 
     const observer = new MutationObserver(startPump);
     observer.observe(el, { childList: true, characterData: true, subtree: true });
-    el._peekScroller = observer;
+
+    const stop = () => {
+        stopPump();
+        observer.disconnect();
+        el._peekScroller = null;
+    };
+    el._peekScroller = stop;
 
     if (el.clientWidth > 0) el.scrollLeft = el.scrollWidth;
+
+    return stop;
 };

@@ -990,6 +990,17 @@ CHAT_STORE = {
         }
     },
 
+    pruneStaggerSeen() {
+        const keep = new Set();
+        for (const group of this.dayGroups) {
+            for (const c of (group.chats ?? [])) keep.add(c.id);
+        }
+        for (const c of (this.customChats ?? [])) keep.add(c.id);
+        for (const id of this.staggerSeenChats) {
+            if (!keep.has(id)) this.staggerSeenChats.delete(id);
+        }
+    },
+
     clearTurnEntryStagger() {
         _turnStaggerGeneration += 1;
         if (_turnStaggerTimer !== null) {
@@ -1600,6 +1611,8 @@ CHAT_STORE = {
         );
 
         await this.loadCustomChats();
+
+        this.pruneStaggerSeen();
 
         if (scroller) {
             scroller.scrollTop = keepScroll;
