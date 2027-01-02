@@ -194,6 +194,9 @@ UI_STORE = {
         this._pumpNeedsInit = true;
 
         if (this._pumpRaf === null) {
+            // scroll anchoring may have just lowered scrollTop, its scroll event still
+            // pending: without a fresh baseline that event reads as the user going up
+            this._pumpPrevTop = el.scrollTop;
             // bind the driver once: reusing it drops a closure alloc per hop
             if (this._pumpTick === null) this._pumpTick = (t) => this._pumpStep(t);
             // seed with current time: the first hop must see a frame-sized dt

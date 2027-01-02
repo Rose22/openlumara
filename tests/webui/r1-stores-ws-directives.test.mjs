@@ -152,6 +152,7 @@ function loadPump(scrollTop) {
         el,
         // the browser moves the element and then fires scroll, before the next frame's callbacks
         userScrollTo(top) { el.scrollTop = top; listeners.scroll?.(); },
+        fireScroll() { listeners.scroll?.(); },
         runFrames(count) {
             for (let i = 0; i < count; i++) {
                 now += 1000 / 60;
@@ -200,6 +201,72 @@ test('ui pump: without a jump it still glides to the bottom', () => {
     runFrames(200);
     assert.equal(el.scrollTop, 4600);
     assert.equal(store._pumpRaf, null);
+});
+
+function settledPump() {
+    const pump = loadPump(4500);
+    pump.store._updateShouldScroll(pump.el);
+    pump.store._pumpScrollToBottom(pump.el);
+    pump.runFrames(200);
+    assert.equal(pump.el.scrollTop, 4600);
+    assert.equal(pump.store._pumpRaf, null);
+    return pump;
+}
+
+test('ui pump: scroll anchoring just before an idle start does not stop auto-follow', () => {
+    const lost = [];
+    for (const shrink of [100, 150, 200, 400, 600]) {
+        for (const grow of [200, 300, 400]) {
+            const { store, el, fireScroll, runFrames } = settledPump();
+
+            // one mutation: content above shrinks, anchoring follows it, content below grows
+            el.scrollHeight += grow - shrink;
+            el.scrollTop -= shrink;
+            store._pumpScrollToBottom(el);
+            fireScroll(); // the browser reports the anchoring move only now
+
+            const followed = store._pumpRaf !== null && store.shouldScroll;
+            runFrames(300);
+            const atBottom = el.scrollTop === el.scrollHeight - el.clientHeight;
+            if (!followed || !atBottom || !store.shouldScroll) lost.push(`-${shrink}/+${grow}`);
+        }
+    }
+    assert.deepEqual(lost, []);
+});
+
+test('ui pump: a single upward jump right after the pump arms still aborts it', () => {
+    for (const [name, top] of [['PageUp', 4250], ['Home', 0], ['scrollbar', 2000]]) {
+        const { store, el, userScrollTo, runFrames } = settledPump();
+        el.scrollHeight += 300;
+        store._pumpScrollToBottom(el);
+        userScrollTo(top);
+
+        assert.equal(store._pumpRaf, null, name);
+        assert.equal(store.shouldScroll, false, name);
+        runFrames(60);
+        assert.equal(el.scrollTop, top, name);
+    }
+});
+
+test('ui pump: calls during a glide read no layout', () => {
+    const { store, el, runFrames } = loadPump(1000);
+    store._pumpScrollToBottom(el);
+    runFrames(3);
+    assert.notEqual(store._pumpRaf, null);
+
+    const reads = [];
+    for (const key of ['scrollTop', 'scrollHeight', 'clientHeight']) {
+        let value = el[key];
+        Object.defineProperty(el, key, {
+            get() { reads.push(key); return value; },
+            set(next) { value = next; },
+        });
+    }
+    for (let i = 0; i < 20; i++) store._pumpScrollToBottom(el);
+    assert.deepEqual(reads, []);
+
+    runFrames(1);
+    assert.ok(reads.includes('scrollHeight'), 'the next frame does the measuring');
 });
 
 // -- websockets.js: reload rule, stale sockets, sidebar refresh on reconnect --

@@ -273,13 +273,14 @@ function loadUi() {
     return { sb, store: sb.UI_STORE };
 }
 
-test('ui pump: starting a pump does no synchronous layout reads', () => {
+test('ui pump: only the idle start reads scrollTop, and nothing reads heights before the frame', () => {
     const { store } = loadUi();
     const el = new FakeEl(5000, 400, 0);
     store._pumpScrollToBottom(el);
-    assert.equal(el.reads.scrollHeight, 0);
-    assert.equal(el.reads.scrollTop, 0);
-    assert.equal(el.reads.clientHeight, 0);
+    assert.deepEqual(el.reads, { scrollTop: 1, scrollHeight: 0, clientHeight: 0 });
+
+    for (let i = 0; i < 10; i++) store._pumpScrollToBottom(el);
+    assert.deepEqual(el.reads, { scrollTop: 1, scrollHeight: 0, clientHeight: 0 });
 });
 
 test('ui pump: first frame seeds from its own reads and reaches the bottom', () => {
