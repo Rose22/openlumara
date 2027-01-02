@@ -50,6 +50,7 @@ function loadWebsockets({ logs = [], reloads = { count: 0 } } = {}) {
         setInterval,
         clearInterval,
         matchMedia: () => ({}),
+        addEventListener() {},
         Alpine: { store: (name) => stores[name] },
     };
     ctx.window = ctx;
