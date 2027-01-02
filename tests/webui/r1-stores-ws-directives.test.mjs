@@ -141,6 +141,7 @@ function loadPump(scrollTop) {
     });
     const listeners = {};
     const el = {
+        style: {},
         scrollTop,
         scrollHeight: 5000,
         clientHeight: 400,
@@ -279,6 +280,28 @@ function glidingPump() {
     assert.ok(pump.el.scrollTop < 4000);
     return pump;
 }
+
+test('ui pump: scroll anchoring mid-glide does not stop auto-follow while tokens arrive', () => {
+    const lost = [];
+    for (const shrink of [100, 150, 200, 400, 600]) {
+        for (const grow of [200, 300, 400, 700]) {
+            const { store, el, fireScroll, runFrames } = glidingPump();
+
+            // one mutation: content above shrinks, anchoring follows it, content below grows
+            store.scrollToBottom(); // runs before Alpine flushes the token into the DOM
+            el.scrollHeight += Math.max(grow - shrink, 0);
+            if (el.style.overflowAnchor !== 'none') el.scrollTop -= shrink;
+            fireScroll(); // the browser reports the anchoring move only now
+
+            const followed = store._pumpRaf !== null && store.shouldScroll;
+            runFrames(300);
+            const atBottom = el.scrollTop === el.scrollHeight - el.clientHeight;
+            assert.equal(el.style.overflowAnchor, '', 'anchoring is back once the pump stops');
+            if (!followed || !atBottom || !store.shouldScroll) lost.push(`-${shrink}/+${grow}`);
+        }
+    }
+    assert.deepEqual(lost, []);
+});
 
 test('ui pump: a jump up mid-glide still aborts during a 5 ms token stream', () => {
     for (const [name, distance] of [['ArrowUp', 40], ['PageUp', 350], ['scrollbar', 800], ['Home', Infinity]]) {

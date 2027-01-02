@@ -11,6 +11,7 @@ function loadUiStore() {
 
     const makeEl = (id) => ({
         id,
+        style: {},
         scrollTop: 0,
         scrollHeight: 1000,
         clientHeight: 400,

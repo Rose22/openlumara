@@ -255,6 +255,7 @@ class FakeEl {
         this.reads = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
         this.writes = [];
         this.isConnected = true;
+        this.style = {};
     }
     get scrollTop() { this.reads.scrollTop++; return this._top; }
     get scrollHeight() { this.reads.scrollHeight++; return this._sh; }

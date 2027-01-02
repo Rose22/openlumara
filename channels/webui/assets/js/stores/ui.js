@@ -59,6 +59,7 @@ UI_STORE = {
     _stopPump() {
         if (this._pumpRaf !== null) cancelAnimationFrame(this._pumpRaf);
         this._pumpRaf = null;
+        if (this._pumpEl) this._pumpEl.style.overflowAnchor = '';
         this._pumpEl = null;
         this._suppressScroll = false;
     },
@@ -197,6 +198,9 @@ UI_STORE = {
             // scroll anchoring may have just lowered scrollTop, its scroll event still
             // pending: without a fresh baseline that event reads as the user going up
             this._pumpPrevTop = el.scrollTop;
+            // the pump owns the position until it stops: anchoring mid-glide would move
+            // scrollTop up under it, which the scroll listener can't tell from the user
+            el.style.overflowAnchor = 'none';
             // the height of a previous, taller chat would make the scroll listener
             // dismiss a jump up before the first hop as a shrink
             this._pumpPrevHeight = 0;
