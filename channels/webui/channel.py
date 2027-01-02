@@ -522,8 +522,6 @@ Edit the config file for this, or use /config
 
         try:
             async for event in grouped_events():
-                payload = utils.serialize_for_json(event)
-
                 if event.get("type") == "token":
                     # nested streams render purely via tagged step events: never
                     # forward raw tokens or drive root state/pill from a nested lane
@@ -558,7 +556,7 @@ Edit the config file for this, or use /config
                             # user_message_confirmed before the message is even
                             # in the store
                             await self.websocket_manager.set_stream_state("message_sending", chat_id)
-                            pending_payload = payload.get("content") or {}
+                            pending_payload = event.get("content") or {}
                             await self.websocket_manager.broadcast({
                                 "type": "user_message_pending",
                                 "chat_id": chat_id,
@@ -631,7 +629,9 @@ Edit the config file for this, or use /config
                                     self.log(self.name, f"error sending context size: {core.detail_error(e)}")
 
                 elif event.get("type") == "step":
-                    step = payload.get("content")
+                    # copied: the replay buffer keeps this object and later deltas
+                    # write into it, so it must not alias the producer's dict
+                    step = utils.serialize_for_json(event.get("content"))
                     if step is None:
                         continue
 
@@ -652,7 +652,7 @@ Edit the config file for this, or use /config
                     })
 
                 elif event.get("type") == "final":
-                    messages = payload.get("content") or []
+                    messages = utils.serialize_for_json(event.get("content")) or []
                     self.websocket_manager.record_final_snapshot(stream_id, messages)
 
                     # a provisional final with content means the model is
@@ -674,7 +674,7 @@ Edit the config file for this, or use /config
                     })
 
                 elif event.get("type") == "step_delta":
-                    delta = payload.get("content")
+                    delta = event.get("content")
                     if delta is None:
                         continue
 
@@ -687,7 +687,7 @@ Edit the config file for this, or use /config
                     })
 
                 elif event.get("type") == "final_delta":
-                    delta = payload.get("content")
+                    delta = event.get("content")
                     if delta is None:
                         continue
 

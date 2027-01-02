@@ -88,6 +88,7 @@ class WebSocketManager:
             "parent": parent,
             "attach_step": attach_step,
             "chat_id": chat_id,
+            "pending": {},
         }
         stack.append(stream_id)
         return stream_id, parent, attach_step
@@ -115,40 +116,72 @@ class WebSocketManager:
 
     def _buffer(self, stream_id):
         return self.streams.setdefault(
-            stream_id, {"steps": {}, "final": [], "parent": None, "attach_step": 0}
+            stream_id, {"steps": {}, "final": [], "parent": None, "attach_step": 0, "pending": {}}
         )
 
     def record_step_snapshot(self, stream_id, step: dict):
         """track the newest snapshot of one streaming step (upsert by number)"""
-        self._buffer(stream_id)["steps"][step.get("step")] = step
+        buf = self._buffer(stream_id)
+        self._flush(buf)
+        buf["steps"][step.get("step")] = step
 
     def record_final_snapshot(self, stream_id, messages: list):
         """track the newest final-bubble snapshot"""
-        self._buffer(stream_id)["final"] = messages
+        buf = self._buffer(stream_id)
+        self._flush(buf)
+        buf["final"] = messages
+
+    def _queue_text(self, buf, key, text):
+        """queue one streamed text append for the stored snapshot it targets.
+
+        appends are joined by _flush rather than written into the stored
+        string on every token: rewriting the string copies all of it each
+        time, which made a long reply quadratic to stream"""
+        if not isinstance(text, str):
+            # fail on the delta that carried it, as a direct str + would
+            raise TypeError(f"streamed text must be a str, got {type(text).__name__}")
+        buf["pending"].setdefault(key, []).append(text)
+
+    def _flush(self, buf):
+        """join the queued appends into the stored snapshots. runs before a
+        snapshot is replaced and before a replay reads the snapshots"""
+        for key, chunks in buf["pending"].items():
+            text = "".join(chunks)
+            if key[0] == "final":
+                last = buf["final"][-1]
+                last["content"] = (last.get("content") or "") + text
+            elif key[0] == "reasoning":
+                step = buf["steps"][key[1]]
+                step["reasoning_content"] = (step.get("reasoning_content") or "") + text
+            else:  # ("tool", step number, tool id)
+                step = buf["steps"][key[1]]
+                tool = next(t for t in step.get("tool_calls", []) if t.get("id") == key[2])
+                meta = tool.setdefault("_metadata", {})
+                meta["response"] = (meta.get("response") or "") + text
+        buf["pending"].clear()
 
     def apply_step_delta(self, stream_id, delta: dict):
         """fold a streaming append into the stored step snapshot, so a
         mid-stream reconnect replay stays current between checkpoints"""
-        step = self._buffer(stream_id)["steps"].get(delta.get("step"))
+        buf = self._buffer(stream_id)
+        step_num = delta.get("step")
+        step = buf["steps"].get(step_num)
         if step is None:
             return
 
         for append in delta.get("append", []):
             if append.get("field") == "reasoning_content":
-                step["reasoning_content"] = (step.get("reasoning_content") or "") + append["text"]
+                self._queue_text(buf, ("reasoning", step_num), append["text"])
             elif append.get("field") == "tool_response":
-                for tool in step.get("tool_calls", []):
-                    if tool.get("id") == append.get("id"):
-                        meta = tool.setdefault("_metadata", {})
-                        meta["response"] = (meta.get("response") or "") + append["text"]
-                        break
+                tool_id = append.get("id")
+                if any(tool.get("id") == tool_id for tool in step.get("tool_calls", [])):
+                    self._queue_text(buf, ("tool", step_num, tool_id), append["text"])
 
     def apply_final_delta(self, stream_id, delta: dict):
-        final = self._buffer(stream_id)["final"]
-        if not final:
+        buf = self._buffer(stream_id)
+        if not buf["final"]:
             return
-        last = final[-1]
-        last["content"] = (last.get("content") or "") + delta["text"]
+        self._queue_text(buf, ("final",), delta["text"])
 
     async def push_context_update(self, chat_id, connection=None, size=None):
         if chat_id is None:
@@ -253,11 +286,13 @@ class WebSocketManager:
 
             lane = self._lane_for_buffer(stream_id, buf)
             for step_num in sorted(buf["steps"]):
+                self._flush(buf)
                 await websocket.send_json({
                     "type": "turn_step",
                     "step": buf["steps"][step_num],
                     **lane,
                 })
+            self._flush(buf)
             await websocket.send_json({
                 "type": "turn_final",
                 "messages": buf["final"],
