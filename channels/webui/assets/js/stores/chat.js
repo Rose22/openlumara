@@ -943,7 +943,8 @@ CHAT_STORE = {
     async _fillOlderWhileIntersecting() {
         // one fill loop at a time: each intersect enter would otherwise start another
         if (this._fillingOlder) return;
-        const run = {};
+        // a Symbol, because Alpine hands plain objects back wrapped in a Proxy that never === the original
+        const run = Symbol('fill');
         this._fillingOlder = run;
         try {
             // resetWindow() clears _fillingOlder, which retires this loop

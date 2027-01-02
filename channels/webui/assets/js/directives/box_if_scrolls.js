@@ -6,6 +6,7 @@ function boxIfScrolls(el) {
   let frame = null;
 
   const measure = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     el.classList.toggle('boxed', el.scrollHeight > el.clientHeight + 1);
   };
@@ -15,7 +16,8 @@ function boxIfScrolls(el) {
     if (frame === null) frame = requestAnimationFrame(measure);
   };
 
-  const ro = new ResizeObserver(check);
+  // runs after layout and before paint: measuring here costs nothing and boxes without a one-frame flash
+  const ro = new ResizeObserver(measure);
   ro.observe(el);
 
   const mo = new MutationObserver(check);

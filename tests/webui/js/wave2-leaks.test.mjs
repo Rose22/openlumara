@@ -234,9 +234,24 @@ function fakeBlock() {
     };
 }
 
+// the page only ever sees the store through Alpine's proxy, so wrap it with the shipped build
+function alpineReactive(target) {
+    const ctx = createContext({
+        queueMicrotask() {}, // drops the DOM walk alpine queues at load
+        addEventListener() {},
+        document: { createElement: () => ({}), addEventListener() {} },
+        MutationObserver: class {},
+        Element: class {},
+        ShadowRoot: class {},
+    });
+    ctx.window = ctx;
+    runFile(ctx, 'channels/webui/assets/js/libs/alpine.min.js');
+    return ctx.Alpine.reactive(target);
+}
+
 test('chat store: overlapping intersect entries run one older-fill loop, not one each', async () => {
     const clock = makeClock();
-    const { store } = makeChatStore(clock);
+    const store = alpineReactive(makeChatStore(clock).store);
     store.invalidateMarkerPositions = () => {};
     let inFlight = 0;
     let maxInFlight = 0;
@@ -272,7 +287,7 @@ test('chat store: resetWindow drops the previous chat\'s stagger refs and retire
     store.staggerTurnEntry('chat-a', 'chat-b', true);
     assert.ok(oldBlocks.every((b) => b.classList.contains('turn-load-in')));
 
-    store._fillingOlder = {};
+    store._fillingOlder = Symbol('fill');
     store.resetWindow();
     assert.ok(
         oldBlocks.every((b) => !b.classList.contains('turn-load-in')),

@@ -96,7 +96,9 @@ THEME_STORE = {
 
         if (!(finalTheme && '--button-text' in finalTheme)) {
             // the theme's --button-bg wins over base.json's, same as the cascade
-            const buttonBg = [...baseGroups, finalTheme].map(group => group?.['--button-bg']).filter(Boolean).pop();
+            let buttonBg = [...baseGroups, finalTheme].map(group => group?.['--button-bg']).filter(Boolean).pop();
+            // only custom themes use var() here; resolving it costs a style recalc
+            if (buttonBg?.includes('var(')) buttonBg = getComputedStyle(root).getPropertyValue('--button-bg').trim();
             const label = this.buttonLabel(buttonBg);
             if (label) root.style.setProperty('--button-text', label);
         }

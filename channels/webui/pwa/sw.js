@@ -10,6 +10,8 @@
    so this worker never needs a version bump. */
 
 var IMMUTABLE_PREFIXES = ['/assets/fonts/', '/assets/js/libs/katex/fonts/'];
+// fonts.css lives beside the font files and is not immutable
+var FONT_FILE = /\.(woff2?|ttf|otf)$/i;
 
 self.addEventListener('install', function () {
     // take over immediately; no waiting for every tab to close
@@ -43,6 +45,7 @@ self.addEventListener('fetch', function (event) {
     // breaks opaque responses
     if (url.origin !== self.location.origin) return;
     // no respondWith: the browser fetches these with its normal HTTP cache
-    if (url.searchParams.has('v') || IMMUTABLE_PREFIXES.some((p) => url.pathname.startsWith(p))) return;
+    if (url.searchParams.has('v')) return;
+    if (FONT_FILE.test(url.pathname) && IMMUTABLE_PREFIXES.some((p) => url.pathname.startsWith(p))) return;
     event.respondWith(fetch(req, { cache: 'no-cache' }));
 });

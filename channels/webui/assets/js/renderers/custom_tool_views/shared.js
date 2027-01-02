@@ -1,7 +1,7 @@
 // -- AI GENERATED CODE (qwen3.8-flash-next) :: (2026-10-25) harness:openlumara status:reviewed
 // shared machinery for custom tool views: streaming render memo, highlight/
 // line helpers, shared error text. per-VIEW files live with their owning
-// module and load in the module-scripts bundle after these core files, so
+// module and load as separate script tags after the core bundle, so
 // helper globals always resolve before any view renders.
 
 // -- streaming render memo ----------------------------------------------------

@@ -47,8 +47,11 @@ UI_STORE = {
     _pumpNeedsInit: false,
 
     _updateShouldScroll(el) {
-        const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+        const top = el.scrollTop;
+        const distFromBottom = el.scrollHeight - top - el.clientHeight;
         this.shouldScroll = distFromBottom < this.scrollThreshold;
+        // baseline for the pump's scroll listener, which tracks the position itself once bound
+        if (!_interruptBound.has(el)) this._pumpPrevTop = top;
 
         this.showScrollButton = distFromBottom > Math.max(el.clientHeight * 0.75, 400);
     },
@@ -75,10 +78,9 @@ UI_STORE = {
             this._pumpDirty = false;
         }
 
-        // first hop after a start: seed prev-top/height from this frame's reads,
+        // first hop after a start: seed prev-height from this frame's read,
         // so the start itself never forces a layout
         if (this._pumpNeedsInit) {
-            this._pumpPrevTop = el.scrollTop;
             this._pumpPrevHeight = this._pumpScrollH;
             this._pumpNeedsInit = false;
         }
@@ -165,12 +167,11 @@ UI_STORE = {
             }, { passive: true });
 
             el.addEventListener('scroll', () => {
-                if (this._pumpRaf === null) return;
+                // tracked while idle too, so a jump up between a pump start and its first hop is seen
                 const top = el.scrollTop;
-                // prev-top is not seeded until the first hop runs
-                const wentUp = !this._pumpNeedsInit && top < this._pumpPrevTop - 1;
+                const wentUp = top < this._pumpPrevTop - 1;
                 this._pumpPrevTop = top;
-                if (!wentUp) return;
+                if (this._pumpRaf === null || !wentUp) return;
                 if (el.scrollHeight < this._pumpPrevHeight) return;
                 this._stopPump();
                 this._updateShouldScroll(el);

@@ -19,9 +19,11 @@ function sharedPromptObserver(root) {
 }
 
 // a '.pin-marker' mounting or unmounting changes the chat store's cached marker list,
-// and #messages is not observed deeply, so the store is told directly
+// and #messages is not observed deeply, so the store is told directly. raw, because
+// this runs inside the mounting x-if/x-for effect, which would subscribe to _markerPos
 function invalidateChatMarkers() {
-    window.Alpine?.store?.('chat')?.invalidateMarkerPositions?.();
+    const chat = window.Alpine?.store?.('chat');
+    if (chat) (window.Alpine.raw ? window.Alpine.raw(chat) : chat).invalidateMarkerPositions?.();
 }
 
 function promptMarker(el, evaluate) {

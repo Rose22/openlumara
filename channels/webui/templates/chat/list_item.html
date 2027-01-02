@@ -54,7 +54,7 @@
             <template x-if="renaming">
                 <div class="rename-container">
                     <input
-                        x-init="$el.focus(); $el.select()"
+                        x-init="$nextTick(() => { $el.focus(); $el.select(); })"
                         type="text"
                         x-model="renameValue"
                         @keydown.enter="if (renameValue.trim()) { $store.chat.renameChat(chat.id, renameValue.trim()); } renaming = false; renameValue = ''"

@@ -234,7 +234,7 @@
                                 <span class="sm-title" x-text="chat.title || chat.id"></span>
                             </template>
                             <template x-if="renaming">
-                                <input class="rename-input" x-init="$el.focus(); $el.select()" type="text"
+                                <input class="rename-input" x-init="$nextTick(() => { $el.focus(); $el.select(); })" type="text"
                                     x-model="renameValue" @click.stop
                                     @keydown.enter="if (renameValue.trim()) { $store.chat.renameChat(chat.id, renameValue.trim()); } renaming = false; renameValue = ''"
                                     @keydown.escape="renaming = false; renameValue = ''"

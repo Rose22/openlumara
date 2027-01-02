@@ -60,7 +60,7 @@
                  :class="{
                      'prompt-pinned': $store.chat.pinnedTurnIndex === turnIndex,
                      'is-editing': turn.role === 'user' && $store.chat.editingMessageIndex === turn.first_message_index
-                 }" 
+                 }"
                  :style="($store.chat.pinnedTurnIndex === turnIndex || $store.chat.releasingTurnIndex === turnIndex) ? 'min-height: ' + $store.chat.pinnedPromptHeight + 'px' : ''">
 
             <!-- user turn (always one message) -->

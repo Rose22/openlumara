@@ -122,7 +122,7 @@
             <!-- reasoning gets the thought bubble, like a mini Thoughts
                  block inside the step -->
             <div class="reasoning-row" {% if combined_stream %}x-show="step.reasoning_content && !thinkingHidden"{% else %}x-show="step.reasoning_content"{% endif %}>
-                <div class="reasoning-text" x-fade-text="step.reasoning_content" x-auto-scroll></div>
+                <div class="reasoning-text" x-auto-scroll x-fade-text="step.reasoning_content"></div>
             </div>
             {% set toolcard_in_step = True %}
             {% include 'chat/toolcalls.html' %}

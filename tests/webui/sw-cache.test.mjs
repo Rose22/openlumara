@@ -63,6 +63,20 @@ test('immutable font files are left to the HTTP cache', () => {
     assert.equal(dispatch(`${ORIGIN}/assets/js/libs/katex/fonts/KaTeX_Main-Regular.woff2`), null);
 });
 
+test('the stylesheet beside the font files is still force-revalidated', async () => {
+    const { dispatch, fetches } = loadServiceWorker();
+
+    assert.equal(await dispatch(`${ORIGIN}/assets/fonts/fonts.css`), 'network');
+    assert.deepEqual(fetches.map((f) => f.init.cache), ['no-cache']);
+});
+
+test('a font file outside the immutable folders is still force-revalidated', async () => {
+    const { dispatch, fetches } = loadServiceWorker();
+
+    assert.equal(await dispatch(`${ORIGIN}/ext-assets/theme/custom.woff2`), 'network');
+    assert.deepEqual(fetches.map((f) => f.init.cache), ['no-cache']);
+});
+
 test('cross-origin and non-GET requests are never intercepted', () => {
     const { dispatch } = loadServiceWorker();
 

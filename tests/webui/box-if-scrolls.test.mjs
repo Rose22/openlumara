@@ -84,6 +84,19 @@ test('a burst of 20 mutations costs one frame and one layout read', () => {
     assert.equal(el.classList.contains('boxed'), true);
 });
 
+test('a resize is measured at once and replaces the frame that was pending', () => {
+    const { boxIfScrolls, observers, frames } = loadBoxIfScrolls();
+    const el = fakeElement({ scrollHeight: 120, clientHeight: 60 });
+
+    boxIfScrolls(el);
+    assert.equal(frames.size, 1);
+    observers.find((o) => o.kind === 'resize').callback([]);
+
+    assert.equal(el.classList.contains('boxed'), true, 'boxed in the same frame, before paint');
+    assert.equal(frames.size, 0, 'the pending frame would only measure again');
+    assert.equal(el.layoutReads, 1);
+});
+
 test('content that fits is not boxed', () => {
     const { boxIfScrolls, flushFrames } = loadBoxIfScrolls();
     const el = fakeElement({ scrollHeight: 60, clientHeight: 60 });

@@ -1203,7 +1203,9 @@ const CODER_PANEL = {
         // an overlapping or repeat mount must not orphan the live instance or its theme listener
         if (CODER_CM) {
             const oldWrapper = CODER_CM.getWrapperElement();
+            const pendingMarks = CODER_DIFF.spec;
             this.destroyEditor();
+            CODER_DIFF.spec = pendingMarks; // destroyEditor wiped it; applyDiffMarks below still needs it
             oldWrapper.remove();
         }
 
