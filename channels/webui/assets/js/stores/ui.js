@@ -1,9 +1,11 @@
 const _interruptBound = new WeakSet();
 
 // support phones and portrait-view on tablets
+const _orientationPortrait = window.matchMedia('(orientation: portrait)');
+
 window.isMobileViewport = () =>
     window.innerWidth <= 768 ||
-    (window.matchMedia('(orientation: portrait)').matches && window.innerWidth <= 1024);
+    (_orientationPortrait.matches && window.innerWidth <= 1024);
 
 // pure JS lerp pump knobs; see directives/autoscroll.js for the full story
 window.AUTOSCROLL_DAMP ??= 0.1;

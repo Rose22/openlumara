@@ -69,8 +69,8 @@ KEYBOARD_STORE = {
 
         if (isTypingBinding(combo) && isEditableElement(e.target)) return null;
 
-        for (const [id, binding] of Object.entries(this.bindings)) {
-            if (binding && binding === combo) return id;
+        for (const id in this.bindings) {
+            if (this.bindings[id] === combo) return id;
         }
         return null;
     },
@@ -85,7 +85,13 @@ KEYBOARD_STORE = {
         }
 
         const previous = this.bindings[id] || '';
-        const owner = Object.keys(this.bindings).find(other => other !== id && this.bindings[other] === normalized);
+        let owner;
+        for (const other in this.bindings) {
+            if (other !== id && this.bindings[other] === normalized) {
+                owner = other;
+                break;
+            }
+        }
 
         this.bindings[id] = normalized;
 

@@ -10,6 +10,7 @@
    used by x-md and x-fade-text / x-fade-html (reasoning, tool args/results). */
 
 const TOKEN_FADE_DEFAULT_MS = 350;
+const _emptyBatches = Object.freeze([]);
 
 const _tokenFadePrefs = {
     enabled: true,
@@ -50,13 +51,15 @@ class TailFadeTimeline {
     record(len, now, fadeMsOverride) {
         const fadeMs = fadeMsOverride === undefined ? tokenFadeDuration() : fadeMsOverride;
         if (fadeMs <= 0) {
-            this.samples = [];
+            if (this.samples.length) this.samples.length = 0;
             this.lastLen = len;
-            return [];
+            return _emptyBatches;
         }
 
         // shrink (regenerate/edit/reparse): drop timeline so stale lengths can't make bogus batches
-        if (len < this.lastLen) this.samples = [];
+        if (len < this.lastLen) {
+            if (this.samples.length) this.samples.length = 0;
+        }
         this.lastLen = len;
 
         this.samples.push({ t: now, len });
@@ -85,30 +88,31 @@ class TailFadeTimeline {
     }
 }
 
+const _tailStack = [];
+
 function collectTailTextNodes(root, needChars) {
     const out = [];
     let collected = 0;
+    _tailStack.length = 0;
+    _tailStack.push(root);
 
-    const visit = (node) => {
-        if (collected >= needChars) return true;
+    while (_tailStack.length && collected < needChars) {
+        const node = _tailStack.pop();
 
         if (node.nodeType === Node.TEXT_NODE) {
             const parent = node.parentElement;
-            if (!parent || parent.closest('.copy-btn, .preview-btn') || parent.closest('.token-fade')) return false;
+            if (!parent || parent.closest('.copy-btn, .preview-btn') || parent.closest('.token-fade')) continue;
             out.push(node);
             collected += node.nodeValue.length;
-            return collected >= needChars;
+            continue;
         }
-        if (node.nodeType !== Node.ELEMENT_NODE) return false;
-        if (node.classList.contains('copy-btn') || node.classList.contains('preview-btn') || node.classList.contains('token-fade')) return false;
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.classList.contains('copy-btn') || node.classList.contains('preview-btn') || node.classList.contains('token-fade')) continue;
 
-        for (let i = node.childNodes.length - 1; i >= 0; i--) {
-            if (visit(node.childNodes[i])) return true;
-        }
-        return false;
-    };
+        const children = node.childNodes;
+        for (let i = 0; i < children.length; i++) _tailStack.push(children[i]);
+    }
 
-    visit(root);
     out.reverse();
     return out;
 }

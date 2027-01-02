@@ -2,12 +2,14 @@
     const root = document.documentElement;
     const originalAnimate = Element.prototype.animate;
     const storedSpeed = Number.parseFloat(localStorage.getItem('animationSpeed') || '0');
+    const initialSpeed = Number.isFinite(storedSpeed) ? Math.max(-2, Math.min(2, storedSpeed)) : 0;
     const state = {
         enabled: localStorage.getItem('animationsEnabled') !== 'false',
-        speed: Number.isFinite(storedSpeed) ? Math.max(-2, Math.min(2, storedSpeed)) : 0
+        speed: initialSpeed,
+        factor: Math.pow(2, initialSpeed)
     };
 
-    const factor = () => Math.pow(2, state.speed);
+    const factor = () => state.factor;
     const needsTuning = () => state.enabled && state.speed !== 0;
     const animations = () => typeof document.getAnimations === 'function' ? document.getAnimations() : [];
 
@@ -103,6 +105,7 @@
             const next = Number(value);
             if (! Number.isFinite(next)) return;
             state.speed = Math.max(-2, Math.min(2, next));
+            state.factor = Math.pow(2, state.speed);
             localStorage.setItem('animationSpeed', String(state.speed));
             apply();
         },

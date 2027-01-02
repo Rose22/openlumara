@@ -72,8 +72,10 @@ async function jumpToAdjacentTurn(direction) {
 
         const el = document.querySelector(`[data-turn-index="${target}"]`);
         if (el) {
-            document.querySelectorAll('.turn.kb-nav-target, .turn.kb-turn-highlight')
-                .forEach(e => e.classList.remove('kb-nav-target', 'kb-turn-highlight'));
+            const oldHighlights = document.querySelectorAll('.turn.kb-nav-target, .turn.kb-turn-highlight');
+            for (let i = 0; i < oldHighlights.length; i++) {
+                oldHighlights[i].classList.remove('kb-nav-target', 'kb-turn-highlight');
+            }
 
             void el.offsetWidth;
             el.classList.add('kb-nav-target');

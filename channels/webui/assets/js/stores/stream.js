@@ -52,9 +52,11 @@ let STREAM_STORE = {
             return this._nestedCache.get(key);
         }
 
-        const children = Object.values(this.nestedChains).filter(
-            c => c.parent_id === parentStreamId && c.attach_step === attachStep
-        );
+        const children = [];
+        for (const id in this.nestedChains) {
+            const chain = this.nestedChains[id];
+            if (chain.parent_id === parentStreamId && chain.attach_step === attachStep) children.push(chain);
+        }
 
         if (this._nestedCache.size > 64) {
             this._nestedCache.clear();
@@ -126,7 +128,6 @@ let STREAM_STORE = {
         this.turn = [];
         this.nestedChains = {};
         this._invalidateNestedCache();
-        this.entryVisible = {};
         this.userMsg = null;
         this.processing = {};
         this.modelLoad = null;
@@ -193,7 +194,8 @@ function streamCardData(chatId) {
             return this.state() === 'thinking';
         },
         pct() {
-            const p = (Alpine.store('stream').chatProgress ?? {})[this.sid];
+            const progress = Alpine.store('stream').chatProgress;
+            const p = progress ? progress[this.sid] : null;
             if (!p) return null;
             const v = Number(p.percent);
             return Number.isFinite(v) ? Math.min(Math.max(v, 0), 100) : 0;
@@ -229,10 +231,12 @@ function peekVisibilityData(chatId) {
 
 window.PEEK_SCROLL_DAMP ??= 0.35;
 
+const _peekReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 window.initPeekScroller = function (el) {
     if (typeof el._peekScroller === 'function') el._peekScroller();
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reducedMotion = _peekReducedMotion;
     let pumpRaf = null;
     let pumpLast = 0;
 

@@ -397,6 +397,7 @@ function settingsModal() {
         handlePinnedPromptsToggle() {
             this.pinnedPromptsEnabled = !this.pinnedPromptsEnabled;
             localStorage.setItem('pinnedPromptsEnabled', this.pinnedPromptsEnabled);
+            Alpine.store('chat').refreshPinnedPromptsEnabled();
 
             if (this.pinnedPromptsEnabled) Alpine.store('chat').recomputePromptPin();
             else Alpine.store('chat').clearPromptPin();

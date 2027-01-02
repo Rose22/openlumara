@@ -204,7 +204,7 @@ function commandAutocomplete() {
         },
 
         highlight(name, typed) {
-            const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            const esc = escapeHtml;
             if (!typed) return esc(name);
 
             const idx = name.toLowerCase().indexOf(this.prefix + typed);

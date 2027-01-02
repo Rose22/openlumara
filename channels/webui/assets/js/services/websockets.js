@@ -12,6 +12,8 @@ window.wsLastRx = Date.now();
 
 let streamFinalizing = false;
 
+const _wsReducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 
 
 async function connectWebSocket() {
@@ -189,18 +191,25 @@ function clearStreamProcessing(stream) {
 
 // upsert a step snapshot into a turn's steps array (sorted by step number).
 // returns true if content grew (used to gate sounds).
+const _stepOrder = (a, b) => a.step - b.step;
+
 function applyStep(turn, step) {
     const steps = turn.steps ?? (turn.steps = []);
     const stepIdx = steps.findIndex(s => s.step === step.step);
     let grew = false;
     if (stepIdx >= 0) {
         const prev = steps[stepIdx];
-        grew = (step.reasoning_content || '').length !== (prev.reasoning_content || '').length
-            || (step.content || '').length !== (prev.content || '').length;
+        const stepReasoning = step.reasoning_content;
+        const prevReasoning = prev.reasoning_content;
+        const stepContent = step.content;
+        const prevContent = prev.content;
+        grew = (stepReasoning ? stepReasoning.length : 0) !== (prevReasoning ? prevReasoning.length : 0)
+            || (stepContent ? stepContent.length : 0) !== (prevContent ? prevContent.length : 0);
         Object.assign(prev, step);
     } else {
+        const lastStep = steps[steps.length - 1];
         steps.push(step);
-        steps.sort((a, b) => a.step - b.step);
+        if (!lastStep || step.step < lastStep.step) steps.sort(_stepOrder);
         grew = true;
     }
     return grew;
@@ -212,14 +221,16 @@ function applyFinal(turn, messages) {
 }
 
 function settleSteps(turn) {
-    (turn.steps ?? []).forEach(s => {
+    const steps = turn.steps;
+    if (!steps) return;
+    for (const s of steps) {
         s.reasoning_live = false;
         s.is_tail = false;
         if (s.status === 'thinking' && (!s.tool_calls || s.tool_calls.length === 0)) {
             s.status = 'thoughts';
         }
         if (s.label === 'Thinking..') s.label = 'Thoughts';
-    });
+    }
 }
 
 // does a live lane turn have anything to render? snapshot replays can hand us
@@ -228,7 +239,9 @@ function settleSteps(turn) {
 // right above the typing/queued/processing indicators
 function turnHasVisibleContent(stream, turn) {
     if (!turn) return false;
-    if ((turn.steps ?? []).length > 0 || (turn.final_messages ?? []).length > 0) return true;
+    const steps = turn.steps;
+    const finals = turn.final_messages;
+    if ((steps && steps.length > 0) || (finals && finals.length > 0)) return true;
     return stream.hasNestedChildren(turn.stream_id);
 }
 window.turnHasVisibleContent = turnHasVisibleContent;
@@ -246,7 +259,8 @@ function ensureRootLiveTurn(stream, chat, rootStreamId) {
     }
     if (!isLive(stream.turn)) {
         const last = chat.turnHistory[chat.turnHistory.length - 1];
-        if (isLive(last) && ((last.steps ?? []).length > 0 ||
+        const lastSteps = last.steps;
+        if (isLive(last) && ((lastSteps && lastSteps.length > 0) ||
             stream.hasNestedChildren(last.stream_id))) {
             stream.turn = last;
         } else {
@@ -346,8 +360,13 @@ function updateChatPeek(data) {
             chat.setChatReasoningPeek(data.chat_id, data.step.reasoning_content, data.step.step);
         }
     } else if (data.type === 'turn_final' && Array.isArray(data.messages)) {
-        const withContent = data.messages.filter(m => m && typeof m.content === 'string' && m.content.trim());
-        if (withContent.length > 0) chat.setChatPeek(data.chat_id, withContent[withContent.length - 1].content);
+        for (let i = data.messages.length - 1; i >= 0; i--) {
+            const msg = data.messages[i];
+            if (msg && typeof msg.content === 'string' && msg.content.trim()) {
+                chat.setChatPeek(data.chat_id, msg.content);
+                break;
+            }
+        }
     } else if (data.type === 'turn_final_delta' && data.delta && data.delta.text) {
         chat.appendChatPeek(data.chat_id, data.delta.text);
     }
@@ -364,7 +383,8 @@ function updateChatToolName(data) {
     const current = stream.chatToolNames[data.chat_id];
 
     if (data.type === 'turn_step' && data.step) {
-        const first = (data.step.tool_calls ?? [])[0];
+        const tools = data.step.tool_calls;
+        const first = tools && tools.length ? tools[0] : undefined;
         if (first && !first.function?.name) return; // name not resolved yet: leave the pill alone
         const name = first?.function?.name;
         if (name) {
@@ -373,7 +393,7 @@ function updateChatToolName(data) {
         }
     } else if (data.type === 'turn_final') {
         // an empty final is a retract: the chain keeps going, keep the pill
-        if (!(data.messages ?? []).length) return;
+        if (!data.messages || data.messages.length === 0) return;
     } else {
         return;
     }
@@ -402,7 +422,7 @@ async function handleWebSocketMessage(data) {
             stream.streamingChatIds = data.streaming_chat_ids ?? [];
             Object.assign(stream.chatTitles, data.chat_titles ?? {});
             stream.chatStates = data.chat_states ?? {};
-            for (const known of Object.keys(stream.chatTitles)) {
+            for (const known in stream.chatTitles) {
                 if (!stream.streamingChatIds.includes(known)) delete stream.chatTitles[known];
             }
             for (const id of stream.streamingChatIds) {
@@ -426,7 +446,14 @@ async function handleWebSocketMessage(data) {
                     }
                 } else {
                     if (!belongsToActiveChat(data)) {
-                        if (stream.streamingChatIds) stream.streamingChatIds = stream.streamingChatIds.filter(id => id !== data.chat_id);
+                        const streamingIds = stream.streamingChatIds;
+                        if (streamingIds) {
+                            let removeIndex = streamingIds.indexOf(data.chat_id);
+                            while (removeIndex >= 0) {
+                                streamingIds.splice(removeIndex, 1);
+                                removeIndex = streamingIds.indexOf(data.chat_id);
+                            }
+                        }
                         delete stream.chatStates[data.chat_id];
                     }
                     delete stream.chatProgress[data.chat_id];
@@ -542,8 +569,9 @@ async function handleWebSocketMessage(data) {
                 grew = applyStep(turn, data.step);
                 // root snapshot carrying a tool response: a tool is executing
                 // (the raw 'tool' token used to drive this sound)
-                if (data.parent_id == null &&
-                        (data.step.tool_calls ?? []).some(t => (t._metadata ?? {}).response != null)) {
+                const stepTools = data.step.tool_calls;
+                if (data.parent_id == null && stepTools &&
+                        stepTools.some(t => t._metadata && t._metadata.response != null)) {
                     AudioManager.playProcessingSound();
                 }
                 if (data.step.is_cmd) {
@@ -554,7 +582,8 @@ async function handleWebSocketMessage(data) {
                 // authoritative final snapshot: replace wholesale, the
                 // empty list is a retract (content slid back into the chain)
                 grew = applyFinal(turn, data.messages);
-                if ((turn.final_messages ?? []).some(m => m.is_cmd)) {
+                const finals = turn.final_messages;
+                if (finals && finals.some(m => m.is_cmd)) {
                     await chat.reloadChats();
                     await chat.reloadCategories();
                 }
@@ -586,14 +615,7 @@ async function handleWebSocketMessage(data) {
 
             const chain = stream.nestedChains[data.stream_id];
             if (chain) {
-                (chain.steps ?? []).forEach(s => {
-                    s.reasoning_live = false;
-                    s.is_tail = false;
-                    if (s.status === 'thinking' && (!s.tool_calls || s.tool_calls.length === 0)) {
-                        s.status = 'thoughts';
-                    }
-                    if (s.label === 'Thinking..') s.label = 'Thoughts';
-                });
+                settleSteps(chain);
                 chain.live = false;
             }
             break;
@@ -633,14 +655,18 @@ async function handleWebSocketMessage(data) {
             const step = laneTurn.steps.find(s => s.step === delta.step);
             if (!step) break;
 
-            for (const a of delta.append || []) {
-                if (a.field === "reasoning_content") {
-                    step.reasoning_content = (step.reasoning_content || "") + a.text;
-                } else if (a.field === "tool_response") {
-                    const tool = (step.tool_calls || []).find(t => t.id === a.id);
-                    if (tool) {
-                        const meta = tool._metadata || (tool._metadata = {});
-                        meta.response = (meta.response || "") + a.text;
+            const appends = delta.append;
+            if (appends) {
+                for (const a of appends) {
+                    if (a.field === "reasoning_content") {
+                        step.reasoning_content = (step.reasoning_content || "") + a.text;
+                    } else if (a.field === "tool_response") {
+                        const tools = step.tool_calls;
+                        const tool = tools && tools.length ? tools.find(t => t.id === a.id) : null;
+                        if (tool) {
+                            const meta = tool._metadata || (tool._metadata = {});
+                            meta.response = (meta.response || "") + a.text;
+                        }
                     }
                 }
             }
@@ -652,7 +678,7 @@ async function handleWebSocketMessage(data) {
 
             // tool response chunks re-arm the processing sound between the
             // sparse snapshots (the raw 'tool' token's old job)
-            if (data.parent_id == null && (delta.append || []).some(a => a.field === "tool_response")) {
+            if (data.parent_id == null && delta.append && delta.append.some(a => a.field === "tool_response")) {
                 AudioManager.playProcessingSound();
             }
             if (!responseSoundPlayed) {
@@ -904,7 +930,14 @@ async function handleWebSocketMessage(data) {
             if (data.chat_id != null) chat.clearChatPeek(data.chat_id);
             if (!belongsToActiveChat(data)) {
                 if (data.chat_id != null) {
-                    if (stream.streamingChatIds) stream.streamingChatIds = stream.streamingChatIds.filter(id => id !== data.chat_id);
+                    const streamingIds = stream.streamingChatIds;
+                    if (streamingIds) {
+                        let removeIndex = streamingIds.indexOf(data.chat_id);
+                        while (removeIndex >= 0) {
+                            streamingIds.splice(removeIndex, 1);
+                            removeIndex = streamingIds.indexOf(data.chat_id);
+                        }
+                    }
                     delete stream.chatStates[data.chat_id];
                     delete stream.chatProgress[data.chat_id];
                     delete stream.chatToolNames[data.chat_id];
@@ -919,7 +952,7 @@ async function handleWebSocketMessage(data) {
             streamFinalizing = true;
 
             const foldEl = document.querySelector('.agent-chain.is-streaming .agent-chain-body');
-            if (foldEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            if (foldEl && !_wsReducedMotionQuery.matches) {
                 const foldMsgs = document.getElementById('messages');
                 foldEl.style.overflow = 'hidden';
                 const foldBubble = foldEl.closest('.message.assistant');

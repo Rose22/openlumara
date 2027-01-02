@@ -48,6 +48,7 @@ function parseStoredTags() {
 let _peekCanvas = null;
 let _peekCtx = null;
 let _peekMetrics = null;
+let _peekDomEl = null;
 let _turnStaggerTimer = null;
 let _turnStaggerBlocks = [];
 let _turnStaggerGeneration = 0;
@@ -164,7 +165,8 @@ CHAT_STORE = {
 
         const lines = raw.trimEnd().split('\n').slice(-2);
 
-        const el = document.querySelector('.stream-jump-peek');
+        let el = _peekDomEl && _peekDomEl.isConnected ? _peekDomEl : document.querySelector('.stream-jump-peek');
+        _peekDomEl = el;
         const width = el ? el.clientWidth : 0;
         if (!el || width === 0) return lines.join('\n');
 
@@ -188,11 +190,14 @@ CHAT_STORE = {
         if (!_peekMetrics) return lines.join('\n');
 
         const last = lines.length - 1;
-        return lines.map((line, i) =>
-            peekFitLine(line, _peekMetrics.ctx,
-                        _peekMetrics.width - (i === last ? _peekMetrics.caret : 0),
-                        _peekMetrics.ellipsis)
-        ).join('\n');
+        let out = '';
+        for (let i = 0; i < lines.length; i++) {
+            if (i > 0) out += '\n';
+            out += peekFitLine(lines[i], _peekMetrics.ctx,
+                _peekMetrics.width - (i === last ? _peekMetrics.caret : 0),
+                _peekMetrics.ellipsis);
+        }
+        return out;
     },
 
     reasoningPeekPreview(chatId) {
@@ -201,22 +206,36 @@ CHAT_STORE = {
 
     setChatPeek(chatId, text) {
         if (!text) return;
+        const current = this.chatPeeks[chatId];
+        if (current) {
+            current.text = text.slice(-600);
+            current.at = Date.now();
+            return;
+        }
         this.chatPeeks[chatId] = { text: text.slice(-600), at: Date.now() };
     },
 
     setChatReasoningPeek(chatId, text, stepNo) {
         if (!text) return;
+        const current = this.chatReasoningPeeks[chatId];
+        if (current) {
+            current.text = text.slice(-600);
+            current.at = Date.now();
+            current.step = stepNo;
+            return;
+        }
         this.chatReasoningPeeks[chatId] = { text: text.slice(-600), at: Date.now(), step: stepNo };
     },
 
     appendChatReasoningPeek(chatId, chunk) {
         if (!chunk) return;
         const current = this.chatReasoningPeeks[chatId];
-        this.chatReasoningPeeks[chatId] = {
-            text: ((current ? current.text : '') + chunk).slice(-600),
-            at: Date.now(),
-            step: current ? current.step : undefined,
-        };
+        if (current) {
+            current.text = (current.text + chunk).slice(-600);
+            current.at = Date.now();
+            return;
+        }
+        this.chatReasoningPeeks[chatId] = { text: chunk.slice(-600), at: Date.now(), step: undefined };
     },
 
     clearChatReasoningPeek(chatId) {
@@ -226,7 +245,12 @@ CHAT_STORE = {
     appendChatPeek(chatId, chunk) {
         if (!chunk) return;
         const current = this.chatPeeks[chatId];
-        this.chatPeeks[chatId] = { text: ((current ? current.text : '') + chunk).slice(-600), at: Date.now() };
+        if (current) {
+            current.text = (current.text + chunk).slice(-600);
+            current.at = Date.now();
+            return;
+        }
+        this.chatPeeks[chatId] = { text: chunk.slice(-600), at: Date.now() };
     },
 
     clearChatPeek(chatId) {
@@ -320,12 +344,12 @@ CHAT_STORE = {
         return fresh;
     },
 
-    userPromptInView(container) {
+    userPromptInView(container, header = null) {
         const positions = this._ensureMarkerPos(container);
         if (positions.size === 0) return false;
 
         const scrollTop = container.scrollTop;
-        const viewTop = scrollTop + this.headerInset(container);
+        const viewTop = scrollTop + (header === null ? this.headerInset(container) : header);
         const viewBottom = scrollTop + container.clientHeight;
 
         for (const pos of positions.values()) {
@@ -361,11 +385,13 @@ CHAT_STORE = {
         const container = document.getElementById('messages');
         if (!container) return;
 
+        const scrollTop = container.scrollTop;
+        const header = this.headerInset(container);
         const entry = this._ensureMarkerPos(container).get(turnIndex);
-        const markerFlowTop = entry ? entry.flowTop : marker.getBoundingClientRect().top + container.scrollTop;
-        if (markerFlowTop - container.scrollTop > container.getBoundingClientRect().top + this.headerInset(container)) return;
+        const markerFlowTop = entry ? entry.flowTop : marker.getBoundingClientRect().top + scrollTop;
+        if (markerFlowTop - scrollTop > container.getBoundingClientRect().top + header) return;
 
-        if (this.userPromptInView(container)) return;
+        if (this.userPromptInView(container, header)) return;
 
         if (this.pinnedTurnIndex !== null && turnIndex <= this.pinnedTurnIndex) return;
 
@@ -379,8 +405,16 @@ CHAT_STORE = {
         this.pinnedTurnIndex = turnIndex;
     },
 
+    _pinnedPromptsEnabled: null,
+
+    refreshPinnedPromptsEnabled() {
+        this._pinnedPromptsEnabled = localStorage.getItem('pinnedPromptsEnabled') !== 'false';
+        return this._pinnedPromptsEnabled;
+    },
+
     pinnedPromptsEnabled() {
-        return localStorage.getItem('pinnedPromptsEnabled') !== 'false';
+        if (this._pinnedPromptsEnabled === null) this._pinnedPromptsEnabled = localStorage.getItem('pinnedPromptsEnabled') !== 'false';
+        return this._pinnedPromptsEnabled;
     },
 
     clearPromptPin() {
@@ -396,26 +430,39 @@ CHAT_STORE = {
         }, 350);
     },
 
+    _pinRecomputeQueued: false,
+    _pinRecomputeFrame: null,
+
     schedulePromptPinRecompute() {
         if (this._pinRecomputeQueued) return;
 
         this._pinRecomputeQueued = true;
-        requestAnimationFrame(() => {
-            this._pinRecomputeQueued = false;
-            this.recomputePromptPin();
-        });
+        if (!this._pinRecomputeFrame) {
+            this._pinRecomputeFrame = () => {
+                this._pinRecomputeQueued = false;
+                this.recomputePromptPin();
+            };
+        }
+        requestAnimationFrame(this._pinRecomputeFrame);
     },
 
     recomputePromptPin() {
         const container = document.getElementById('messages');
         if (!container) return;
 
-        if (!this.pinnedPromptsEnabled() || this.userPromptInView(container)) {
+        if (!this.pinnedPromptsEnabled()) {
             this.clearPromptPin();
             return;
         }
 
-        const boundary = container.scrollTop + container.getBoundingClientRect().top + this.headerInset(container);
+        const scrollTop = container.scrollTop;
+        const header = this.headerInset(container);
+        if (this.userPromptInView(container, header)) {
+            this.clearPromptPin();
+            return;
+        }
+
+        const boundary = scrollTop + container.getBoundingClientRect().top + header;
 
         let activeIndex = null;
         let activeWrapper = null;
@@ -2427,4 +2474,14 @@ CHAT_STORE = {
 
 window.addEventListener('resize', () => {
     try { Alpine.store('chat').invalidateMarkerPositions(); } catch (err) {  }
+});
+
+window.addEventListener('storage', (e) => {
+    if (e.key !== 'pinnedPromptsEnabled') return;
+    try {
+        const chat = Alpine.store('chat');
+        chat._pinnedPromptsEnabled = e.newValue !== 'false';
+        if (chat._pinnedPromptsEnabled) chat.recomputePromptPin();
+        else chat.clearPromptPin();
+    } catch (err) {  }
 });

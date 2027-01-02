@@ -6,8 +6,11 @@ const _escapeReplacements = {
     "'": '&#39;'
 };
 
+const _escapeHtmlRe = /[&<>"']/g;
+const _escapeHtmlChar = (c) => _escapeReplacements[c];
+
 function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, (c) => _escapeReplacements[c]);
+    return String(str).replace(_escapeHtmlRe, _escapeHtmlChar);
 }
 
 function localDayKey(date) {

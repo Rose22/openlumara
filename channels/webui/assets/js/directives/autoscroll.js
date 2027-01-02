@@ -11,6 +11,8 @@
 window.AUTOSCROLL_DAMP ??= 0.1;
 window.AUTOSCROLL_PUMP_MS ??= 0;
 
+const _autoScrollReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 function autoScroll(el) {
   let isAtBottom = true;
   let pumpRaf = null;
@@ -25,7 +27,7 @@ function autoScroll(el) {
   let cachedClientH = 0;
   let dirty = true;
 
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reducedMotion = _autoScrollReducedMotion;
 
   const checkBottom = () => {
     const threshold = 50; // px tolerance

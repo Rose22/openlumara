@@ -25,9 +25,13 @@ const AudioManager = {
     typingFreq: null,
     tokenFreq: null,
 
+    _soundKeyCache: {},
+
     isSoundEnabled: function(id) {
+        let key = this._soundKeyCache[id];
+        if (!key) key = this._soundKeyCache[id] = id + 'SoundEnabled';
         const store = typeof Alpine !== 'undefined' ? Alpine.store('audio') : null;
-        if (store && store.sounds) return Boolean(store.sounds[`${id}SoundEnabled`]);
+        if (store && store.sounds) return Boolean(store.sounds[key]);
         return this.SOUND_DEFAULTS[id] !== false;
     },
 

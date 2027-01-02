@@ -1,5 +1,7 @@
+const _bubbleInReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 function bubbleIn(el) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (_bubbleInReducedMotion.matches) {
         return () => {};
     }
 

@@ -30,8 +30,10 @@
     const ANY_OPEN_TAG = /(?:^|\n) {0,3}<([A-Za-z][A-Za-z0-9:-]*)(?=[\s/>])/g;
     const CLOSING_SCANNERS = new Map();
 
+    const escapeRegexRe = /[.*+?^${}()|[\]\\]/g;
+
     function escapeRegex(value) {
-        return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return value.replace(escapeRegexRe, '\\$&');
     }
 
     // index just past the matching closing tag, or -1 if never closed

@@ -91,13 +91,17 @@ const SHORTCUT_NAMED_KEYS = {
 for (let i = 1; i <= 12; i++) { SHORTCUT_NAMED_KEYS['F' + i] = 'F' + i; }
 
 const BARE_MODIFIER_KEYS = ['Control', 'Alt', 'Shift', 'Meta', 'OS'];
+const _BARE_MODIFIER_SET = new Set(BARE_MODIFIER_KEYS);
+const _KEY_CODE_RE = /^Key[A-Z]$/;
+const _DIGIT_CODE_RE = /^Digit[0-9]$/;
+const _NUMPAD_CODE_RE = /^Numpad([0-9])$/;
 
 function shortcutBaseKey(e) {
     const code = e.code || '';
 
-    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-    if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-    if (/^Numpad([0-9])$/.test(code)) return 'Num' + code[6];
+    if (_KEY_CODE_RE.test(code)) return code.slice(3);
+    if (_DIGIT_CODE_RE.test(code)) return code.slice(5);
+    if (_NUMPAD_CODE_RE.test(code)) return 'Num' + code[6];
     if (SHORTCUT_NAMED_KEYS[code]) return SHORTCUT_NAMED_KEYS[code];
 
     if (e.key && e.key.length === 1) return e.key.toUpperCase();
@@ -105,17 +109,17 @@ function shortcutBaseKey(e) {
 }
 
 function shortcutFromEvent(e) {
-    if (BARE_MODIFIER_KEYS.includes(e.key)) return null;
+    if (_BARE_MODIFIER_SET.has(e.key)) return null;
 
     const base = shortcutBaseKey(e);
     if (!base) return null;
 
-    const mods = [];
-    if (e.ctrlKey || e.metaKey) mods.push('Ctrl');
-    if (e.altKey) mods.push('Alt');
-    if (e.shiftKey) mods.push('Shift');
+    let combo = '';
+    if (e.ctrlKey || e.metaKey) combo += 'Ctrl+';
+    if (e.altKey) combo += 'Alt+';
+    if (e.shiftKey) combo += 'Shift+';
 
-    return mods.concat(base).join('+');
+    return combo ? combo + base : base;
 }
 
 function normalizeBinding(binding) {
@@ -145,20 +149,24 @@ function normalizeBinding(binding) {
     return mods.concat(base).join('+');
 }
 
+const _EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
 function isEditableElement(el) {
     if (!el || !el.tagName) return false;
     if (el.isContentEditable) return true;
-    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+    return _EDITABLE_TAGS.has(el.tagName);
 }
 
 const FIELD_EDIT_KEYS = ['Space', 'Enter', 'Tab', 'Backspace', 'Delete'];
+const FIELD_EDIT_KEY_SET = new Set(FIELD_EDIT_KEYS);
+const _NUM_BINDING_RE = /^Num/;
 
 function isTypingBinding(binding) {
     if (!binding) return false;
     if (binding.includes('+')) return false;  
     if (binding.length === 1) return true;    
-    if (/^Num/.test(binding)) return true;    
-    return FIELD_EDIT_KEYS.includes(binding);
+    if (_NUM_BINDING_RE.test(binding)) return true;    
+    return FIELD_EDIT_KEY_SET.has(binding);
 }
 
 function formatBinding(binding) {

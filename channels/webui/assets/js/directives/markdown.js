@@ -32,25 +32,27 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
     // directives don't run inside rendered markdown, so attach by hand)
     const snapshotPreScroll = () => {
         const snaps = [];
-        el.querySelectorAll('pre').forEach((pre) => {
+        for (const pre of el.querySelectorAll('pre')) {
             const follow = pre._autoScrollFollow ? pre._autoScrollFollow() : true;
             if (pre._mdPreScrollCleanup) pre._mdPreScrollCleanup();
             pre._mdPreScrollCleanup = null;
             snaps.push({ top: pre.scrollTop, follow });
-        });
+        }
         return snaps;
     };
 
     const restorePreScroll = (snaps, live) => {
-        el.querySelectorAll('pre').forEach((pre, i) => {
+        let i = 0;
+        for (const pre of el.querySelectorAll('pre')) {
             const snap = snaps[i];
+            i++;
             if (!snap) {
                 if (live) pre._mdPreScrollCleanup = autoScroll(pre);
-                return;
+                continue;
             }
             pre.scrollTop = Math.min(snap.top, Math.max(0, pre.scrollHeight - pre.clientHeight));
             if (live && snap.follow) pre._mdPreScrollCleanup = autoScroll(pre);
-        });
+        }
     };
 
     const paint = (html, batches, message, live, raw) => {
@@ -82,10 +84,10 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         pendingHtml = null;
         pendingMessage = null;
         paintedMessage = null;
-        el.querySelectorAll('pre').forEach((pre) => {
+        for (const pre of el.querySelectorAll('pre')) {
             if (pre._mdPreScrollCleanup) pre._mdPreScrollCleanup();
             pre._mdPreScrollCleanup = null;
-        });
+        }
     });
 
     const getData = evaluateLater(expression);

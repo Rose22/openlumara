@@ -38,6 +38,12 @@ function _hlCacheSet(key, value) {
 
 // fence languages that always get the HTML preview button
 const _HTML_LANGS = new Set(['html', 'htm', 'xml', 'xhtml', 'svg', 'vue']);
+const _HTML_DOCTYPE_RE = /^<!doctype\s/i;
+const _HTML_OPEN_RE = /^<[a-z][a-z0-9:-]*(?=[\s/>])/;
+const _HTML_CLOSE_RE = /<\/[a-z][a-z0-9:-]*\s*>/i;
+const _HTML_ATTR_RE = /<[a-z][a-z0-9:-]*(?:\s[^<>]*[=/>])/;
+const _CODE_LANG_RE = /(?:^|\s)language-([\w+#-]+)/;
+const _FENCE_LINE_RE = /^ {0,3}(?:`{3,}|~{3,})/gm;
 
 function _isHtmlCode(lang, code) {
     if (lang) return _HTML_LANGS.has(lang.toLowerCase());
@@ -45,14 +51,12 @@ function _isHtmlCode(lang, code) {
     const trimmed = code.trim();
     if (!trimmed.startsWith('<')) return false;
 
-    if (/^<!doctype\s/i.test(trimmed)) return true;
+    if (_HTML_DOCTYPE_RE.test(trimmed)) return true;
 
-    // must OPEN with a lowercase tag...
-    if (!/^<[a-z][a-z0-9:-]*(?=[\s/>])/.test(trimmed)) return false;
+    if (!_HTML_OPEN_RE.test(trimmed)) return false;
 
-    // ..and actually look like markup
-    return /<\/[a-z][a-z0-9:-]*\s*>/i.test(trimmed)
-        || /<[a-z][a-z0-9:-]*(?:\s[^<>]*[=/>])/.test(trimmed);
+    return _HTML_CLOSE_RE.test(trimmed)
+        || _HTML_ATTR_RE.test(trimmed);
 }
 
 function renderAskInline(text) {
@@ -110,7 +114,7 @@ function renderMarkdown(text, live = false) {
         let buttons = '';
 
         if (!live) {
-            const langMatch = codeEl.className.match(/(?:^|\s)language-([\w+#-]+)/);
+            const langMatch = codeEl.className.match(_CODE_LANG_RE);
             if (_isHtmlCode(langMatch ? langMatch[1] : undefined, codeEl.textContent)) {
                 buttons += '<button class="preview-btn" type="button">Preview</button>';
             }
@@ -136,10 +140,9 @@ const _liveSplitCache = new WeakMap();
 
 function _countFenceLines(text, from, to) {
     let count = 0;
-    const re = /^ {0,3}(?:`{3,}|~{3,})/gm;
-    re.lastIndex = from;
+    _FENCE_LINE_RE.lastIndex = from;
     let m;
-    while ((m = re.exec(text)) !== null && m.index < to) count++;
+    while ((m = _FENCE_LINE_RE.exec(text)) !== null && m.index < to) count++;
     return count;
 }
 

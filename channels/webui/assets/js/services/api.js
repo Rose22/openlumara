@@ -1,3 +1,6 @@
+const _CHAT_ID_QUERY_RE = /[?&]chat_id=/;
+const _JSON_HEADERS = { 'Content-Type': 'application/json' };
+
 function currentChatId() {
     try {
         return Alpine.store('chat').selectedChat || null;
@@ -9,7 +12,7 @@ function currentChatId() {
 async function simpleApiFetch(url, signal = null) {
     // unwraps the {success, data} envelope; throws data on failure
     const chatId = currentChatId();
-    if (chatId && !/[?&]chat_id=/.test(url)) {
+    if (chatId && !_CHAT_ID_QUERY_RE.test(url)) {
         url += (url.includes('?') ? '&' : '?') + 'chat_id=' + encodeURIComponent(chatId);
     }
     const raw_data = await(
@@ -28,13 +31,13 @@ async function simpleApiPost(url, content=null) {
     if (chatId && content && typeof content === 'object' && !Array.isArray(content) && content.chat_id === undefined) {
         content = { ...content, chat_id: chatId };
     }
-    if (chatId && content?.chat_id === undefined && !/[?&]chat_id=/.test(url)) {
+    if (chatId && content?.chat_id === undefined && !_CHAT_ID_QUERY_RE.test(url)) {
         url += (url.includes('?') ? '&' : '?') + 'chat_id=' + encodeURIComponent(chatId);
     }
     const raw_data = await(
         await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: _JSON_HEADERS,
             body: JSON.stringify(content)
         })
     ).json()

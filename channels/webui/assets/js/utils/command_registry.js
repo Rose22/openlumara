@@ -267,24 +267,30 @@ const CMD_KB_ICONS = {
     prev_sidebar_tab: 'sidebar', next_sidebar_tab: 'sidebar'
 };
 
+const _KEYBOARD_PALETTE_EXCLUDED = { command_palette: true, global_search: true, toggle_sidebar: true };
+
 function keyboardCommands() {
     const handlers = shortcutHandlers();
+    const cmds = [];
 
-    return Object.entries(handlers)
-        .filter(([id]) => !['command_palette', 'global_search', 'toggle_sidebar'].includes(id))
-        .map(([id, handler]) => {
-            const def = Alpine.store('keyboard').defFor(id);
-            return {
-                id: 'kb_' + id,
-                label: def ? def.label : id,
-                hint: def ? 'Shortcut action' : undefined,
-                group: CMD_KB_GROUPS[id] ?? 'Chat',
-                icon: CMD_KB_ICONS[id] ?? 'keyboard',
-                keyId: id,
-                priority: 2,
-                run: () => handler()
-            };
+    for (const id in handlers) {
+        if (_KEYBOARD_PALETTE_EXCLUDED[id]) continue;
+
+        const handler = handlers[id];
+        const def = Alpine.store('keyboard').defFor(id);
+        cmds.push({
+            id: 'kb_' + id,
+            label: def ? def.label : id,
+            hint: def ? 'Shortcut action' : undefined,
+            group: CMD_KB_GROUPS[id] ?? 'Chat',
+            icon: CMD_KB_ICONS[id] ?? 'keyboard',
+            keyId: id,
+            priority: 2,
+            run: () => handler()
         });
+    }
+
+    return cmds;
 }
 
 
