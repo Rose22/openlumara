@@ -11,6 +11,9 @@
     background-color: var(--bg-primary);
 
     #messages {
+        /* no view transition runs: the name makes this a backdrop root, so message blurs
+           don't sample the background image, and it keeps text antialiasing unchanged */
+        view-transition-name: chat-card;
         /* the area where message bubbles show up.. duh */
         display: flex;
         flex: 1;

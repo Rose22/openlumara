@@ -95,7 +95,7 @@ body:not(.no-frosted) {
     --src-bg-tertiary: var(--bg-tertiary);
 }
 
-body:not(.no-frosted) .modal-overlay {
+body:not(.no-frosted) :is(.modal-overlay, .restart-modal) {
     backdrop-filter: blur(4px) saturate(180%);
     -webkit-backdrop-filter: blur(4px) saturate(180%);
 }

@@ -280,8 +280,22 @@ class WebSocketManager:
     async def _send_json(self, websocket, message: dict):
         """send one message to one client, giving up after SEND_TIMEOUT. replay
         and connect() await their sends, so without a bound a client that stops
-        reading would hold them open forever"""
-        await asyncio.wait_for(websocket.send_json(message), timeout=self.SEND_TIMEOUT)
+        reading would hold them open forever. a client that times out is dropped,
+        so it reconnects instead of staying half-synced"""
+        try:
+            await asyncio.wait_for(websocket.send_json(message), timeout=self.SEND_TIMEOUT)
+        except TimeoutError:
+            await self._drop(websocket)
+            raise
+
+    # -- AI GENERATED CODE (Claude Opus 5.6) :: 2027-01-02 harness:Claude Code
+    async def _drop(self, websocket):
+        """disconnect a client and close its socket, even if the socket is stalled"""
+        self.disconnect(websocket)
+        try:
+            await asyncio.wait_for(websocket.close(), timeout=2)
+        except Exception:
+            pass
 
     async def send_chat_snapshot(self, websocket, chat_id):
         if chat_id is None:
@@ -341,11 +355,7 @@ class WebSocketManager:
             await self._send_json(websocket, {"type": "ready"})
             await self.send_stream_snapshot(websocket)
         except BaseException:
-            self.disconnect(websocket)
-            try:
-                await asyncio.wait_for(websocket.close(), timeout=2)
-            except Exception:
-                pass
+            await self._drop(websocket)
             raise
 
     def disconnect(self, websocket: fastapi.WebSocket):
@@ -376,6 +386,11 @@ class WebSocketManager:
         task = loop.create_task(self.broadcast(message))
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
+
+    # -- AI GENERATED CODE (Claude Opus 5.6) :: 2027-01-02 harness:Claude Code
+    async def drain_broadcasts(self):
+        """wait until every scheduled broadcast has been sent"""
+        await asyncio.gather(*self._bg_tasks, return_exceptions=True)
 
     async def broadcast(self, message: dict):
         """broadcast a websocket event to all connected clients.
@@ -415,11 +430,7 @@ class WebSocketManager:
         for conn in results:
             if conn is None:
                 continue
-            self.disconnect(conn)
-            try:
-                await asyncio.wait_for(conn.close(), timeout=2)
-            except Exception:
-                pass
+            await self._drop(conn)
 
     async def stop_stream(self, chat_id):
         task = self.stream_tasks.get(chat_id)

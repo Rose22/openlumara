@@ -683,7 +683,7 @@ body:has(.sidebar-resizer:active) {
                     border: none;
                     border-radius: var(--radius-sm);
                     cursor: pointer;
-                    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+                    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
                     flex-shrink: 0;
 
                     svg {
@@ -789,7 +789,7 @@ body:has(.sidebar-resizer:active) {
         font-weight: 500;
         white-space: nowrap;
         cursor: pointer;
-        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 
         svg {
             width: 13px;

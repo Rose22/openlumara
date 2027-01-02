@@ -1,7 +1,7 @@
 """webui streaming buffers, client send paths, and chat-listing helpers.
 
 run from the repo root:
-    /home/garrett/openlumara/.venv/bin/python -m unittest discover -s tests/webui -p "test_*.py" -v
+    python -m unittest discover -s tests/webui -p "test_*.py" -v
 
 every awaited call in an async test is bounded by TIMEOUT (asyncio.wait_for),
 so a regression that would hang fails in seconds instead of stalling the run.

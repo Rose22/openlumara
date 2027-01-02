@@ -2,7 +2,7 @@
 frame, single line stays a backwards-compatible "log" frame, history cap kept.
 
 run from the repo root:
-    /home/garrett/openlumara/.venv/bin/python -m unittest tests/webui/test_log_batching.py -v
+    python -m unittest tests/webui/test_log_batching.py -v
 """
 import asyncio
 import json
@@ -48,6 +48,7 @@ def make_channel(client_count):
     ch.server = None
     ch._pending_log_broadcasts = []
     ch._log_flush_handle = None
+    ch._loop = None
     ch.websocket_manager = ws_manager.WebSocketManager(ch)
     ch.websocket_manager.active_connections = [FakeClient() for _ in range(client_count)]
     return ch
@@ -171,7 +172,7 @@ class LogBatchingTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(after_spawned, 1)
         self.assertEqual(after_frames, 1)
 
-    async def test_shutdown_cancels_pending_batch(self):
+    async def test_shutdown_sends_pending_batch_first(self):
         ch = make_channel(1)
         for i in range(10):
             ch.on_log("cat", f"line {i}")
@@ -180,7 +181,9 @@ class LogBatchingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(ch._log_flush_handle)
         self.assertEqual(ch._pending_log_broadcasts, [])
-        self.assertEqual([f["type"] for f in frames_of(ch)], ["shutdown"])
+        frames = frames_of(ch)
+        self.assertEqual([f["type"] for f in frames], ["log_batch", "shutdown"])
+        self.assertEqual([e["message"] for e in frames[0]["entries"]], [f"line {i}" for i in range(10)])
 
 
 if __name__ == "__main__":

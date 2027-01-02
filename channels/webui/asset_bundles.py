@@ -45,12 +45,16 @@ LIB_SCRIPTS = [
     "js/libs/marked.min.js",
 ]
 
-# a relative url(...) in a stylesheet; data:, http: and other scheme refs, and absolute or fragment refs, are left alone
-CSS_URL_RE = re.compile(r"""url\(\s*(['"]?)(?![a-zA-Z][a-zA-Z0-9+.-]*:|[/#])([^'")\s]+)\1\s*\)""")
+# -- AI GENERATED CODE (Claude Opus 5.6) :: 2027-01-02 harness:Claude Code
+# a whole url(...) token. a quoted ref runs to its closing quote, so a url(...) nested in a data: uri is never matched on its own
+CSS_URL_RE = re.compile(
+    r"""url\(\s*(?:(?P<quote>["'])(?P<quoted>(?:\\.|(?!(?P=quote))[^\\])*)(?P=quote)|(?P<bare>[^'")\s]+))\s*\)""", re.DOTALL)
+# refs that don't depend on the stylesheet's location: data:, http: and other schemes, absolute paths, fragments
+FIXED_REF_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:|[/#]")
 
 Bundle = namedtuple("Bundle", "body etag")
 
-# the chat page's own source files never change while the process runs, so their listing is cached per assets folder
+# the core source file listing, cached per assets folder. AssetBundles.get drops it when a listed file is gone (e.g. after a git pull)
 _listing_cache = {}
 
 
@@ -100,7 +104,9 @@ def rewrite_css_urls(css, file_url):
     base = posixpath.dirname(file_url)
 
     def absolute(match):
-        quote, ref = match.group(1), match.group(2)
+        quote, ref = match["quote"] or "", match["quoted"] or match["bare"]
+        if not ref or FIXED_REF_RE.match(ref):
+            return match[0]
         return f"url({quote}{posixpath.normpath(posixpath.join(base, ref))}{quote})"
 
     return CSS_URL_RE.sub(absolute, css)
@@ -139,7 +145,16 @@ class AssetBundles:
         self.channel = channel
         self._built = {}  # name -> (stamp, Bundle)
 
+    # -- AI GENERATED CODE (Claude Opus 5.6) :: 2027-01-02 harness:Claude Code
     def get(self, name):
+        try:
+            return self._get(name)
+        except FileNotFoundError:
+            # a listed file was deleted or renamed: list the folder again and retry once
+            _listing_cache.pop(self.channel.assets_path, None)
+            return self._get(name)
+
+    def _get(self, name):
         sources = _sources(self.channel, name)
         stamp = tuple((path, _stat_key(path)) for path, _url in sources)
 

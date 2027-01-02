@@ -370,6 +370,8 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
         # live log lines waiting for the next batched websocket broadcast
         self._pending_log_broadcasts = []
         self._log_flush_handle = None
+        # the loop the webui is served on, set by run()
+        self._loop = None
 
         self.login_attempts = {}
 
@@ -383,6 +385,8 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
         )
 
     async def run(self):
+        self._loop = asyncio.get_running_loop()
+
         if self.config.get("network_mode") == "internet" and not self.auth_enforced:
             msg = """
 WebUI startup aborted! Setting are insecure:
@@ -790,6 +794,12 @@ Edit the config file for this, or use /config
         except RuntimeError:
             return
 
+        # -- AI GENERATED CODE (Claude Opus 5.6) :: 2027-01-02 harness:Claude Code
+        # a thread running its own loop: a timer armed there dies with that loop
+        # and would leave _log_flush_handle set forever
+        if self._loop is not None and loop is not self._loop:
+            return
+
         self._pending_log_broadcasts.append({"category": category, "message": message})
         if len(self._pending_log_broadcasts) >= self.LOG_BROADCAST_MAX_PENDING:
             self._flush_log_broadcasts()
@@ -815,14 +825,10 @@ Edit the config file for this, or use /config
             message = {"type": "log_batch", "entries": batch}
         self.websocket_manager.schedule_broadcast(message)
 
-    def _cancel_log_broadcasts(self):
-        if self._log_flush_handle is not None:
-            self._log_flush_handle.cancel()
-            self._log_flush_handle = None
-        self._pending_log_broadcasts = []
-
     async def on_shutdown(self):
-        self._cancel_log_broadcasts()
+        # the last log lines go out before the shutdown event
+        self._flush_log_broadcasts()
+        await self.websocket_manager.drain_broadcasts()
 
         # broadcast first so clients know we're going away
         await self.websocket_manager.broadcast({"type": "shutdown"})
