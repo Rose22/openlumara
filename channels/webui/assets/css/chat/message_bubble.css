@@ -301,7 +301,7 @@
     }
 }
 
-html.has-bg .message-wrapper .message {
+html.has-bg body:not(.no-frosted) .message-wrapper .message {
     backdrop-filter: blur(10px);
 }
 

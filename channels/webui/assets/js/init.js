@@ -62,6 +62,9 @@ async function initializeOpenLumara() {
         cleanup(promptMarker(el, (intersecting) => run(() => {}, { scope: { intersecting } })));
     });
 
+    // every turn reports enter/leave to one shared observer instead of one observer per turn
+    Alpine.directive('turn-unload', Alpine.skipDuringClone((el, modifiers, { cleanup }) => cleanup(turnUnload(el))));
+
     Alpine.directive('long-press', (el, modifiers, { cleanup }) => cleanup(longPressBind(el)));
 
     Alpine.directive('peek-scroller', (el, modifiers, { cleanup }) => cleanup(window.initPeekScroller(el)));

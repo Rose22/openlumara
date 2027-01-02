@@ -16,6 +16,19 @@ import channels.webui.chat_listing as listing
 TURN_PAGE_SIZE = 25
 TURN_PAGE_MAX = 200
 
+# custom chat id -> (updated stamp, snippet). a chat's snippet only changes when its
+# 'updated' stamp does, so the sidebar can skip the disk read + parse for unchanged chats
+CUSTOM_SNIPPET_CACHE_MAX = 256
+_custom_snippet_cache = {}
+
+
+def _cache_snippet(chat_id, updated, snippet):
+    _custom_snippet_cache.pop(chat_id, None)
+    _custom_snippet_cache[chat_id] = (updated, snippet)
+    # dicts keep insertion order, so the first key is the oldest entry
+    while len(_custom_snippet_cache) > CUSTOM_SNIPPET_CACHE_MAX:
+        _custom_snippet_cache.pop(next(iter(_custom_snippet_cache)))
+
 
 def _page_limit(request, default=TURN_PAGE_SIZE):
     try:
@@ -242,10 +255,21 @@ def register(app, channel):
             # the backend's verdict on 'has new activity since the user last
             # opened this chat' - the sidebar renders it as-is
             entry["special_updated"] = listing.is_special_updated(c)
+
+            chat_id, updated = c.get("id"), c.get("updated")
+            cached = _custom_snippet_cache.get(chat_id) if updated else None
+            if cached is not None and cached[0] == updated:
+                entry["snippet"] = cached[1]
+                projected.append(entry)
+                continue
+
             try:
-                chat_obj = await channel.chats.get(c.get("id"))
+                chat_obj = await channel.chats.get(chat_id)
                 if chat_obj is not None:
-                    entry["snippet"] = listing.latest_snippet(chat_obj)
+                    snippet = listing.latest_snippet(chat_obj)
+                    entry["snippet"] = snippet
+                    if updated:
+                        _cache_snippet(chat_id, updated, snippet)
             except Exception:
                 pass
             projected.append(entry)
