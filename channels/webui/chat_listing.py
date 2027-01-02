@@ -62,29 +62,48 @@ def project_chat(chat, extra_fields=()):
             projected[key] = chat[key]
     return projected
 
-def highlight_query(text, query):
-    """html-escaped text with case-insensitive query matches wrapped in <strong>"""
-    if text is None:
-        return None
-    escaped_text = html_lib.escape(str(text), quote=True)
+def compile_highlight_regex(query):
+    """the case-insensitive pattern matching a query's words, or None when
+    there is nothing to match. compile it once per search, then pass it to
+    highlight_query for every title and snippet. it matches RAW text: escaping
+    happens per segment in highlight_query, so a query like 'amp' can never
+    land inside an entity such as '&amp;'"""
     if not query:
-        return escaped_text
+        return None
 
     candidates = ([str(query).strip()] + core.search.normalize_words(query))[:12]
     pattern = "|".join(dict.fromkeys(
-        re.escape(html_lib.escape(c, quote=True)) for c in candidates if c
+        re.escape(c) for c in candidates if c
     ))
     if not pattern:
-        return escaped_text
-    return re.sub(
-        f"({pattern})",
-        lambda m: '<strong class="search-highlight">' + m.group(1) + "</strong>",
-        escaped_text,
-        flags=re.IGNORECASE,
-    )
+        return None
+    return re.compile(f"({pattern})", re.IGNORECASE)
+
+def highlight_query(text, query, regex=None):
+    """html-escaped text with case-insensitive query matches wrapped in <strong>.
+    pass regex from compile_highlight_regex(query) when highlighting many texts"""
+    if text is None:
+        return None
+    text = str(text)
+
+    if regex is None:
+        regex = compile_highlight_regex(query)
+    if regex is None:
+        return html_lib.escape(text, quote=True)
+
+    parts = []
+    last = 0
+    for match in regex.finditer(text):
+        parts.append(html_lib.escape(text[last:match.start()], quote=True))
+        parts.append('<strong class="search-highlight">'
+                     + html_lib.escape(match.group(1), quote=True)
+                     + "</strong>")
+        last = match.end()
+    parts.append(html_lib.escape(text[last:], quote=True))
+    return "".join(parts)
 
 def day_label_from_key(key, tz_offset_min=0):
-    """human-readable label for a day/week/month group key (see group_key)"""
+    """human-readable label for a day/week/month group key (see group_key_for_day)"""
     if not key:
         return "Undated"
     if key.startswith("last-week"):
@@ -156,19 +175,22 @@ def local_today(tz_offset_min):
 # - this week (Mon..today): one group per day ('YYYY-MM-DD')
 # - last week (Mon..Sun):   one group, key 'last-week-<monday>'
 # - older:                  one group per month ('YYYY-MM')
-def group_key(updated_str, tz_offset_min):
-    day = local_day(updated_str, tz_offset_min)
-    if not day:
-        return ""
-
+def week_starts(tz_offset_min):
+    """(this Monday, last Monday) as 'YYYY-MM-DD'. compute once per request
+    and pass them to group_key_for_day for every chat"""
     today = local_today(tz_offset_min)
     this_monday = today - datetime.timedelta(days=today.weekday())
     last_monday = this_monday - datetime.timedelta(days=7)
+    return this_monday.isoformat(), last_monday.isoformat()
 
-    if day >= this_monday.isoformat():
+def group_key_for_day(day, this_monday, last_monday):
+    """sidebar group key for a local 'YYYY-MM-DD' day ('' when undated)"""
+    if not day:
+        return ""
+    if day >= this_monday:
         return day
-    if day >= last_monday.isoformat():
-        return f"last-week-{last_monday.isoformat()}"
+    if day >= last_monday:
+        return f"last-week-{last_monday}"
     return day[:7]
 
 

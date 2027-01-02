@@ -88,6 +88,7 @@ class WebSocketManager:
             "parent": parent,
             "attach_step": attach_step,
             "chat_id": chat_id,
+            "pending": {},
         }
         stack.append(stream_id)
         return stream_id, parent, attach_step
@@ -115,40 +116,88 @@ class WebSocketManager:
 
     def _buffer(self, stream_id):
         return self.streams.setdefault(
-            stream_id, {"steps": {}, "final": [], "parent": None, "attach_step": 0}
+            stream_id, {"steps": {}, "final": [], "parent": None, "attach_step": 0, "pending": {}}
         )
 
     def record_step_snapshot(self, stream_id, step: dict):
         """track the newest snapshot of one streaming step (upsert by number)"""
-        self._buffer(stream_id)["steps"][step.get("step")] = step
+        buf = self._buffer(stream_id)
+        self._flush(buf)
+        buf["steps"][step.get("step")] = step
 
     def record_final_snapshot(self, stream_id, messages: list):
         """track the newest final-bubble snapshot"""
-        self._buffer(stream_id)["final"] = messages
+        buf = self._buffer(stream_id)
+        self._flush(buf)
+        buf["final"] = messages
+
+    def _queue_text(self, buf, key, text):
+        """queue one streamed text append for the stored snapshot it targets.
+
+        appends are joined by _flush rather than written into the stored
+        string on every token: rewriting the string copies all of it each
+        time, which made a long reply quadratic to stream"""
+        if not isinstance(text, str):
+            # fail on the delta that carried it, as a direct str + would
+            raise TypeError(f"streamed text must be a str, got {type(text).__name__}")
+        buf["pending"].setdefault(key, []).append(text)
+
+    def _flush(self, buf):
+        """join the queued appends into the stored snapshots. runs before a
+        snapshot is replaced and before a replay reads the snapshots. every
+        queued key was checked against its snapshot when it was queued, and
+        snapshots are only replaced after a flush, so a missing target means
+        the snapshot moved on without it: skip it rather than fail the stream"""
+        pending = buf["pending"]
+        for key, chunks in pending.items():
+            text = "".join(chunks)
+            if key[0] == "final":
+                if not buf["final"]:
+                    continue
+                last = buf["final"][-1]
+                last["content"] = (last.get("content") or "") + text
+                continue
+
+            step = buf["steps"].get(key[1])
+            if step is None:
+                continue
+            if key[0] == "reasoning":
+                step["reasoning_content"] = (step.get("reasoning_content") or "") + text
+            else:  # ("tool", step number, tool id)
+                tool = next((t for t in step.get("tool_calls", []) if t.get("id") == key[2]), None)
+                if tool is None:
+                    continue
+                meta = tool.setdefault("_metadata", {})
+                meta["response"] = (meta.get("response") or "") + text
+        pending.clear()
 
     def apply_step_delta(self, stream_id, delta: dict):
         """fold a streaming append into the stored step snapshot, so a
-        mid-stream reconnect replay stays current between checkpoints"""
-        step = self._buffer(stream_id)["steps"].get(delta.get("step"))
+        mid-stream reconnect replay stays current between checkpoints.
+        only reads the delta's strings: it never keeps the delta's dicts or
+        lists, so the caller may reuse them once this returns. unknown
+        streams/steps are ignored without creating a buffer"""
+        buf = self.streams.get(stream_id)
+        if buf is None:
+            return
+        step_num = delta.get("step")
+        step = buf["steps"].get(step_num)
         if step is None:
             return
 
         for append in delta.get("append", []):
             if append.get("field") == "reasoning_content":
-                step["reasoning_content"] = (step.get("reasoning_content") or "") + append["text"]
+                self._queue_text(buf, ("reasoning", step_num), append["text"])
             elif append.get("field") == "tool_response":
-                for tool in step.get("tool_calls", []):
-                    if tool.get("id") == append.get("id"):
-                        meta = tool.setdefault("_metadata", {})
-                        meta["response"] = (meta.get("response") or "") + append["text"]
-                        break
+                tool_id = append.get("id")
+                if any(tool.get("id") == tool_id for tool in step.get("tool_calls", [])):
+                    self._queue_text(buf, ("tool", step_num, tool_id), append["text"])
 
     def apply_final_delta(self, stream_id, delta: dict):
-        final = self._buffer(stream_id)["final"]
-        if not final:
+        buf = self.streams.get(stream_id)
+        if buf is None or not buf["final"]:
             return
-        last = final[-1]
-        last["content"] = (last.get("content") or "") + delta["text"]
+        self._queue_text(buf, ("final",), delta["text"])
 
     async def push_context_update(self, chat_id, connection=None, size=None):
         if chat_id is None:
@@ -170,7 +219,7 @@ class WebSocketManager:
 
             for message in messages:
                 if connection is not None:
-                    await connection.send_json(message)
+                    await self._send_json(connection, message)
                 else:
                     await self.broadcast(message)
         except Exception as e:
@@ -228,12 +277,18 @@ class WebSocketManager:
             lane["attach_step"] = buf.get("attach_step", 0)
         return lane
 
+    async def _send_json(self, websocket, message: dict):
+        """send one message to one client, giving up after SEND_TIMEOUT. replay
+        and connect() await their sends, so without a bound a client that stops
+        reading would hold them open forever"""
+        await asyncio.wait_for(websocket.send_json(message), timeout=self.SEND_TIMEOUT)
+
     async def send_chat_snapshot(self, websocket, chat_id):
         if chat_id is None:
             return
 
         state = self.get_stream_state(chat_id) if self.is_streaming_chat(chat_id) else "idle"
-        await websocket.send_json({
+        await self._send_json(websocket, {
             "type": "stream_state",
             "state": state,
             "chat_id": chat_id,
@@ -242,7 +297,7 @@ class WebSocketManager:
         for ask in list(self.pending_asks.values()):
             # chat-less prompts are answerable by any tab
             if ask.get("chat_id") is None or ask.get("chat_id") == chat_id:
-                await websocket.send_json(ask["event"])
+                await self._send_json(websocket, ask["event"])
 
         if not self.is_streaming_chat(chat_id):
             return
@@ -253,25 +308,29 @@ class WebSocketManager:
 
             lane = self._lane_for_buffer(stream_id, buf)
             for step_num in sorted(buf["steps"]):
-                await websocket.send_json({
+                # flush right before each send: the send serializes the
+                # snapshot synchronously, so it carries every delta so far
+                self._flush(buf)
+                await self._send_json(websocket, {
                     "type": "turn_step",
                     "step": buf["steps"][step_num],
                     **lane,
                 })
-            await websocket.send_json({
+            self._flush(buf)
+            await self._send_json(websocket, {
                 "type": "turn_final",
                 "messages": buf["final"],
                 **lane,
             })
 
     async def send_stream_snapshot(self, websocket, chat_id=None):
-        await websocket.send_json({
+        await self._send_json(websocket, {
             "type": "stream_status",
             "streaming_chat_ids": list(self.streaming_chat_ids),
             "chat_titles": await self.resolve_chat_titles(),
             "chat_states": dict(self.stream_states),
         })
-        await websocket.send_json({"type": "request_queue", "queued": self.request_queue})
+        await self._send_json(websocket, {"type": "request_queue", "queued": self.request_queue})
         await self.send_chat_snapshot(websocket, chat_id)
 
     async def connect(self, websocket: fastapi.WebSocket):
@@ -279,12 +338,12 @@ class WebSocketManager:
         self.active_connections.append(websocket)
         self._no_clients.clear()
         try:
-            await websocket.send_json({"type": "ready"})
+            await self._send_json(websocket, {"type": "ready"})
             await self.send_stream_snapshot(websocket)
         except BaseException:
             self.disconnect(websocket)
             try:
-                await websocket.close()
+                await asyncio.wait_for(websocket.close(), timeout=2)
             except Exception:
                 pass
             raise
@@ -298,7 +357,7 @@ class WebSocketManager:
     async def send_to(self, websocket, message: dict):
         try:
             if websocket.client_state == starlette.websockets.WebSocketState.CONNECTED:
-                await websocket.send_json(message)
+                await self._send_json(websocket, message)
         except Exception:
             pass
 
