@@ -519,6 +519,7 @@ const AudioManager = {
                 playHarmonic(2.0, 0.22, 0.6, 0.3);
             }
 
+            return;
         }
 
         // setTimeout 0: audio work must not block the typewriter frame

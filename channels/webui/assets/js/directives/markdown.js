@@ -160,7 +160,11 @@ document.addEventListener('click', async (e) => {
         btn.textContent = '✗ Failed';
     }
 
-    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+    clearTimeout(btn._copyResetTimer);
+    btn._copyResetTimer = setTimeout(() => {
+        btn._copyResetTimer = null;
+        btn.textContent = 'Copy';
+    }, 1500);
 });
 
 // delegated listener for the Preview button on HTML code blocks

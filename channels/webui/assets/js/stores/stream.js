@@ -12,6 +12,9 @@ let STREAM_STORE = {
     processing: {},
 
     nestedChains: {},
+    _nestedVersion: 0,
+    _nestedCacheVersion: 0,
+    _nestedCache: new Map(),
 
     isStreaming() {
         return (this.streamingChatIds ?? []).length > 0;
@@ -42,9 +45,58 @@ let STREAM_STORE = {
     // attach_step 0 == spawned before the parent's first step
     nestedChildren(parentStreamId, attachStep) {
         if (parentStreamId == null) return [];
-        return Object.values(this.nestedChains).filter(
+
+        const key = parentStreamId + ':' + String(attachStep);
+
+        if (this._nestedCacheVersion === this._nestedVersion && this._nestedCache.has(key)) {
+            return this._nestedCache.get(key);
+        }
+
+        const children = Object.values(this.nestedChains).filter(
             c => c.parent_id === parentStreamId && c.attach_step === attachStep
         );
+
+        if (this._nestedCache.size > 64) {
+            this._nestedCache.clear();
+        }
+
+        this._nestedCache.set(key, children);
+        this._nestedCacheVersion = this._nestedVersion;
+
+        return children;
+    },
+
+    _invalidateNestedCache() {
+        this._nestedVersion++;
+        this._nestedCache.clear();
+        this._nestedCacheVersion = this._nestedVersion;
+    },
+
+    hasNestedChildren(parentStreamId) {
+        if (parentStreamId == null) return false;
+
+        const key = 'has:' + parentStreamId;
+
+        if (this._nestedCacheVersion === this._nestedVersion && this._nestedCache.has(key)) {
+            return this._nestedCache.get(key);
+        }
+
+        let has = false;
+        for (const id in this.nestedChains) {
+            if (this.nestedChains[id].parent_id === parentStreamId) {
+                has = true;
+                break;
+            }
+        }
+
+        if (this._nestedCache.size > 64) {
+            this._nestedCache.clear();
+        }
+
+        this._nestedCache.set(key, has);
+        this._nestedCacheVersion = this._nestedVersion;
+
+        return has;
     },
 
     // llama.cpp router model-load progress ({status, stage, percent}), null when idle
@@ -73,6 +125,7 @@ let STREAM_STORE = {
         this.state = 'idle';
         this.turn = [];
         this.nestedChains = {};
+        this._invalidateNestedCache();
         this.entryVisible = {};
         this.userMsg = null;
         this.processing = {};
@@ -94,13 +147,15 @@ function streamCardData(chatId) {
             return Alpine.store('chat').peekPreview(this.sid);
         },
         detailsHidden() {
-            const mode = localStorage.getItem('stepDisplayMode') || 'default';
+            const settings = Alpine.store('settings');
+            const mode = settings?.stepDisplayMode ?? localStorage.getItem('stepDisplayMode') ?? 'default';
             if (mode === 'steps') return true;
-            if (localStorage.getItem('collapseChainDefault') === 'true') return true;
+            if (settings?.collapseChainDefault ?? localStorage.getItem('collapseChainDefault') === 'true') return true;
             return window.CHAIN_EXPANSION_ENABLED === false;
         },
         thinkingHidden() {
-            const mode = localStorage.getItem('stepDisplayMode') || 'default';
+            const settings = Alpine.store('settings');
+            const mode = settings?.stepDisplayMode ?? localStorage.getItem('stepDisplayMode') ?? 'default';
             return mode === 'thinking' || this.detailsHidden();
         },
         peekLine() {

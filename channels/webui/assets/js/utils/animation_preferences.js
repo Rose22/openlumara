@@ -62,13 +62,17 @@
                 return originalAnimate.call(this, keyframes, disabledOptions);
             }
 
+            const rate = factor();
+
             if (options && typeof options === 'object' && ! Array.isArray(options)) {
-                options = {
-                    ...options,
-                    playbackRate: (options.playbackRate ?? 1) * factor()
-                };
-            } else if (options === undefined) {
-                options = { playbackRate: factor() };
+                if (rate !== 1) {
+                    options = {
+                        ...options,
+                        playbackRate: (options.playbackRate ?? 1) * rate
+                    };
+                }
+            } else if (options === undefined && rate !== 1) {
+                options = { playbackRate: rate };
             }
 
             return originalAnimate.call(this, keyframes, options);

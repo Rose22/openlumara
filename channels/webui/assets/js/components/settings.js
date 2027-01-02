@@ -373,7 +373,14 @@ function settingsModal() {
 
         handleTokenFadeToggle() {
             this.tokenFadeEnabled = !this.tokenFadeEnabled;
-            localStorage.setItem('tokenFadeEnabled', this.tokenFadeEnabled);
+            localStorage.setItem('tokenFadeEnabled', String(this.tokenFadeEnabled));
+
+            const storedMs = parseInt(localStorage.getItem('tokenFadeMs'), 10);
+            const ms = Number.isNaN(storedMs) ? this.tokenFadeMs : storedMs;
+
+            localStorage.setItem('tokenFadeMs', String(ms));
+            document.documentElement.style.setProperty('--token-fade-duration', `${ms}ms`);
+            window.dispatchEvent(new CustomEvent('token-fade-prefs-changed'));
         },
 
         handleCollapseChainToggle() {
@@ -421,8 +428,9 @@ function settingsModal() {
 
         handleTokenFadeSpeed(ms) {
             this.tokenFadeMs = ms;
-            localStorage.setItem('tokenFadeMs', ms);
+            localStorage.setItem('tokenFadeMs', String(ms));
             document.documentElement.style.setProperty('--token-fade-duration', `${ms}ms`);
+            window.dispatchEvent(new CustomEvent('token-fade-prefs-changed'));
         },
         
         handleMessageWidth(width) {

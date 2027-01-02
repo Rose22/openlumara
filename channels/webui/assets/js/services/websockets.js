@@ -115,6 +115,11 @@ async function connectWebSocket() {
             const stream = Alpine.store('stream');
             releaseLiveTurn();
             await stream.clear();
+            stream.streamingChatIds = [];
+            stream.chatTitles = {};
+            stream.chatStates = {};
+            stream.chatProgress = {};
+            stream.chatToolNames = {};
             Alpine.store('chat').clearPendingUserMessage();
 
             await scheduleWsReconnect();
@@ -172,6 +177,16 @@ async function stopStreamForChat(chatId) {
     return sent;
 }
 
+function clearStreamProcessing(stream) {
+    const proc = stream.processing;
+    if (!proc) return;
+
+    for (const _ in proc) {
+        stream.processing = {};
+        return;
+    }
+}
+
 // upsert a step snapshot into a turn's steps array (sorted by step number).
 // returns true if content grew (used to gate sounds).
 function applyStep(turn, step) {
@@ -214,7 +229,7 @@ function settleSteps(turn) {
 function turnHasVisibleContent(stream, turn) {
     if (!turn) return false;
     if ((turn.steps ?? []).length > 0 || (turn.final_messages ?? []).length > 0) return true;
-    return Object.values(stream.nestedChains).some(c => c.parent_id === turn.stream_id);
+    return stream.hasNestedChildren(turn.stream_id);
 }
 window.turnHasVisibleContent = turnHasVisibleContent;
 
@@ -232,7 +247,7 @@ function ensureRootLiveTurn(stream, chat, rootStreamId) {
     if (!isLive(stream.turn)) {
         const last = chat.turnHistory[chat.turnHistory.length - 1];
         if (isLive(last) && ((last.steps ?? []).length > 0 ||
-            Object.values(stream.nestedChains).some(c => c.parent_id === last.stream_id))) {
+            stream.hasNestedChildren(last.stream_id))) {
             stream.turn = last;
         } else {
             while (chat.turnHistory.length > 0 &&
@@ -269,8 +284,14 @@ function ensureLaneTurn(stream, chat, data) {
                 attach_step: data.attach_step ?? 0, nested: [],
             };
             stream.nestedChains[streamId] = chain;
+            stream._invalidateNestedCache();
         }
-        if (data.attach_step != null) chain.attach_step = data.attach_step;
+
+        if (data.attach_step != null && chain.attach_step !== data.attach_step) {
+            chain.attach_step = data.attach_step;
+            stream._invalidateNestedCache();
+        }
+
         return { turn: chain, nested: true };
     }
 
@@ -302,6 +323,7 @@ function closeInterruptedLiveTurn() {
     turn.live = false;
     stream.turn = [];
     stream.nestedChains = {};
+    stream._invalidateNestedCache();
 }
 
 function belongsToActiveChat(data) {
@@ -346,7 +368,7 @@ function updateChatToolName(data) {
         if (first && !first.function?.name) return; // name not resolved yet: leave the pill alone
         const name = first?.function?.name;
         if (name) {
-            if (name !== current) stream.chatToolNames = { ...stream.chatToolNames, [data.chat_id]: name };
+            if (name !== current) stream.chatToolNames[data.chat_id] = name;
             return;
         }
     } else if (data.type === 'turn_final') {
@@ -356,11 +378,7 @@ function updateChatToolName(data) {
         return;
     }
 
-    if (current != null) {
-        const tn = { ...stream.chatToolNames };
-        delete tn[data.chat_id];
-        stream.chatToolNames = tn;
-    }
+    if (current != null) delete stream.chatToolNames[data.chat_id];
 }
 
 async function handleWebSocketMessage(data) {
@@ -398,25 +416,20 @@ async function handleWebSocketMessage(data) {
                 if (data.state !== 'idle') {
                     if (!belongsToActiveChat(data)) {
                         const wasStreaming = stream.isStreamingChat(data.chat_id);
-                        stream.streamingChatIds = [...new Set([...stream.streamingChatIds, data.chat_id])];
+                        const ids = stream.streamingChatIds ?? (stream.streamingChatIds = []);
+                        if (!ids.includes(data.chat_id)) ids.push(data.chat_id);
                         if (!wasStreaming) chat.pulseChatActivity(data.chat_id);
                     }
-                    stream.chatStates = { ...stream.chatStates, [data.chat_id]: data.state };
+                    stream.chatStates[data.chat_id] = data.state;
                     if (data.state !== 'processing' && stream.chatProgress[data.chat_id] != null) {
-                        const cp = { ...stream.chatProgress };
-                        delete cp[data.chat_id];
-                        stream.chatProgress = cp;
+                        delete stream.chatProgress[data.chat_id];
                     }
                 } else {
                     if (!belongsToActiveChat(data)) {
-                        stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
-                        const cs = { ...stream.chatStates };
-                        delete cs[data.chat_id];
-                        stream.chatStates = cs;
+                        if (stream.streamingChatIds) stream.streamingChatIds = stream.streamingChatIds.filter(id => id !== data.chat_id);
+                        delete stream.chatStates[data.chat_id];
                     }
-                    const cp = { ...stream.chatProgress };
-                    delete cp[data.chat_id];
-                    stream.chatProgress = cp;
+                    delete stream.chatProgress[data.chat_id];
                     chat.clearChatPeek(data.chat_id);
                 }
             }
@@ -548,8 +561,7 @@ async function handleWebSocketMessage(data) {
             }
 
             if (grew) {
-                // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
-                if (Object.keys(stream.processing).length > 0) stream.processing = {};
+                clearStreamProcessing(stream);
                 stream.modelLoad = null;
                 AudioManager.stopProcessingSound();
                 AudioManager.play("token");
@@ -633,8 +645,7 @@ async function handleWebSocketMessage(data) {
                 }
             }
 
-            // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
-            if (Object.keys(stream.processing).length > 0) stream.processing = {};
+            clearStreamProcessing(stream);
             stream.modelLoad = null;
             AudioManager.stopProcessingSound();
             AudioManager.play("token");
@@ -673,8 +684,7 @@ async function handleWebSocketMessage(data) {
 
             last.content = (last.content || "") + delta.text;
 
-            // -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
-            if (Object.keys(stream.processing).length > 0) stream.processing = {};
+            clearStreamProcessing(stream);
             stream.modelLoad = null;
             AudioManager.stopProcessingSound();
             AudioManager.play("token");
@@ -749,7 +759,7 @@ async function handleWebSocketMessage(data) {
             if (!belongsToActiveChat(data)) {
                 if (data.chat_id != null && data.parent_id == null &&
                         data_content && data_content.type === "prompt_progress") {
-                    stream.chatProgress = { ...stream.chatProgress, [data.chat_id]: data_content.content };
+                    stream.chatProgress[data.chat_id] = data_content.content;
                 }
                 break;
             }
@@ -778,7 +788,7 @@ async function handleWebSocketMessage(data) {
                     stream.processing = token_content;
 
                     if (data.chat_id != null) {
-                        stream.chatProgress = { ...stream.chatProgress, [data.chat_id]: token_content };
+                        stream.chatProgress[data.chat_id] = token_content;
                     }
 
                     AudioManager.playProcessingSound();
@@ -847,22 +857,10 @@ async function handleWebSocketMessage(data) {
             chat.clearChatActivity(data.id);
             if (data.id != null) {
                 delete stream.entryVisible[data.id];
-                const cs = { ...stream.chatStates };
-                delete cs[data.id];
-                stream.chatStates = cs;
-                const cp = { ...stream.chatProgress };
-                delete cp[data.id];
-                stream.chatProgress = cp;
-                if (stream.chatToolNames[data.id] != null) {
-                    const tn = { ...stream.chatToolNames };
-                    delete tn[data.id];
-                    stream.chatToolNames = tn;
-                }
-                if (stream.chatTitles[data.id] != null) {
-                    const tt = { ...stream.chatTitles };
-                    delete tt[data.id];
-                    stream.chatTitles = tt;
-                }
+                delete stream.chatStates[data.id];
+                delete stream.chatProgress[data.id];
+                delete stream.chatToolNames[data.id];
+                delete stream.chatTitles[data.id];
                 // -- AI GENERATED CODE (qwen3-8-flash-next) :: 2027-01-05 harness:openlumara
                 // same reason as above: without this, every chat ever listed
                 // keeps an id in the stagger set forever
@@ -906,18 +904,10 @@ async function handleWebSocketMessage(data) {
             if (data.chat_id != null) chat.clearChatPeek(data.chat_id);
             if (!belongsToActiveChat(data)) {
                 if (data.chat_id != null) {
-                    stream.streamingChatIds = (stream.streamingChatIds ?? []).filter(id => id !== data.chat_id);
-                    const cs = { ...stream.chatStates };
-                    delete cs[data.chat_id];
-                    stream.chatStates = cs;
-                    const cp = { ...stream.chatProgress };
-                    delete cp[data.chat_id];
-                    stream.chatProgress = cp;
-                    if (stream.chatToolNames[data.chat_id] != null) {
-                        const tn = { ...stream.chatToolNames };
-                        delete tn[data.chat_id];
-                        stream.chatToolNames = tn;
-                    }
+                    if (stream.streamingChatIds) stream.streamingChatIds = stream.streamingChatIds.filter(id => id !== data.chat_id);
+                    delete stream.chatStates[data.chat_id];
+                    delete stream.chatProgress[data.chat_id];
+                    delete stream.chatToolNames[data.chat_id];
                 }
                 await chat.reloadChats();
                 break;

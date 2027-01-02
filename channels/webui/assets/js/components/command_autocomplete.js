@@ -120,6 +120,7 @@ function commandAutocomplete() {
         },
 
         filter(typed) {
+            const target = this.prefix + typed;
             const names = [];
             let anyNameHit = false;
 
@@ -130,7 +131,6 @@ function commandAutocomplete() {
                     if (!name || name.startsWith("__SPACER__")) continue;
 
                     const lower = name.toLowerCase();
-                    const target = this.prefix + typed;
 
                     let score = null;
                     if (lower.startsWith(target)) score = 200;

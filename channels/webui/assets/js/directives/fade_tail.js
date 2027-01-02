@@ -11,14 +11,32 @@
 
 const TOKEN_FADE_DEFAULT_MS = 350;
 
-// -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
-// read fresh every paint so setting changes apply without reload; 0 = no fade
-function tokenFadeDuration() {
-    if (localStorage.getItem('tokenFadeEnabled') === 'false') return 0;
-    if (window.animationPreferences?.isEnabled() === false) return 0;
+const _tokenFadePrefs = {
+    enabled: true,
+    ms: TOKEN_FADE_DEFAULT_MS
+};
+
+function refreshTokenFadePrefs() {
+    _tokenFadePrefs.enabled = localStorage.getItem('tokenFadeEnabled') !== 'false';
+
     const ms = parseInt(localStorage.getItem('tokenFadeMs'), 10);
-    const speed = window.animationPreferences?.factor() || 1;
-    return (Number.isNaN(ms) ? TOKEN_FADE_DEFAULT_MS : ms) / speed;
+    _tokenFadePrefs.ms = Number.isNaN(ms) ? TOKEN_FADE_DEFAULT_MS : ms;
+}
+
+refreshTokenFadePrefs();
+
+window.addEventListener('token-fade-prefs-changed', refreshTokenFadePrefs);
+window.addEventListener('storage', (event) => {
+    if (event.key === null || event.key === 'tokenFadeEnabled' || event.key === 'tokenFadeMs') {
+        refreshTokenFadePrefs();
+    }
+});
+
+function tokenFadeDuration() {
+    if (!_tokenFadePrefs.enabled) return 0;
+    if (window.animationPreferences?.isEnabled() === false) return 0;
+
+    return _tokenFadePrefs.ms / (window.animationPreferences?.factor() || 1);
 }
 
 class TailFadeTimeline {
@@ -29,8 +47,8 @@ class TailFadeTimeline {
 
     // record a paint of `len` text chars at `now`. returns the fade
     // batches still within the window, newest first: [{count, delay}]
-    record(len, now) {
-        const fadeMs = tokenFadeDuration();
+    record(len, now, fadeMsOverride) {
+        const fadeMs = fadeMsOverride === undefined ? tokenFadeDuration() : fadeMsOverride;
         if (fadeMs <= 0) {
             this.samples = [];
             this.lastLen = len;

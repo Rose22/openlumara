@@ -14,11 +14,12 @@ function bubbleIn(el) {
 
         if (window.animationPreferences?.isEnabled() === false) return;
 
+        const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+
         for (const block of blocks) {
             if (!block.isConnected) continue;
             if (animated.has(block)) continue;
 
-            const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
             if (distance > 240 + block.offsetHeight) continue;
 
             animated.add(block);

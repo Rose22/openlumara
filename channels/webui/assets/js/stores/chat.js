@@ -51,6 +51,7 @@ let _peekMetrics = null;
 let _turnStaggerTimer = null;
 let _turnStaggerBlocks = [];
 let _turnStaggerGeneration = 0;
+const _chatReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function peekMeasureContext(font) {
     if (!_peekCanvas) {
@@ -121,10 +122,32 @@ CHAT_STORE = {
         const el = document.getElementById(`chat-${chatId}`);
         if (!el) return;
 
+        if (window.animationPreferences?.isEnabled() === false || _chatReducedMotion.matches) {
+            if (el._activityEnd) {
+                el.removeEventListener('animationend', el._activityEnd);
+                el._activityEnd = null;
+            }
+            el.classList.remove('activity-pulse');
+            return;
+        }
+
+        if (el._activityEnd) {
+            el.removeEventListener('animationend', el._activityEnd);
+            el._activityEnd = null;
+        }
+
         el.classList.remove('activity-pulse');
         void el.offsetWidth;
         el.classList.add('activity-pulse');
-        el.addEventListener('animationend', () => el.classList.remove('activity-pulse'), { once: true });
+
+        const end = () => {
+            el.removeEventListener('animationend', end);
+            el._activityEnd = null;
+            el.classList.remove('activity-pulse');
+        };
+
+        el._activityEnd = end;
+        el.addEventListener('animationend', end);
     },
 
     clearChatActivity(chatId) {

@@ -55,22 +55,20 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
             if (asHtml) el.innerHTML = value;
             else el.textContent = value;
 
-            // fade disabled: skip the subtree walk; record keeps lastLen
-            // synced so re-enabling mid-stream makes no bogus batch
-            if (tokenFadeDuration() <= 0) {
-                timeline.record(asHtml ? el.textContent.length : value.length, performance.now());
+            const total = asHtml ? el.textContent.length : value.length;
+            const fadeMs = tokenFadeDuration();
+            const now = performance.now();
+
+            if (fadeMs <= 0) {
+                timeline.record(total, now, 0);
                 return;
             }
-
-            const total = asHtml ? el.textContent.length : value.length;
-
-            const now = performance.now();
 
             // shrinking text is not a stream continuation: repaint clean, no fade
             const shrank = total < timeline.lastLen;
             if (shrank) timeline.reset();
 
-            const batches = timeline.record(total, now);
+            const batches = timeline.record(total, now, fadeMs);
             if (!shrank && batches.length) {
                 const nodes = collectTailTextNodes(el, batchCharCount(batches) + 64);
                 for (const b of batches) wrapTailChars(nodes, b.count, b.delay);

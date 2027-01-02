@@ -101,6 +101,15 @@ function holdOnLeave(el, duringClass, outOfFlow) {
             return;
         }
 
+        const leaving = el.classList.contains(duringClass);
+
+        if (! leaving) {
+            if (holding) release();
+            stop();
+            spot = null;
+            return;
+        }
+
         const current = measure();
 
         if (current === null) {
@@ -162,7 +171,12 @@ function holdOnLeave(el, duringClass, outOfFlow) {
             }
         }
 
-        if (! leaving && ! holding) spot = measure();
+        if (! leaving && ! holding) {
+            stop();
+            spot = null;
+            return;
+        }
+
         if (frameId === null && ! (outOfFlow && holding)) {
             frameId = requestAnimationFrame(loop);
         }

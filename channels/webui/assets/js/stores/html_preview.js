@@ -15,18 +15,20 @@
  * links + minimal base styling), inserted BEFORE the code's own styles so
  * self-styling content still wins.
  */
-function _themeStyleBlock() {
+let _themeStyleBlockCache = null;
+
+function _themeStyleBlock(force = false) {
+    if (_themeStyleBlockCache !== null && !force) return _themeStyleBlockCache;
+
     const root = document.documentElement;
 
     const names = new Set();
     for (const name of root.style) names.add(name);
-    // custom props in computed style are engine-dependent: whatever appears is a bonus
     const cs = getComputedStyle(root);
     for (const name of cs) {
         if (name.startsWith('--')) names.add(name);
     }
 
-    // computed style: inline style alone misses sidecar-defined vars
     let vars = '';
     for (const name of names) {
         const value = cs.getPropertyValue(name);
@@ -40,7 +42,7 @@ function _themeStyleBlock() {
         fontLinks += `<link rel="stylesheet" href="${l.href}">`;
     });
 
-    return `<style>` +
+    _themeStyleBlockCache = `<style>` +
         `:root{color-scheme:${mode};${vars}}` +
         `html{background:var(--bg-primary);color:var(--text-primary);` +
         `font-family:var(--font-primary,Arial,sans-serif);font-size:var(--font-size-base,16px);line-height:1.6}` +
@@ -49,7 +51,14 @@ function _themeStyleBlock() {
         `::-webkit-scrollbar-track{background:transparent}` +
         `*{scrollbar-width:thin;scrollbar-color:var(--scrollbar,transparent) transparent}` +
         `</style>` + fontLinks;
+
+    return _themeStyleBlockCache;
 }
+
+window.addEventListener('load', (event) => {
+    const tag = event.target && event.target.tagName;
+    if (tag === 'LINK' || tag === 'STYLE') _themeStyleBlockCache = null;
+}, true);
 
 const HTML_PREVIEW_GUARD = '<base href="about:srcdoc">' +
     '<script>' +
@@ -72,30 +81,60 @@ HTML_PREVIEW_STORE = {
     // inject the app's theme vars, or render purely with the html's own styling
     useTheme: localStorage.getItem('htmlPreviewUseTheme') !== 'false',
 
+    _docCache: null,
+    _docHtml: null,
+    _docUseTheme: false,
+
+    _invalidateDocCache() {
+        this._docCache = null;
+        this._docHtml = null;
+    },
+
     toggleTheme() {
         this.useTheme = !this.useTheme;
         localStorage.setItem('htmlPreviewUseTheme', this.useTheme);
+        this._invalidateDocCache();
         if (this.open) this.refresh();
     },
 
     // guard + theme bridge go AFTER a leading <!DOCTYPE>: it must stay first
     // or the preview drops into quirks mode
     get srcdoc() {
-        if (!this.html) return '';
+        if (!this.html) {
+            this._invalidateDocCache();
+            return '';
+        }
+
+        if (this._docCache !== null && this._docHtml === this.html && this._docUseTheme === this.useTheme) {
+            return this._docCache;
+        }
+
+        this._invalidateDocCache();
 
         const inject = HTML_PREVIEW_GUARD + (this.useTheme ? _themeStyleBlock() : '');
-
         const doctype = /^\s*<!DOCTYPE[^>]*>/i.exec(this.html);
+
+        let doc;
         if (doctype) {
             const end = doctype.index + doctype[0].length;
-            return this.html.slice(0, end) + inject + this.html.slice(end);
+            doc = this.html.slice(0, end) + inject + this.html.slice(end);
+        } else {
+            doc = inject + this.html;
         }
-        return inject + this.html;
+
+        if (this.html.length < 524288) {
+            this._docCache = doc;
+            this._docHtml = this.html;
+            this._docUseTheme = this.useTheme;
+        }
+
+        return doc;
     },
 
     width: Math.max(340, Math.min(720, Math.round(window.innerWidth * 0.42))),
 
     show(code) {
+        this._invalidateDocCache();
         this.html = code;
         this.open = true;
     },
@@ -104,13 +143,20 @@ HTML_PREVIEW_STORE = {
         if (this._resizeDrag) this._resizeDrag.cleanup();
         this.open = false;
         this.html = '';
+        this._invalidateDocCache();
     },
 
     // blanking srcdoc for a tick forces the iframe to reload on identical content
     refresh() {
+        this._invalidateDocCache();
+
         const content = this.html;
         this.html = '';
-        Alpine.nextTick(() => { this.html = content; });
+
+        Alpine.nextTick(() => {
+            this._invalidateDocCache();
+            this.html = content;
+        });
     },
 
     openInTab() {
@@ -139,15 +185,33 @@ HTML_PREVIEW_STORE = {
             target.setPointerCapture(pointerId);
         } catch (err) {}
 
+        let frameId = null;
+        let pendingClientX = null;
+
+        const applyWidth = () => {
+            frameId = null;
+            if (pendingClientX === null) return;
+            this._setWidth(window.innerWidth - pendingClientX);
+        };
+
         const move = (ev) => {
             if (ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
-            this._setWidth(window.innerWidth - ev.clientX);
+
+            pendingClientX = ev.clientX;
+            if (frameId !== null) return;
+
+            frameId = requestAnimationFrame(applyWidth);
         };
 
         let ended = false;
         const stop = (ev) => {
             if (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
             if (ended) return;
+
+            if (frameId !== null) {
+                cancelAnimationFrame(frameId);
+                applyWidth();
+            }
 
             ended = true;
             this._resizeDrag = null;
@@ -183,6 +247,8 @@ HTML_PREVIEW_STORE = {
 
 // srcdoc bakes theme vars in at build time: a theme switch while open needs a reload
 window.addEventListener('theme-changed', () => {
+    _themeStyleBlockCache = null;
+
     const store = Alpine.store('htmlPreview');
     if (store && store.open && store.useTheme) store.refresh();
 });

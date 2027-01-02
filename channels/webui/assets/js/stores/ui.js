@@ -209,15 +209,32 @@ UI_STORE = {
             target.setPointerCapture(pointerId);
         } catch (err) {}
 
+        let frameId = null;
+        let pendingWidth = startWidth;
+
+        const applyWidth = () => {
+            frameId = null;
+            this.sidebarWidth = Math.min(560, Math.max(220, pendingWidth));
+        };
+
         const onMove = (ev) => {
             if (ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
-            this.sidebarWidth = Math.min(560, Math.max(220, startWidth + ev.clientX - startX));
+
+            pendingWidth = startWidth + ev.clientX - startX;
+            if (frameId !== null) return;
+
+            frameId = requestAnimationFrame(applyWidth);
         };
 
         let ended = false;
         const onEnd = (ev) => {
             if (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
             if (ended) return;
+
+            if (frameId !== null) {
+                cancelAnimationFrame(frameId);
+                applyWidth();
+            }
 
             ended = true;
             this.sidebarResizing = false;
@@ -399,6 +416,8 @@ UI_STORE = {
     },
 
     checkSidebarLater(tries) {
+        if (!this.isMobile) return;
+
         requestAnimationFrame(() => {
             const el = document.getElementById('sidebar');
             if (!el || !this.isMobile) return;
@@ -447,6 +466,8 @@ UI_STORE = {
         if (!el) return;
 
         this._sidebarGuardObserver = new MutationObserver(() => {
+            if (!this.isMobile) return;
+
             requestAnimationFrame(() => this.checkSidebarLater(1));
         });
         this._sidebarGuardObserver.observe(el, { attributes: true, attributeFilter: ['style'] });

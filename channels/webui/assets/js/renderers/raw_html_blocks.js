@@ -28,6 +28,7 @@
 
     const OPEN_TAG = /^ {0,3}<([A-Za-z][A-Za-z0-9:-]*)(?=[\s/>])/;
     const ANY_OPEN_TAG = /(?:^|\n) {0,3}<([A-Za-z][A-Za-z0-9:-]*)(?=[\s/>])/g;
+    const CLOSING_SCANNERS = new Map();
 
     function escapeRegex(value) {
         return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -35,12 +36,18 @@
 
     // index just past the matching closing tag, or -1 if never closed
     function findClosingTag(src, tag, from) {
-        const scanner = new RegExp(
-            '<!--[\\s\\S]*?(?:-->|$)' +
-            '|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|$)' +
-            '|</?' + escapeRegex(tag) + '(?=[\\s/>])[^>]*?>',
-            'gi'
-        );
+        let scanner = CLOSING_SCANNERS.get(tag);
+
+        if (!scanner) {
+            scanner = new RegExp(
+                '<!--[\\s\\S]*?(?:-->|$)' +
+                '|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|$)' +
+                '|</?' + escapeRegex(tag) + '(?=[\\s/>])[^>]*?>',
+                'gi'
+            );
+            CLOSING_SCANNERS.set(tag, scanner);
+        }
+
         scanner.lastIndex = from;
 
         let depth = 0;
