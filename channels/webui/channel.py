@@ -367,6 +367,9 @@ You can render HTML and SVG directly in the user's browser by writing it raw, as
 
         # stores logs from channel.log()
         self.logs = []
+        # live log lines waiting for the next batched websocket broadcast
+        self._pending_log_broadcasts = []
+        self._log_flush_handle = None
 
         self.login_attempts = {}
 
@@ -763,6 +766,11 @@ Edit the config file for this, or use /config
         if self.websocket_manager.get_stream_state(chat_id) == "message_sending":
             await self.websocket_manager.set_stream_state("thinking", chat_id)
 
+    # live log lines are sent in batches: a burst of log calls becomes one
+    # websocket frame instead of one task + frame per line
+    LOG_BROADCAST_WINDOW = 0.15
+    LOG_BROADCAST_MAX_PENDING = 500
+
     def on_log(self, category, message):
         if not hasattr(self, 'websocket_manager'):
             return False
@@ -770,19 +778,55 @@ Edit the config file for this, or use /config
         self.logs.append({"category": category, "message": message})
         if len(self.logs) > 1000:
             del self.logs[:len(self.logs) - 500]
-        
-        # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
-        # on_log is sync, broadcast is async: schedule it as a tracked task
-        self.websocket_manager.schedule_broadcast({
-            "type": "log",
-            "category": category,
-            "message": message
-        })
+
+        # nobody is listening: the history above is all that's needed
+        if not getattr(self.websocket_manager, 'active_connections', None):
+            return
+
+        # on_log is sync, broadcast is async: queue the line and let one
+        # timer flush the whole burst
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        self._pending_log_broadcasts.append({"category": category, "message": message})
+        if len(self._pending_log_broadcasts) >= self.LOG_BROADCAST_MAX_PENDING:
+            self._flush_log_broadcasts()
+            return
+        if self._log_flush_handle is None:
+            self._log_flush_handle = loop.call_later(
+                self.LOG_BROADCAST_WINDOW, self._flush_log_broadcasts)
+
+    def _flush_log_broadcasts(self):
+        if self._log_flush_handle is not None:
+            self._log_flush_handle.cancel()
+            self._log_flush_handle = None
+
+        batch = self._pending_log_broadcasts
+        if not batch:
+            return
+        self._pending_log_broadcasts = []
+
+        if len(batch) == 1:
+            entry = batch[0]
+            message = {"type": "log", "category": entry["category"], "message": entry["message"]}
+        else:
+            message = {"type": "log_batch", "entries": batch}
+        self.websocket_manager.schedule_broadcast(message)
+
+    def _cancel_log_broadcasts(self):
+        if self._log_flush_handle is not None:
+            self._log_flush_handle.cancel()
+            self._log_flush_handle = None
+        self._pending_log_broadcasts = []
 
     async def on_shutdown(self):
+        self._cancel_log_broadcasts()
+
         # broadcast first so clients know we're going away
         await self.websocket_manager.broadcast({"type": "shutdown"})
-        
+
         if self.server is None:
             return
 

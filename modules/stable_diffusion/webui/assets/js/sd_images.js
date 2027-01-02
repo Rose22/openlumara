@@ -437,13 +437,33 @@
     }
 
     var moPending = null;
+
+    /* streamed text arrives as text nodes and text-only .token-fade spans.
+       neither can hold an sd image or a sd-img-wrap, so mutations made only of
+       those skip the refill pass. anything else still arms it. */
+    function sdNodeIsInert(n) {
+        if (n.nodeType === 3) return true;
+        return n.nodeType === 1 && n.classList.contains("token-fade") && !n.firstElementChild;
+    }
+    function sdRecordsNeedRefill(records) {
+        for (var r = 0; r < records.length; r++) {
+            var lists = [records[r].addedNodes, records[r].removedNodes];
+            for (var l = 0; l < lists.length; l++) {
+                for (var i = 0; i < lists[l].length; i++) {
+                    if (!sdNodeIsInert(lists[l][i])) return true;
+                }
+            }
+        }
+        return false;
+    }
     function boot(retries) {
         var messages = document.getElementById("messages");
         if (!messages) {
             if (retries > 0) setTimeout(function () { boot(retries - 1); }, 300);
             return;
         }
-        new MutationObserver(function () {
+        new MutationObserver(function (records) {
+            if (!sdRecordsNeedRefill(records)) return;
             if (moPending) return;
             moPending = setTimeout(function () {
                 moPending = null;

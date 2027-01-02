@@ -16,7 +16,51 @@ let streamFinalizing = false;
 
 const _wsReducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+// background-chat pushes refresh the sidebar list. a burst of them runs one
+// reload now and one trailing reload after a short gap, instead of one
+// /api/chats request per push
+const BG_CHATS_RELOAD_GAP_MS = 250;
+let bgChatsReloadTimer = null;   // gap timer after a run
+let bgChatsReloadBusy = null;    // promise of the run in flight
+let bgChatsReloadQueued = null;  // { chat, promise, resolve, reject } for the next run
 
+function drainBackgroundChatsReload() {
+    if (bgChatsReloadBusy || bgChatsReloadTimer !== null || !bgChatsReloadQueued) return;
+
+    const run = bgChatsReloadQueued;
+    bgChatsReloadQueued = null;
+    bgChatsReloadBusy = run.chat.reloadChats().then(run.resolve, run.reject).finally(() => {
+        bgChatsReloadBusy = null;
+        bgChatsReloadTimer = setTimeout(() => {
+            bgChatsReloadTimer = null;
+            drainBackgroundChatsReload();
+        }, BG_CHATS_RELOAD_GAP_MS);
+    });
+}
+
+function scheduleBackgroundChatsReload(chat) {
+    if (!bgChatsReloadQueued) {
+        const queued = { chat };
+        queued.promise = new Promise((resolve, reject) => {
+            queued.resolve = resolve;
+            queued.reject = reject;
+        });
+        bgChatsReloadQueued = queued;
+    }
+    bgChatsReloadQueued.chat = chat;
+    const promise = bgChatsReloadQueued.promise;
+    drainBackgroundChatsReload();
+    return promise;
+}
+
+function cancelBackgroundChatsReload() {
+    clearTimeout(bgChatsReloadTimer);
+    bgChatsReloadTimer = null;
+    if (bgChatsReloadQueued) {
+        bgChatsReloadQueued.resolve();
+        bgChatsReloadQueued = null;
+    }
+}
 
 async function connectWebSocket() {
     wsReconnecting = false;
@@ -24,6 +68,7 @@ async function connectWebSocket() {
     if (window.socket) {
         clearInterval(wsHeartbeatTimer);
         wsHeartbeatTimer = null;
+        cancelBackgroundChatsReload();
         const stale = wsSocket;
         wsSocket = null;
         window.socket = null;
@@ -50,6 +95,8 @@ async function connectWebSocket() {
 
         // store a global reference of it
         window.socket = wsSocket;
+        // a closed socket ends any queued background sidebar refresh
+        wsSocket.addEventListener?.('close', () => cancelBackgroundChatsReload());
     } catch (e) {
         await scheduleWsReconnect();
         return;
@@ -535,7 +582,7 @@ async function handleWebSocketMessage(data) {
         case "user_message_added":
             if (!belongsToActiveChat(data)) {
                 chat.clearPendingUserMessage();
-                await chat.reloadChats();
+                await scheduleBackgroundChatsReload(chat);
                 break;
             }
 
@@ -727,7 +774,7 @@ async function handleWebSocketMessage(data) {
 
         case "push":
             if (!belongsToActiveChat(data)) {
-                await chat.reloadChats();
+                await scheduleBackgroundChatsReload(chat);
                 if (data.chat_id) chat.pulseChatActivity(data.chat_id);
                 break;
             }
@@ -761,6 +808,16 @@ async function handleWebSocketMessage(data) {
             logs.push(data);
             if (logs.length > 1000) logs.splice(0, 500);
             break;
+
+        // the backend batches bursts of log lines into one frame
+        case "log_batch": {
+            const logs = Alpine.store('system').logs;
+            for (const entry of data.entries) {
+                logs.push({ category: entry.category, message: entry.message });
+            }
+            if (logs.length > 1000) logs.splice(0, logs.length - 500);
+            break;
+        }
 
         case "ready":
             sys = Alpine.store("system")
