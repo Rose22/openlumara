@@ -76,6 +76,11 @@
 
             // lets a paragraph end at a line starting a container tag
             start(src) {
+                // marked passes the whole remaining document on every block
+                // token, so most calls scan prose with no '<' at all: reject
+                // those with one indexOf before the regex walks it
+                if (!src.includes('<')) return undefined;
+
                 ANY_OPEN_TAG.lastIndex = 0;
                 let match;
                 while ((match = ANY_OPEN_TAG.exec(src)) !== null) {

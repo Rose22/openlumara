@@ -142,6 +142,11 @@ function holdOnLeave(el, duringClass, outOfFlow) {
 
         if (! leaving && holding) release();
 
+        // the loop is already tracking this leave. its own style writes re-enter
+        // here through the observer, so skip the offsetParent read that would
+        // force a layout every frame. a hidden element still ends the loop.
+        if (leaving && holding && frameId !== null) return;
+
         if (el.offsetParent === null) {
             stop();
             release();

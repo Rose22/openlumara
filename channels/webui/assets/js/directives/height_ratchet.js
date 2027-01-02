@@ -14,14 +14,16 @@ function heightRatchet(el, getActive, effect, cleanup) {
     return Math.min(Number.isFinite(cssCap) ? cssCap : Infinity, viewportCapPx());
   };
 
-  const apply = () => {
-    const h = Math.min(peak, capPx());
+  // cap is passed in so a ResizeObserver tick reads the style once, not twice
+  const apply = (cap = capPx()) => {
+    const h = Math.min(peak, cap);
     el.style.minHeight = h > 0 ? h + 'px' : '';
   };
 
   const record = () => {
-    peak = Math.min(Math.max(peak, el.clientHeight), capPx());
-    apply();
+    const cap = capPx();
+    peak = Math.min(Math.max(peak, el.clientHeight), cap);
+    apply(cap);
   };
 
   const stop = () => {

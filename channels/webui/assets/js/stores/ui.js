@@ -94,7 +94,8 @@ UI_STORE = {
         const bottom = this._pumpScrollH - this._pumpClientH;
         const remaining = bottom - el.scrollTop;
 
-        if (remaining <= 1) {
+        // within 2px: snap (same reasoning as autoscroll.js pumpHop)
+        if (remaining <= 2) {
             el.scrollTo({ top: bottom, behavior: 'instant' });
             this._stopPump();
             this._pumpSettleUntil = performance.now() + 2000;

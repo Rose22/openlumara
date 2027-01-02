@@ -73,7 +73,9 @@ function autoScroll(el) {
     }
     const bottom = cachedScrollH - cachedClientH;
     const remaining = bottom - el.scrollTop;
-    if (remaining <= 1) {
+    // within 2px: snap. the exponential tail from 2px down to 1px alone
+    // costs ~7 frames of 60Hz scroll commits for no visible motion
+    if (remaining <= 2) {
       el.scrollTo({ top: bottom, behavior: 'instant' });
       stopPump();
       checkBottom();
