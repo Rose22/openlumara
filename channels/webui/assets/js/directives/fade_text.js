@@ -15,7 +15,7 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
     let lastLen = -1;
     let lastHash = -1;
     let pending = null;
-    let rafId = null;
+    const pacer = new FramePacer(TOKEN_PAINT_INTERVAL_MS, () => frame(tokenFadeDuration()));
 
     const hashValue = (value) => {
         let h = 2166136261;
@@ -45,9 +45,8 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
         }
     };
 
-    const frame = () => {
-        rafId = null;
-        if (pending === null) return;
+    // fadeMs 0 paints without fading (the first value of an element: history must not flash in)
+    const frame = (fadeMs) => {
         const value = pending;
         pending = null;
 
@@ -56,7 +55,6 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
             else el.textContent = value;
 
             const total = asHtml ? el.textContent.length : value.length;
-            const fadeMs = tokenFadeDuration();
             const now = performance.now();
 
             if (fadeMs <= 0) {
@@ -77,8 +75,7 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
     };
 
     cleanup(() => {
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
+        pacer.cancel();
         pending = null;
         lastValue = null;
         lastLen = -1;
@@ -91,10 +88,17 @@ function fadeTextRender(el, { expression }, { evaluateLater, effect, cleanup }, 
         getData((value) => {
             value = String(value ?? '');
             if (matchesLast(value)) return;
+
+            const first = lastLen === -1;
             noteValue(value);
             pending = value;
 
-            if (rafId === null) rafId = requestAnimationFrame(frame);
+            if (first) {
+                pacer.cancel();
+                frame(0);
+            } else {
+                pacer.request();
+            }
         });
     });
 }

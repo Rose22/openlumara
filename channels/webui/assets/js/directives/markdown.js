@@ -1,93 +1,164 @@
 /* x-md: renders markdown, doing the work only when it matters:
  *   x-md="{ message: message, live: message.is_tail === true }"
- * live paints coalesce to one per animation frame; highlighting stays live
- * (cheap: renderMarkdown caches blocks, only the growing one re-highlights).
- * finalized messages serve from cache and never touch the dom.
+ * live paints are paced (TOKEN_PAINT_INTERVAL_MS) and each one re-renders only
+ * the tail: blocks that have settled are appended once and left alone, so their
+ * dom, <pre> scroll and highlighting are never redone.
+ * finalized messages serve from cache and rebuild nothing the stream kept.
  * unlike x-html this does NOT run initTree() on the injected subtree: no
  * alpine directives survive rendered markdown (copy buttons go through the
  * delegated listener below), so the per-token walk was pure overhead.
  */
 function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) {
-    let paintedMessage = null;
-    let paintedLive = null;
-    let paintedRaw = null;
-    let paintedLen = -1;
-
-    let pendingHtml = null;
-    let pendingLen = 0;
-    let pendingMessage = null;
-    let pendingRaw = false;
-    let rafId = null;
-
-    // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
-    // per-token fade via the shared timeline machinery (fade_tail.js)
+    const stream = new LiveMarkdown();
     const timeline = new TailFadeTimeline();
+    const pacer = new FramePacer(TOKEN_PAINT_INTERVAL_MS, () => paintLive());
+
+    let pending = null;  // { message, raw }: newest live content, painted on the next paced frame
+    let painted = null;  // { live, raw, content }: what is on screen, to skip no-op paints
     let lastLen = 0;
+    // a comment before the unsettled tail: everything after it is the tail. found by position,
+    // because fade wrappers can move a tail text node under a span that is no direct child of el
+    let tailMarker = null;
+
+    const tailNodes = () => {
+        const nodes = [];
+        for (let node = tailMarker ? tailMarker.nextSibling : null; node; node = node.nextSibling) nodes.push(node);
+        return nodes;
+    };
+
+    const parseFragment = (html) => {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        return template.content;
+    };
+
+    // every <pre> within `nodes`, in document order
+    const preBlocksIn = (nodes) => nodes.flatMap((node) => [
+        ...(node.matches?.('pre') ? [node] : []),
+        ...(node.querySelectorAll?.('pre') ?? []),
+    ]);
 
     // -- AI GENERATED CODE (Qwen4-35B-A3B) :: (2026-12-21) harness:openlumara
-    // every live paint replaces el.innerHTML, so each <pre> is a fresh node
-    // with scrollTop 0: snapshot the old blocks (offset + whether the user
-    // was still following the bottom), restore them after the swap, and
-    // re-attach autoScroll on the blocks that were following (alpine
-    // directives don't run inside rendered markdown, so attach by hand)
-    const snapshotPreScroll = () => {
-        const snaps = [];
-        for (const pre of el.querySelectorAll('pre')) {
-            const follow = pre._autoScrollFollow ? pre._autoScrollFollow() : true;
+    // a rebuilt <pre> is a fresh node with scrollTop 0: carry the old offset and
+    // whether the user was still following the bottom across the rebuild
+    const releasePreBlocks = (pres) => {
+        for (const pre of pres) {
             if (pre._mdPreScrollCleanup) pre._mdPreScrollCleanup();
             pre._mdPreScrollCleanup = null;
-            snaps.push({ top: pre.scrollTop, follow });
-        }
-        return snaps;
-    };
-
-    const restorePreScroll = (snaps, live) => {
-        let i = 0;
-        for (const pre of el.querySelectorAll('pre')) {
-            const snap = snaps[i];
-            i++;
-            if (!snap) {
-                if (live) pre._mdPreScrollCleanup = autoScroll(pre);
-                continue;
-            }
-            pre.scrollTop = Math.min(snap.top, Math.max(0, pre.scrollHeight - pre.clientHeight));
-            if (live && snap.follow) pre._mdPreScrollCleanup = autoScroll(pre);
         }
     };
 
-    const paint = (html, batches, message, live, raw) => {
-        const len = message && message.content ? message.content.length : 0;
-        if (paintedMessage === message && paintedLive === live && paintedRaw === raw && paintedLen === len) return;
+    const takePreState = (pres) => {
+        const states = pres.map((pre) => ({
+            top: pre.scrollTop,
+            follow: pre._autoScrollFollow ? pre._autoScrollFollow() : true,
+        }));
+        releasePreBlocks(pres);
+        return states;
+    };
 
-        paintedMessage = message;
-        paintedLive = live;
-        paintedRaw = raw;
-        paintedLen = len;
+    // rebuilt <pre>s are matched to the old ones by position; only those from
+    // `followFrom` on are live tail blocks, and only they keep following the bottom
+    const applyPreState = (pres, states, followFrom) => {
+        pres.forEach((pre, i) => {
+            const state = states[i];
+            if (state) pre.scrollTop = Math.min(state.top, Math.max(0, pre.scrollHeight - pre.clientHeight));
+            if (i >= followFrom && (state ? state.follow : true)) pre._mdPreScrollCleanup = autoScroll(pre);
+        });
+    };
+
+    // swaps the live tail for `tailHtml`; `settledHtml` goes before the marker and stays
+    const paintTail = (settledHtml, tailHtml, live) => {
+        if (!tailMarker) el.append((tailMarker = document.createComment('')));
+
+        const old = tailNodes();
+        const states = takePreState(preBlocksIn(old));
+        for (const node of old) node.remove();
+
+        const settled = parseFragment(settledHtml);
+        const tail = parseFragment(tailHtml);
+        const settledPres = preBlocksIn([...settled.childNodes]);
+        const tailPres = preBlocksIn([...tail.childNodes]);
+        tailMarker.before(settled);
+        el.append(tail);
+
+        applyPreState([...settledPres, ...tailPres], states, live ? settledPres.length : Infinity);
+    };
+
+    // replaces everything, for a finished message whose settled blocks cannot be reused
+    const paintAll = (html) => {
+        const states = takePreState(preBlocksIn([...el.childNodes]));
+        const fragment = parseFragment(html);
+        const pres = preBlocksIn([...fragment.childNodes]);
+        tailMarker = document.createComment('');
+        el.replaceChildren(tailMarker, fragment);
+        applyPreState(pres, states, Infinity);
+    };
+
+    // forgets everything on screen: a different message, or content that was rewritten
+    const clearAll = () => {
+        releasePreBlocks(preBlocksIn([...el.childNodes]));
+        el.replaceChildren();
+        tailMarker = null;
+    };
+
+    // NOTE: [] is truthy, must check length - otherwise a disabled fade still pays for the subtree walk
+    const fadeIn = (batches) => {
+        if (!batches.length) return;
+        const nodes = collectTailTextNodes(el, batchCharCount(batches) + 64);
+        // newest batch first (wrapTailChars skips already-wrapped nodes)
+        for (const b of batches) wrapTailChars(nodes, b.count, b.delay);
+    };
+
+    const paintLive = () => {
+        if (!pending) return;
+        const { message, raw } = pending;
+        pending = null;
+
+        const content = message.content || '';
+        if (painted && painted.live && painted.raw === raw && painted.content === content) return;
+        painted = { live: true, raw, content };
+
+        // content shrank (regenerate/edit): repaint clean, no fade
+        if (content.length < lastLen) timeline.reset();
+        lastLen = content.length;
+
+        const fresh = !stream.matches(content, raw);
+        if (fresh) stream.reset(raw);
+        const { settledHtml, tailHtml } = stream.advance(content);
+        const now = performance.now();
 
         Alpine.mutateDom(() => {
-            const snaps = snapshotPreScroll();
-            el.innerHTML = html;
-            restorePreScroll(snaps, live);
-            // NOTE: [] is truthy, must check length - otherwise a disabled
-            // fade still pays for the full subtree walk every frame
-            if (batches && batches.length) {
-                const nodes = collectTailTextNodes(el, batchCharCount(batches) + 64);
-                // newest batch first (wrapTailChars skips already-wrapped nodes)
-                for (const b of batches) wrapTailChars(nodes, b.count, b.delay);
+            if (fresh) clearAll();
+            paintTail(settledHtml, tailHtml, true);
+            fadeIn(timeline.record(content.length, now));
+        });
+    };
+
+    const paintFinal = (message, raw) => {
+        const content = message.content || '';
+        if (painted && !painted.live && painted.raw === raw && painted.content === content) return;
+        painted = { live: false, raw, content };
+
+        timeline.reset();
+        lastLen = content.length;
+
+        Alpine.mutateDom(() => {
+            if (stream.matches(content, raw)) {
+                // settled blocks kept their fade wrappers: a finished message has none, like a full render
+                for (const span of el.querySelectorAll('.token-fade')) span.replaceWith(...span.childNodes);
+                paintTail('', stream.finish(content).tailHtml, false);
+            } else {
+                paintAll(renderMarkdownFinal(content, raw));
             }
         });
     };
 
     cleanup(() => {
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
-        pendingHtml = null;
-        pendingMessage = null;
-        paintedMessage = null;
-        for (const pre of el.querySelectorAll('pre')) {
-            if (pre._mdPreScrollCleanup) pre._mdPreScrollCleanup();
-            pre._mdPreScrollCleanup = null;
-        }
+        pacer.cancel();
+        pending = null;
+        painted = null;
+        releasePreBlocks(preBlocksIn([...el.childNodes]));
     });
 
     const getData = evaluateLater(expression);
@@ -96,53 +167,17 @@ function markdownRender(el, { expression }, { evaluateLater, effect, cleanup }) 
         getData((data) => {
             if (!data || !data.message) return;
 
-            const live = Boolean(data.live);
-            const raw = Boolean(data.raw);
-
-            if (live) {
-                // keep only the newest html; one paint per frame at vsync
-
-                // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-16) status:reviewed
-                // each paint frame becomes a timeline sample for fade continuation
-                pendingHtml = renderMarkdownFor(data.message, true, raw);
-                pendingLen = (data.message.content || '').length;
-                pendingMessage = data.message;
-                pendingRaw = raw;
-
-                if (rafId === null) {
-                    rafId = requestAnimationFrame(() => {
-                        rafId = null;
-                        const latest = pendingHtml;
-                        const latestLen = pendingLen;
-                        const latestMessage = pendingMessage;
-                        const latestRaw = pendingRaw;
-                        pendingHtml = null;
-                        pendingMessage = null;
-                        if (latest === null) return;
-
-                        const now = performance.now();
-
-                        // content shrank (regenerate/edit): no fade, reset
-                        if (latestLen < lastLen) timeline.reset();
-                        lastLen = latestLen;
-
-                        paint(latest, timeline.record(latestLen, now), latestMessage, true, latestRaw);
-                    });
-                }
+            if (data.live) {
+                // the render happens on the next paced frame; only the newest content is kept
+                pending = { message: data.message, raw: Boolean(data.raw) };
+                pacer.request();
                 return;
             }
 
-            // final render: cancel any pending frame paint and replace it
-            // immediately with the definitive (cached) version
-            if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; pendingHtml = null; pendingLen = 0; pendingMessage = null; }
-
-            const finalLen = (data.message.content || '').length;
-            if (paintedMessage === data.message && paintedLive === false &&
-                paintedRaw === raw && paintedLen === finalLen) return;
-
-            timeline.reset();
-            lastLen = finalLen;
-            paint(renderMarkdownFor(data.message, false, raw), [], data.message, false, raw);
+            // the final render replaces any live paint still waiting
+            pacer.cancel();
+            pending = null;
+            paintFinal(data.message, Boolean(data.raw));
         });
     });
 }

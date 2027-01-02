@@ -1,40 +1,45 @@
 const _tempHighlightDiv = document.createElement('div');
 
-const _hlCache = new Map();
-let _hlCacheBytes = 0;
-const _HL_CACHE_MAX_BYTES = 8 * 1024 * 1024;
-
-function _hlCacheEntrySize(key, value) {
-    return key.length + String(value || '').length;
-}
-
-function _hlCacheGet(key) {
-    if (!_hlCache.has(key)) return undefined;
-    const value = _hlCache.get(key);
-    _hlCache.delete(key);
-    _hlCache.set(key, value);
-    return value;
-}
-
-function _hlCacheSet(key, value) {
-    if (_hlCache.has(key)) {
-        _hlCacheBytes -= _hlCacheEntrySize(key, _hlCache.get(key));
-        _hlCache.delete(key);
+// string-keyed LRU, bounded by the characters it holds (keys and values)
+class BoundedLru {
+    constructor(maxChars) {
+        this.maxChars = maxChars;
+        this.chars = 0;
+        this.entries = new Map();
     }
 
-    const size = _hlCacheEntrySize(key, value);
-    if (size > _HL_CACHE_MAX_BYTES) return;
-
-    while (_hlCache.size > 0 && _hlCacheBytes + size > _HL_CACHE_MAX_BYTES) {
-        const oldestKey = _hlCache.keys().next().value;
-        const oldest = _hlCache.get(oldestKey);
-        _hlCacheBytes -= _hlCacheEntrySize(oldestKey, oldest);
-        _hlCache.delete(oldestKey);
+    get(key) {
+        if (!this.entries.has(key)) return undefined;
+        const value = this.entries.get(key);
+        this.entries.delete(key);
+        this.entries.set(key, value);
+        return value;
     }
 
-    _hlCache.set(key, value);
-    _hlCacheBytes += size;
+    set(key, value) {
+        this.delete(key);
+        const size = key.length + value.length;
+        if (size > this.maxChars) return;
+
+        while (this.entries.size > 0 && this.chars + size > this.maxChars) {
+            this.delete(this.entries.keys().next().value);
+        }
+        this.entries.set(key, value);
+        this.chars += size;
+    }
+
+    delete(key) {
+        if (!this.entries.has(key)) return;
+        this.chars -= key.length + this.entries.get(key).length;
+        this.entries.delete(key);
+    }
 }
+
+// highlighted code blocks, shared app-wide: a streamed re-render skips finished blocks
+const _hlCache = new BoundedLru(8 * 1024 * 1024);
+
+// rendered finished messages: chat switches and turn paging are served from here
+const _mdCache = new BoundedLru(6 * 1024 * 1024);
 
 // fence languages that always get the HTML preview button
 const _HTML_LANGS = new Set(['html', 'htm', 'xml', 'xhtml', 'svg', 'vue']);
@@ -43,7 +48,6 @@ const _HTML_OPEN_RE = /^<[a-z][a-z0-9:-]*(?=[\s/>])/;
 const _HTML_CLOSE_RE = /<\/[a-z][a-z0-9:-]*\s*>/i;
 const _HTML_ATTR_RE = /<[a-z][a-z0-9:-]*(?:\s[^<>]*[=/>])/;
 const _CODE_LANG_RE = /(?:^|\s)language-([\w+#-]+)/;
-const _FENCE_LINE_RE = /^ {0,3}(?:`{3,}|~{3,})/gm;
 
 function _isHtmlCode(lang, code) {
     if (lang) return _HTML_LANGS.has(lang.toLowerCase());
@@ -72,6 +76,9 @@ function renderMarkdown(text, live = false) {
     // protect against XSS
     html = DOMPurify.sanitize(html);
 
+    // nothing to highlight, decorate or typeset: the sanitized html is already final
+    if (!html.includes('<pre') && typeof katex === 'undefined') return html;
+
     _tempHighlightDiv.innerHTML = html;
 
     latexRenderIn(_tempHighlightDiv);
@@ -93,13 +100,13 @@ function renderMarkdown(text, live = false) {
             // cached on the live=false render.
             const cacheable = !(live && i === blocks.length - 1);
 
-            let highlighted = cacheable ? _hlCacheGet(key) : undefined;
+            let highlighted = cacheable ? _hlCache.get(key) : undefined;
             if (highlighted === undefined) {
                 highlighted = (lang && hljs.getLanguage(lang))
                     ? hljs.highlight(code, { language: lang }).value
                     : hljs.highlightAuto(code).value;
 
-                if (cacheable) _hlCacheSet(key, highlighted);
+                if (cacheable) _hlCache.set(key, highlighted);
             }
 
             block.innerHTML = highlighted;
@@ -130,84 +137,110 @@ function renderMarkdown(text, live = false) {
     return out;
 }
 
-// rendered-markdown cache; only finalized messages get cached (their content can't change)
-const _mdCache = new WeakMap();
-
-const LIVE_SPLIT_MIN_CHARS = 20000;
-const LIVE_SPLIT_MIN_STEP = 8192;
-
-const _liveSplitCache = new WeakMap();
-
-function _countFenceLines(text, from, to) {
-    let count = 0;
-    _FENCE_LINE_RE.lastIndex = from;
-    let m;
-    while ((m = _FENCE_LINE_RE.exec(text)) !== null && m.index < to) count++;
-    return count;
-}
-
-function renderMarkdownStream(message) {
-    const content = message.content || '';
-    if (content.length < LIVE_SPLIT_MIN_CHARS) return renderMarkdown(content, true);
-
-    let st = _liveSplitCache.get(message);
-
-    // reset on shrink (regenerate/edit) or whenever the already-rendered
-    // prefix no longer matches
-    if (st && (content.length < st.cut ||
-        content.slice(Math.max(0, st.cut - 32), st.cut) !== st.marker)) {
-        st = null;
-    }
-    if (!st) st = { cut: 0, html: '', parity: 0, marker: '' };
-    _liveSplitCache.set(message, st);
-
-    // walk blank-line boundaries back from the end; accept the newest one
-    // that is far enough ahead and lands outside any code fence
-    let p = content.lastIndexOf('\n\n');
-    while (p > 0) {
-        const cut = p + 2;
-        if (cut - st.cut < LIVE_SPLIT_MIN_STEP) break;
-
-        const fences = _countFenceLines(content, st.cut, cut);
-        if ((st.parity + fences) % 2 === 0) {
-            st.html += renderMarkdown(content.slice(st.cut, cut), false);
-            st.cut = cut;
-            st.parity = 0;
-            st.marker = content.slice(Math.max(0, cut - 32), cut);
-            break;
-        }
-
-        p = content.lastIndexOf('\n\n', p - 1);
-    }
-
-    return st.html + renderMarkdown(content.slice(st.cut), true);
+// the same text renders differently raw, and once KaTeX is loaded (fixed per page load)
+function markdownCacheKey(text, raw) {
+    return (raw ? 'raw' : 'md') + (typeof katex === 'undefined' ? '' : '+katex') + '\0' + text;
 }
 
 /*
- * renderMarkdown, but lazy: `live` messages are still streaming and re-render
- * per token (hljs included); finalized ones render once, then serve from cache.
+ * a finished message: rendered once, then served from the cache
  */
-function renderMarkdownFor(message, live, raw) {
-    if (!message) return '';
+function renderMarkdownFinal(text, raw) {
+    if (!text) return '';
 
-    const content = message.content || '';
-
-    if (!live) {
-        _liveSplitCache.delete(message);
-
-        const cached = _mdCache.get(message);
-        if (cached && cached.source === content && Boolean(raw) === Boolean(cached.raw)) return cached.html;
+    const key = markdownCacheKey(text, raw);
+    let html = _mdCache.get(key);
+    if (html === undefined) {
+        html = raw ? escapeHtml(text) : renderMarkdown(text, false);
+        _mdCache.set(key, html);
     }
-
-    // -- AI GENERATED CODE (Qwen3.8-Flash-Next-Gufo) :: (2026-11-24) harness:openlumara
-    // raw = escaped text, no pipeline. live = full pipeline incl. hljs - cheap
-    // thanks to the block cache, prefix split and per-frame paint coalescing.
-    const html = raw ? escapeHtml(content)
-        : (live ? renderMarkdownStream(message) : renderMarkdown(content, false));
-
-    if (!live && content && html.length <= 2 * 1024 * 1024) {
-        _mdCache.set(message, { source: content, html, raw: Boolean(raw) });
-    }
-
     return html;
+}
+
+// a reference definition resolves against the whole document, so no split may cut through one
+const _REF_DEF_RE = /^ {0,3}\[[^\]\n]+\]:/m;
+
+// KaTeX delimiters must not straddle a split, or the two halves typeset wrong:
+// an odd count of openers means one is still waiting for its closer
+function _mathBalanced(text) {
+    const masked = _latexMaskCode(text).masked;
+    const count = (re) => (masked.match(re) || []).length;
+    const displayDollars = count(/\$\$/g);
+    const singleDollars = count(/\$/g) - 2 * displayDollars;
+    return displayDollars % 2 === 0
+        && singleDollars % 2 === 0
+        && count(/\\\[/g) === count(/\\\]/g)
+        && count(/\\\(/g) === count(/\\\)/g);
+}
+
+// end of the blocks from `cut` that can no longer change as more text streams in.
+// marked's top-level blocks are final once a later block has started, with three
+// exceptions: trailing blank lines (they belong to the block still open), a block
+// whose first line is still partial ("3" may yet become the list item "3. x"), and
+// a raw html block, whose open container would swallow the blocks after it
+function _settledEnd(content, cut) {
+    if (_REF_DEF_RE.test(content)) return cut;
+
+    const tokens = marked.lexer(content.slice(cut));
+    let last = tokens.length - 1;
+    while (last >= 0 && tokens[last].type === 'space') last--;
+
+    let end = cut;
+    for (let i = 0; i < last && tokens[i].type !== 'html'; i++) end += tokens[i].raw.length;
+    if (end === cut || content.indexOf('\n', end) === -1) return cut;
+    if (typeof katex !== 'undefined' && !_mathBalanced(content.slice(cut, end))) return cut;
+
+    return end;
+}
+
+/*
+ * one streaming message. blocks that have settled are rendered once and stay
+ * in the DOM; each paint only renders the tail, the block still growing.
+ */
+class LiveMarkdown {
+    constructor() {
+        this.reset(false);
+    }
+
+    reset(raw) {
+        this.raw = Boolean(raw);
+        this.streamed = false;  // true once a paint has gone through this stream
+        this.settledText = '';  // the content already settled: later content must still start with it
+        this.html = '';         // rendered settled html so far
+    }
+
+    // the dom holds this stream (same mode), and `content` still extends what was settled
+    matches(content, raw) {
+        return this.streamed && Boolean(raw) === this.raw && content.startsWith(this.settledText);
+    }
+
+    // settles what has closed since the last call: `settledHtml` is new and final,
+    // `tailHtml` replaces the previous tail
+    advance(content) {
+        this.streamed = true;
+        let settledHtml = '';
+        if (!this.raw) {
+            const cut = this.settledText.length;
+            const end = _settledEnd(content, cut);
+            if (end > cut) {
+                settledHtml = renderMarkdown(content.slice(cut, end), false);
+                this.html += settledHtml;
+                this.settledText = content.slice(0, end);
+            }
+        }
+        return { settledHtml, tailHtml: this._renderTail(content, true) };
+    }
+
+    // the finished message: the settled html plus the rendered tail, cached whole
+    finish(content) {
+        const tailHtml = this._renderTail(content, false);
+        const html = this.html + tailHtml;
+        _mdCache.set(markdownCacheKey(content, this.raw), html);
+        return { tailHtml, html };
+    }
+
+    _renderTail(content, live) {
+        const tail = content.slice(this.settledText.length);
+        return this.raw ? escapeHtml(tail) : renderMarkdown(tail, live);
+    }
 }
