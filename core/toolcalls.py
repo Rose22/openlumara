@@ -117,8 +117,10 @@ class ToolcallManager:
                 raise Exception("what do you think you're doing")
 
             raw_add = chat.messages.add
+            context_ref = chat.context
         else:
             raw_add = context.append
+            context_ref = context
 
         async def ctx_add(msg, _fn=raw_add):
             result = _fn(msg)
@@ -300,7 +302,22 @@ class ToolcallManager:
 
                 self.channel.log("toolcall", func_response.get("content"))
 
-            if core.tokens.estimate(func_response) > core.config.get("core", "max_toolcall_result_size"):
+            # prevent context overflow
+            func_response_tokens = core.tokens.estimate(func_response)
+            exceeds_max_toolcall_size = core.tokens.estimate(func_response) > core.config.get("core", "max_toolcall_result_size")
+            context_current_size = 0
+            if isinstance(context_ref, list):
+                context_current_size = core.tokens.estimate(context)
+            elif isinstance(context_ref, core.context.Context):
+                context_current_size = await context_ref.get_total_tokens()
+            else:
+                core.log("debug", f"Context object: {context_ref}")
+                await ctx_add({"role": "tool", "tool_call_id": tool_call_dict['id'], "content": f"Could not estimate context size! Notify the developer."})
+                yield {"type": "tool", "tool_call_id": tool_call_dict['id'], "content": f"Could not estimate context size! Notify the developer."}
+                continue
+
+            exceeds_context = (context_current_size + func_response_tokens) > core.config.get("api", "max_context")
+            if exceeds_max_toolcall_size or exceeds_context:
                 func_response = {"status": "error", "content": "Tool results exceeded max size. Please adjust your toolcall so that it returns less."}
 
             try:
