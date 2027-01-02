@@ -2,6 +2,45 @@ function isStructured(v) {
     return v !== null && typeof v === 'object';
 }
 
+// deeper structures render as formatted JSON: nested rows grow 8x per level
+const TOOL_RESULTS_MAX_DEPTH = 6;
+
+// parses a streamed tool response, memoized on its raw string. A string that
+// cannot be a complete JSON object or array is rejected before JSON.parse,
+// which would throw on every partial chunk
+function _parseJsonContainer(src) {
+    try {
+        const p = JSON.parse(src);
+        return (p !== null && typeof p === 'object') ? p : null;
+    } catch {
+        return null;
+    }
+}
+
+function _mayBeJsonContainer(src) {
+    const t = src.trim();
+    const first = t[0];
+    const last = t[t.length - 1];
+    return (first === '{' || first === '[') && (last === '}' || last === ']');
+}
+
+function toolResponseParser(getRaw) {
+    // plain closure state, not Alpine data: writes here must not re-trigger rendering
+    let cachedSrc;
+    let cachedVal = null;
+    let cached = false;
+    return {
+        get parsed() {
+            const src = getRaw();
+            if (cached && src === cachedSrc) return cachedVal;
+            cachedVal = (typeof src === 'string' && !_mayBeJsonContainer(src)) ? null : _parseJsonContainer(src);
+            cachedSrc = src;
+            cached = true;
+            return cachedVal;
+        },
+    };
+}
+
 function valueCell(value, depth) {
     // structured values get nested rows; scalars the capped scroll cell
     if (isStructured(value)) {
@@ -16,6 +55,10 @@ function toolResultsRenderer(data, depth = 0) {
     if (typeof data === 'number') return `<span class="scalar number">${data}</span>`;
     if (typeof data === 'boolean') return `<span class="scalar boolean">${data}</span>`;
     if (data === '') return '<span class="empty">empty</span>';
+
+    if (isStructured(data) && depth >= TOOL_RESULTS_MAX_DEPTH) {
+        return `<pre class="json-leaf">${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+    }
 
     if (Array.isArray(data)) {
         if (data.length === 0) return '<span class="empty">empty</span>';

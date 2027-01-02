@@ -67,7 +67,7 @@
         </svg>
         <span class="text">
             <span class="dots" {% if combined_stream %}x-show="active && (step.modules?.length > 0 || step.reasoning_live)"{% else %}x-show="false"{% endif %}><span aria-hidden="true">&nbsp;</span><span aria-hidden="true">&nbsp;</span><span aria-hidden="true">&nbsp;</span></span>
-            <template x-if="(step.reasoning_content || '').trim() !== ''">
+            <template x-if="hasText(step.reasoning_content)">
                 <span class="thought-header">
                     {% if combined_stream %}
                     <span class="step-thought" x-show="!step.reasoning_live" x-text="thoughtSnippet(step.reasoning_content)"></span>
@@ -89,7 +89,7 @@
             </template>
             
             <!-- thought-less step -->
-            <template x-if="(step.reasoning_content || '').trim() === ''">
+            <template x-if="!hasText(step.reasoning_content)">
                 <span class="bare-header">
                     <span class="tool-names" x-show="step.modules?.length > 0">
                         <template x-for="(group, gi) in step.modules" :key="gi">

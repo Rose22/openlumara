@@ -93,6 +93,7 @@ function renderMarkdown(text, live = false) {
             const lang = block.className.replace('language-', '') || undefined;
             const code = block.textContent;
             const key = (lang || 'auto') + '\0' + code;
+            const known = Boolean(lang && hljs.getLanguage(lang));
 
             // -- AI GENERATED CODE (Qwen3.8-Flash-Next) :: (2026-09-15) status:reviewed
             // skip caching the still-growing last block: it would retain every
@@ -102,7 +103,15 @@ function renderMarkdown(text, live = false) {
 
             let highlighted = cacheable ? _hlCache.get(key) : undefined;
             if (highlighted === undefined) {
-                highlighted = (lang && hljs.getLanguage(lang))
+                // auto-detect scans the whole block and this block is still growing,
+                // so it would rerun every frame: keep marked's escaped text and let
+                // the live=false render detect and cache it once
+                if (!known && !cacheable) {
+                    block.classList.add('hljs');
+                    return;
+                }
+
+                highlighted = known
                     ? hljs.highlight(code, { language: lang }).value
                     : hljs.highlightAuto(code).value;
 
