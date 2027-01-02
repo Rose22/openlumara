@@ -231,29 +231,11 @@
         </script>
         <link rel="manifest" href="/manifest.json" />
 
-        <!-- 
+        <!--
             ### libraries ###
         -->
-        <!-- text area autoresize plugin for Alpine.js -->
-        <script src="{{ url_for('assets', path='js/libs/alpine-autosize.min.js') }}"></script>
-
-        <!-- automatic animation plugin for Alpine.js -->
-        <script src="{{ url_for('assets', path='js/libs/alpine-animation.min.js') }}"></script>
-
-        <!-- collapse plugin for Alpine.js, makes collapses have gentle animation -->
-        <script src="{{ url_for('assets', path='js/libs/alpine-collapse.min.js') }}"></script>
-
-        <!-- intersect plugin for Alpine.js (allows lazy loading, keeping stuff unloaded until scrolled into the viewport) -->
-        <script src="{{ url_for('assets', path='js/libs/alpine-intersect.min.js') }}"></script>
-
-        <!-- DOMPurify (XSS protection) -->
-        <script src="{{ url_for('assets', path='js/libs/purify.min.js') }}"></script>
-
-        <!-- highlight.js (code syntax highlighter) -->
-        <script src="{{ url_for('assets', path='js/libs/highlight.min.js') }}"></script>
-
-        <!-- marked (markdown support) -->
-        <script src="{{ url_for('assets', path='js/libs/marked.min.js') }}"></script>
+        <!-- Alpine.js plugins (autosize, animation, collapse, intersect), DOMPurify, highlight.js and marked, in one file -->
+        <script src="{{ bundle_libs }}"></script>
 
         {% if config.get('enable_latex') %}
         <!-- KaTeX (LaTeX math typesetting) - only loaded while the enable_latex channel setting is on -->
@@ -270,11 +252,9 @@
         <!-- 
             ### stylesheets ### 
         -->
-        {% for file in css_files %}
-        <link rel="stylesheet" href="{{ url_for('assets', path='css/'+file) }}" />
-        {% endfor %}
-        
-        {% for url in ext_css_files %}
+        <link rel="stylesheet" href="{{ bundle_css }}" />
+        {# module stylesheets: one link each, so a broken file only affects itself #}
+        {% for url in ext_css_urls %}
         <link rel="stylesheet" href="{{ url }}" />
         {% endfor %}
 
@@ -389,36 +369,16 @@
             <div id="kb-toast" x-show="$store.ui.toastMsg" x-cloak x-text="$store.ui.toastMsg"></div>
         </div>
 
-        <!-- utility functions used by everything else -->
-        {% for file in js_utils %}
-        <script src="{{ url_for('assets', path='js/utils/'+file) }}"></script>
-        {% endfor %}
+        <!--
+            same order as before: utils and components, module scripts, then Alpine stores and init.js.
+            init.js boots on alpine:init, so the files above only define things
+        -->
+        <script src="{{ bundle_app }}"></script>
 
-        <!-- javascript files -->
-        {% for file in js_files %}
-        <script src="{{ url_for('assets', path='js/'+file) }}"></script>
-        {% endfor %}
-        
-        {# scripts from modules (webui extensions) #}
-        {% for url in ext_js_files %}
+        {# module scripts: one tag each, so a syntax error or throw in one stays in that file #}
+        {% for url in ext_js_urls %}
         <script src="{{ url }}"></script>
         {% endfor %}
-
-        <!--
-            dynamically generated themes file
-
-            returns raw JSON which the frontend parses directly,
-            eliminating the need for eval() and JS wrapping.
-
-            it's easy to make your own theme!
-        -->
-
-        <!-- Alpine stores -->
-        {% for js_file in alpine_stores %}
-        <script src="{{ url_for('assets', path='js/stores/'+js_file) }}"></script>
-        {% endfor %}
-
-        <!-- and finally, initialize! -->
-        <script src="{{ url_for('assets', path='js/init.js') }}"></script>
+        <script src="{{ bundle_init }}"></script>
     </body>
 </html>

@@ -8,11 +8,13 @@ import ipaddress
 
 import fastapi
 import fastapi.staticfiles
+import starlette.middleware.gzip
 import starlette.middleware.sessions
 
 import core
 
 import channels.webui.utils as utils
+import channels.webui.routes.bundles as bundles_routes
 import channels.webui.routes.pages as pages_routes
 import channels.webui.routes.chats as chats_routes
 import channels.webui.routes.settings as settings_routes
@@ -210,11 +212,13 @@ async def create_fastapi(channel):
                     response.headers.append("set-cookie", cookie)
         return response
 
+    # bundle routes go before the /assets mount, which would otherwise answer them with a 404
+    bundles_routes.register(app, channel)
     app.mount("/assets", fastapi.staticfiles.StaticFiles(directory=channel.assets_path), name="assets")
 
     # module-provided assets (<module>/webui/assets/) under /ext-assets/
     @app.get("/ext-assets/{module_name}/{asset_path:path}")
-    async def ext_module_assets(module_name: str, asset_path: str):
+    async def ext_module_assets(request: fastapi.Request, module_name: str, asset_path: str):
         module = channel.manager.modules.get(module_name)
         if module is not None and channel._ui_extension_enabled(module):
             mounts = getattr(module, "asset_mounts", None) or {}
@@ -230,11 +234,7 @@ async def create_fastapi(channel):
                     full_path = os.path.realpath(os.path.join(root, rel))
                     if not full_path.startswith(root_real + os.sep) or not os.path.isfile(full_path):
                         raise fastapi.HTTPException(status_code=404, detail="Asset not found")
-                    # -- AI GENERATED CODE (Qwen3.8 Flash Next) :: (11-10-2026) harness:openlumara
-                    # no-cache forces revalidation so edited assets never serve
-                    # stale; FileResponse's ETag answers with a cheap 304 otherwise.
-                    return fastapi.responses.FileResponse(
-                        full_path, headers={"Cache-Control": "no-cache"})
+                    return bundles_routes.module_asset_response(request, full_path)
 
         # default: <module>/webui/assets/
         module_dir = channel._ui_asset_dirs().get(module_name)
@@ -247,9 +247,7 @@ async def create_fastapi(channel):
         if not full_path.startswith(module_root + os.sep) or not os.path.isfile(full_path):
             raise fastapi.HTTPException(status_code=404, detail="Asset not found")
 
-        # no-cache forces revalidation, see the asset_mounts branch above
-        return fastapi.responses.FileResponse(
-            full_path, headers={"Cache-Control": "no-cache"})
+        return bundles_routes.module_asset_response(request, full_path)
 
     def _ui_api_lookup(module_name, route_path, method):
         """resolve /api/ext/<module>/<path> to a bound handler.
@@ -339,5 +337,9 @@ async def create_fastapi(channel):
     themes_routes.register(app, channel)
     pwa_routes.register(app, channel)
     ws_routes.register(app, channel)
+
+    # added last, so it wraps every other middleware: http responses are compressed after
+    # the COI/CSP headers and cookies are set. websocket scopes pass straight through.
+    app.add_middleware(starlette.middleware.gzip.GZipMiddleware, minimum_size=500, compresslevel=5)
 
     return app

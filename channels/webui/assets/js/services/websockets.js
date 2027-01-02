@@ -5,6 +5,8 @@ let responseSoundPlayed = false;
 let serverShutdownSeen = false;
 let wsClosedAt = null;
 let wsEverConnected = false;
+// the first "ready" of a page load follows the boot load in init.js
+let systemReadySeen = false;
 
 let wsHeartbeatTimer = null;
 let wsReconnectTimer = null;
@@ -765,8 +767,10 @@ async function handleWebSocketMessage(data) {
             sys.running = true;
             sys.restarting = false;
 
-            // reload the system data from the backend
-            await sys.loadData();
+            // every reconnect reloads the system data. the first ready skips the reload when the boot load
+            // already succeeded, and retries it when that load failed
+            if (!sys._loadedOnce || systemReadySeen) await sys.loadData();
+            systemReadySeen = true;
             break;
 
         case "shutdown":

@@ -11,12 +11,10 @@ THEME_STORE = {
             .then(data => { this.themeList = data; })
             .catch(e => console.error('Failed to load themes:', e));
 
-        this.loadThemeFamily('base').then(() => {
-            this.loadThemeFamily(this.family).then(() => {
-                this.apply(this.family, this.mode);
-            });
-        });
-
+        // base and the chosen family don't depend on each other: load them together
+        const families = [...new Set(['base', this.family])];
+        Promise.all(families.map(family => this.loadThemeFamily(family)))
+            .then(() => this.apply(this.family, this.mode));
     },
 
     async loadThemeFamily(family) {
@@ -29,6 +27,8 @@ THEME_STORE = {
             if (!response.ok) {
                 throw new Error(`Failed to load theme: ${response.statusText}`);
             }
+            // the server says whether a sidecar css exists, so applyThemeCss never requests a missing one
+            this.themeCssStatus[family] = response.headers.get('X-Has-Theme-Css') === '1';
             this.themeCache[family] = await response.json();
             return this.themeCache[family];
         } catch (e) {

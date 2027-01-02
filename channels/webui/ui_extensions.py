@@ -87,8 +87,8 @@ class UiExtensionsMixin:
 
     def _ui_asset_urls(self, ext):
         """urls for css/js files shipped by enabled modules, as
-        /ext-assets/<module>/<relpath> entries meant to be appended to
-        the css_files/js_files template variables."""
+        /ext-assets/<module>/<relpath> entries. the page gives each one its
+        own tag (see AssetBundles.module_urls)."""
         # -- AI GENERATED CODE (Qwen4-35B-A3B) :: 2027-01-01 harness:openlumara
         # cached per ext; invalidated in setup_ui_extensions()
         cache = self.__dict__.setdefault("_ui_asset_urls_cache", {})
