@@ -1,13 +1,7 @@
+<template x-if="msgMenu.open">
 <template x-teleport="body">
-    <div class="popup-menu msg-context-menu" x-cloak
-        x-show="msgMenu.open"
+    <div class="popup-menu popup-enter msg-context-menu"
         :style="`top: ${msgMenu.top}px; left: ${msgMenu.left}px`"
-        x-transition:enter="cam-slide"
-        x-transition:enter-start="cam-slide-down"
-        x-transition:enter-end="cam-slide-up"
-        x-transition:leave="cam-slide"
-        x-transition:leave-start="cam-slide-up"
-        x-transition:leave-end="cam-slide-down"
         @msg-menu-opening.window="msgMenu.open = false"
         @click.stop
         @click.self="msgMenu.open = false"
@@ -41,4 +35,5 @@
 
         {{ extension_slot("after_buttons") }}
     </div>
+</template>
 </template>

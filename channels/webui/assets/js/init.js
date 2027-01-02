@@ -66,6 +66,23 @@ async function initializeOpenLumara() {
 
     Alpine.directive('peek-scroller', (el, modifiers, { cleanup }) => cleanup(window.initPeekScroller(el)));
 
+    // shared per-list IntersectionObserver; cleanup unobserves the row when it unmounts
+    Alpine.directive('peek-visibility', (el, { expression }, { evaluate, cleanup }) => cleanup(observePeekVisibility(el, evaluate(expression))));
+
+    // click-away for popups that mount when opened. Alpine's .away would attach its listener
+    // during the click that opened the popup, so that click would close it again. Arm a task later.
+    Alpine.directive('dismiss', (el, { expression }, { evaluateLater, cleanup }) => {
+        const dismiss = evaluateLater(expression);
+        let armed = false;
+        const arm = setTimeout(() => { armed = true; });
+        const onClick = (e) => { if (armed && !el.contains(e.target)) dismiss(); };
+        document.addEventListener('click', onClick);
+        cleanup(() => {
+            clearTimeout(arm);
+            document.removeEventListener('click', onClick);
+        });
+    });
+
     Alpine.directive('cmd-icon', (el, { expression }, { evaluate }) => {
         el.replaceChildren();
 

@@ -203,29 +203,40 @@ function streamCardData(chatId) {
     };
 }
 
-function peekVisibilityData(chatId) {
-    return {
-        peekObserver: null,
-        initPeek(el) {
-            let peekVisible = false;
-            const observer = new IntersectionObserver((obs) => {
-                const ratio = obs[0].intersectionRatio;
-                const next = peekVisible ? ratio > 0.15 : ratio > 0.5;
-                if (next !== peekVisible) {
-                    peekVisible = next;
-                    Alpine.store('stream').setEntryVisible(chatId, next);
+// One IntersectionObserver per .chats scroll container, shared by every sidebar row.
+// root -> { observer, rows: el -> { chatId, visible } }
+const peekRoots = new WeakMap();
+
+// Watches a sidebar row's peek visibility; returns the teardown for x-peek-visibility.
+function observePeekVisibility(el, chatId) {
+    const root = el.closest('.chats');
+    if (!root) return () => {};
+
+    let shared = peekRoots.get(root);
+    if (!shared) {
+        shared = { rows: new WeakMap() };
+        shared.observer = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+                const row = shared.rows.get(entry.target);
+                if (!row) continue;
+                const ratio = entry.intersectionRatio;
+                const next = row.visible ? ratio > 0.15 : ratio > 0.5;
+                if (next !== row.visible) {
+                    row.visible = next;
+                    Alpine.store('stream').setEntryVisible(row.chatId, next);
                 }
-            }, { root: el.closest('.chats'), threshold: [0, 0.15, 0.5, 1] });
-            observer.observe(el);
-            this.peekObserver = observer;
-        },
-        destroy() {
-            if (this.peekObserver) {
-                this.peekObserver.disconnect();
-                this.peekObserver = null;
             }
-            Alpine.store('stream').setEntryVisible(chatId, false);
-        }
+        }, { root, threshold: [0, 0.15, 0.5, 1] });
+        peekRoots.set(root, shared);
+    }
+
+    shared.rows.set(el, { chatId, visible: false });
+    shared.observer.observe(el);
+
+    return () => {
+        shared.observer.unobserve(el);
+        shared.rows.delete(el);
+        Alpine.store('stream').setEntryVisible(chatId, false);
     };
 }
 

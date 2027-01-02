@@ -1,5 +1,5 @@
 <div
-    x-data="Object.assign({
+    x-data="{
         active: false,
         renaming: false,
         renameValue: '',
@@ -7,11 +7,11 @@
         menuTop: 0,
         menuLeft: 0,
         staggerIn: !$store.chat.staggerSeenChats.has(chat.id)
-    }, peekVisibilityData(chat.id))"
+    }"
+    x-peek-visibility="chat.id"
     @contextmenu.prevent="$store.chat.menuSelectChat(chat.id); window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = $event.clientY; menuLeft = Math.min($event.clientX, window.innerWidth - 184); menuOpen = true"
     x-long-press
     @long-press="if (!renaming) { $store.chat.menuSelectChat(chat.id); window.dispatchEvent(new CustomEvent('chat-menu-opening')); menuTop = Math.min($event.detail.y + 32, window.innerHeight - 190); menuLeft = Math.max(8, Math.min($event.detail.x, window.innerWidth - 220)); menuOpen = true; }"
-    @chat-menu-opening.window="menuOpen = false"
     :id="`chat-${chat.id}`"
     :style="`--chat-delay: ${Math.min(i, 14) * 28}ms`"
     class="item"
@@ -36,7 +36,7 @@
         }
     "
     @animationend.self="if ($event.animationName === 'chat-item-in') { staggerIn = false; }"
-    x-init="initPeek($el); $store.chat.staggerSeenChats.add(chat.id)"
+    x-init="$store.chat.staggerSeenChats.add(chat.id)"
 >
     <div>
         <div class="title-row">
@@ -54,7 +54,7 @@
             <template x-if="renaming">
                 <div class="rename-container">
                     <input
-                        x-ref="renameInput"
+                        x-init="$el.focus(); $el.select()"
                         type="text"
                         x-model="renameValue"
                         @keydown.enter="if (renameValue.trim()) { $store.chat.renameChat(chat.id, renameValue.trim()); } renaming = false; renameValue = ''"
@@ -72,25 +72,26 @@
             </template>
 
             <template x-if="(chat.tags ?? []).length > 0">
-                <span class="tag-icon-wrap" x-data="{ open: false, top: 0, left: 0 }"
-                    @mouseenter="const r = $el.getBoundingClientRect(); top = r.top - 8; left = Math.max(8, Math.min(r.left, window.innerWidth - 236)); open = true"
-                    @mouseleave="open = false">
+                <span class="tag-icon-wrap" x-data="{
+                        open: false, top: 0, left: 0, closeTimer: null,
+                        enter() { clearTimeout(this.closeTimer); this.closeTimer = null; this.open = true; },
+                        leave() { this.closeTimer = setTimeout(() => { this.open = false; this.closeTimer = null; }, 120); },
+                        destroy() { clearTimeout(this.closeTimer); }
+                    }"
+                    @mouseenter="const r = $el.getBoundingClientRect(); top = r.top - 8; left = Math.max(8, Math.min(r.left, window.innerWidth - 236)); enter()"
+                    @mouseleave="leave()">
                     {% include 'svg/tag.svg' %}
-                    <template x-teleport="body">
-                        <div class="tag-popup" x-show="open"
-                            x-transition:enter="cam-slide"
-                            x-transition:enter-start="cam-slide-down"
-                            x-transition:enter-end="cam-slide-up"
-                            x-transition:leave="cam-slide"
-                            x-transition:leave-start="cam-slide-up"
-                            x-transition:leave-end="cam-slide-down"
-                            :style="`top: ${top}px; left: ${left}px`"
-                            @mouseenter="open = true" @mouseleave="open = false"
-                            @click.stop>
-                            <template x-for="tag in (chat.tags ?? [])" :key="'popup-' + tag">
-                                <span class="inline-tag" x-text="tag"></span>
-                            </template>
-                        </div>
+                    <template x-if="open">
+                        <template x-teleport="body">
+                            <div class="tag-popup popup-enter"
+                                :style="`top: ${top}px; left: ${left}px`"
+                                @mouseenter="enter()" @mouseleave="leave()"
+                                @click.stop>
+                                <template x-for="tag in (chat.tags ?? [])" :key="'popup-' + tag">
+                                    <span class="inline-tag" x-text="tag"></span>
+                                </template>
+                            </div>
+                        </template>
                     </template>
                 </span>
             </template>
@@ -99,18 +100,15 @@
                 <span class="streaming-bubble" title="Generating.." aria-label="Generating"><i></i><i></i><i></i></span>
             </template>
 
-            <template x-teleport="body">
-                    <div class="popup-menu" x-show="menuOpen"
+            <template x-if="menuOpen">
+                <template x-teleport="body">
+                    <div class="popup-menu popup-enter"
                         :style="`top: ${menuTop}px; left: ${menuLeft}px`"
-                        x-transition:enter="cam-slide"
-                        x-transition:enter-start="cam-slide-down"
-                        x-transition:enter-end="cam-slide-up"
-                        x-transition:leave="cam-slide"
-                        x-transition:leave-start="cam-slide-up"
-                        x-transition:leave-end="cam-slide-down"
+                        @chat-menu-opening.window="menuOpen = false"
+                        @keydown.escape.window="menuOpen = false"
                         @click.stop @click.self="menuOpen = false" @click.away="menuOpen = false">
                         <button x-show="$store.chat.menuTargets(chat.id).length === 1"
-                            @click="renaming = true; renameValue = chat.title; menuOpen = false; $nextTick(() => { $refs.renameInput.focus(); $refs.renameInput.select(); })">
+                            @click="renaming = true; renameValue = chat.title; menuOpen = false">
                             {% include 'svg/edit.svg' %}
                             Rename
                         </button>
@@ -129,38 +127,41 @@
                         </button>
                     </div>
                 </template>
+            </template>
         </div>
 
         <template x-if="$store.chat.searching && $store.chat.searchInContent && (chat.snippets_highlighted ?? []).length > 0">
             <div class="snippet snippet-3" x-html="chat.snippets_highlighted[0]"></div>
         </template>
 
-        <div class="item-stream-peek" x-cloak
-            x-show="$store.stream.peekEnabled && $store.stream.isStreamingChat(chat.id) && !renaming && $store.stream.isEntryVisible(chat.id) && ($store.stream.activePeekEnabled || chat.id !== $store.chat.selectedChat)"
-            x-collapse
-            x-data="streamCardData(chat.id)">
-            <span class="item-stream-text stream-muted stream-peek-icon" x-show="thinking()">
-                {% include 'svg/brain.svg' %}
-                <span class="stream-peek-scroll" x-peek-scroller>
-                    <span x-fade-text="reasoningPeekLine() || 'thinking..'"></span>
+        <template x-if="$store.stream.peekEnabled && $store.stream.isStreamingChat(chat.id) && !renaming">
+            <div class="item-stream-peek"
+                x-show="$store.stream.isEntryVisible(chat.id) && ($store.stream.activePeekEnabled || chat.id !== $store.chat.selectedChat)"
+                x-collapse
+                x-data="streamCardData(chat.id)">
+                <span class="item-stream-text stream-muted stream-peek-icon" x-show="thinking()">
+                    {% include 'svg/brain.svg' %}
+                    <span class="stream-peek-scroll" x-peek-scroller>
+                        <span x-fade-text="reasoningPeekLine() || 'thinking..'"></span>
+                    </span>
                 </span>
-            </span>
-            <span class="item-stream-text stream-peek-icon" x-show="toolBusy()">
-                {% include 'svg/wrench.svg' %}
-                <span class="stream-peek-scroll" x-peek-scroller>
-                    <span x-fade-text="toolLabel()"></span>
+                <span class="item-stream-text stream-peek-icon" x-show="toolBusy()">
+                    {% include 'svg/wrench.svg' %}
+                    <span class="stream-peek-scroll" x-peek-scroller>
+                        <span x-fade-text="toolLabel()"></span>
+                    </span>
                 </span>
-            </span>
-            <span class="item-stream-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
-                {% include 'svg/pencil.svg' %}
-                <span class="stream-peek-scroll" x-peek-scroller>
-                    <span x-fade-text="peekLine()"></span>
+                <span class="item-stream-text stream-peek-icon" x-show="peekLine() && !thinking() && !toolBusy()">
+                    {% include 'svg/pencil.svg' %}
+                    <span class="stream-peek-scroll" x-peek-scroller>
+                        <span x-fade-text="peekLine()"></span>
+                    </span>
                 </span>
-            </span>
-            <span class="item-stream-progress" :class="{ compact: toolBusy() }" x-show="pct() !== null">
-                <span class="item-stream-progress-fill" :style="`width: ${pct()}%`"></span>
-            </span>
-            <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy() && pct() === null"></span>
-        </div>
+                <span class="item-stream-progress" :class="{ compact: toolBusy() }" x-show="pct() !== null">
+                    <span class="item-stream-progress-fill" :style="`width: ${pct()}%`"></span>
+                </span>
+                <span class="item-stream-line" x-show="!peekLine() && !thinking() && !toolBusy() && pct() === null"></span>
+            </div>
+        </template>
     </div>
 </div>
